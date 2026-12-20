@@ -14,7 +14,6 @@ strict-values = ["locksley/strict-values"]
 
 [dependencies]
 locksley = { path = "../locksley", features = ["axum", "datastar", "typed-routing"] }
-locksley-build = { path = "../build" }
 
 [dev-dependencies]
 # The axum how-to's handlers and typed routes (the `TypedPath` derive names `axum`).

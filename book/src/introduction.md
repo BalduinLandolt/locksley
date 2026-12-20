@@ -8,8 +8,8 @@ Locksley is an HTML template library for Rust: an `html!` macro in the spirit of
 - Id-reference attributes (`for`, `aria-describedby`, ...) take ids, not strings.
 - With the feature `datastar`, every `data-*` attribute is checked against
   [Datastar](https://data-star.dev/) 1.0.5, and its value is a typed `js!` expression.
-- The app's JavaScript functions are checked through stubs that `locksley-build`
-  generates from the JS files.
+- The app's JavaScript functions are called through stubs declared with `js_stubs!`,
+  each checked against its JS file.
 
 ```rust
 use locksley::{Html, html};

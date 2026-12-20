@@ -68,8 +68,8 @@ jobs:
           tool: just@1.59.0,cargo-nextest@0.9.151
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # nextest without and with --all-features (strict-values), trybuild, the formatter
-      # corpus, the fixtures; then the doctests (the README and the book without
-      # --all-features, the strict-values chapter with that feature).
+      # corpus; then the doctests (the README and the book without --all-features, the
+      # strict-values chapter with that feature).
       - name: Test
         run: just test
 
@@ -118,7 +118,7 @@ jobs:
       - name: Licenses and NOTICE in every package
         run: |
           status=0
-          for crate in locksley-syntax locksley-macros locksley locksley-fmt locksley-cli locksley-build; do
+          for crate in locksley-syntax locksley-macros locksley locksley-fmt locksley-cli; do
             files=$(cargo package --list -p "$crate")
             for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
               if ! printf '%s\n' "$files" | grep -qx "$f"; then
@@ -131,7 +131,7 @@ jobs:
       # cargo orders the crates and verifies each package against a local overlay of the
       # others, so unpublished path versions work.
       - name: cargo package
-        run: cargo package --workspace --exclude locksley-build-fixture --exclude locksley-book-tests
+        run: cargo package --workspace --exclude locksley-book-tests
       - name: Package sizes
         run: ls -l target/package/*.crate
 

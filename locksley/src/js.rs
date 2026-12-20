@@ -991,7 +991,7 @@ impl<K, V: ArgKind<K>> Arg<K> for Js<V> {
 /// returning a value of kind `K`.
 ///
 /// Built by the function's stub in the app's `action` module, which
-/// [`js_stubs!`](crate::js_stubs!) declares (or `locksley-build` generates).
+/// [`js_stubs!`](crate::js_stubs!) declares.
 pub struct Call<K> {
     text: String,
     kind: PhantomData<fn() -> K>,

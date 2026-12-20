@@ -1,5 +1,0 @@
-locksley-build: 1 error in the JS action files
-
-error: the action `focusId` is exported twice
-  --> tests/fixtures/duplicate/actions/b.js:3:1
-   = help: the first export is at tests/fixtures/duplicate/actions/a.js:1:1; Datastar keeps one action per name, so rename one

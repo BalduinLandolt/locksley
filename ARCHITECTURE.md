@@ -16,11 +16,11 @@ tokens -> parse (locksley-syntax) -> check (locksley-syntax) -> codegen (locksle
 
 Most checks are not done by the macro itself. A literal class `.book-list` becomes a
 reference to `class::BOOK_LIST`, `#page-title` to `id::PAGE_TITLE`, a Datastar value to
-a call bounded by a value trait, `@name(..)` in `js!` to a generated stub
-`action::name`. rustc then reports a misspelling, a wrong kind or a wrong arity at the
-template's span. The macro reads no files; the app provides the `class` module (from its
-CSS), the `id` module (`ids!`), the `signal` module (`derive(Signals)`) and the `action`
-module (`locksley-build` from its JS files).
+a call bounded by a value trait, `@name(..)` in `js!` to a stub `action::name`. rustc
+then reports a misspelling, a wrong kind or a wrong arity at the template's span. The
+macro reads no files; the app provides the `class` module (from its CSS), the `id`
+module (`ids!`), the `signal` module (`derive(Signals)`) and the `action` module
+(`js_stubs!`, whose checks read the JS files through `include_str!`).
 
 The same parser serves the tools: the formatter and the CLI parse source text with
 trivia (comments, whitespace) and print it back losslessly.
@@ -29,7 +29,6 @@ trivia (comments, whitespace) and print it back losslessly.
 
 ```
 locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
-locksley-build (standalone, on oxc)
 ```
 
 - `locksley-syntax` (`syntax/`): AST, parser with error recovery, diagnostics, printer,
@@ -43,8 +42,6 @@ locksley-build (standalone, on oxc)
   Generated code refers to it as `::locksley`.
 - `locksley-fmt` (`fmt/`): the formatter as a library.
 - `locksley-cli` (`cli/`): the `locksley` binary.
-- `locksley-build` (`build/`): a library for an app's `build.rs` that reads the app's JS
-  action files with oxc and writes one Rust stub per export. The only crate on oxc.
 - `locksley-book-tests` (`book-tests/`, unpublished): includes the README and each book
   chapter as a doctest, so `cargo package` never needs `book/`.
 
@@ -65,13 +62,12 @@ locksley-build (standalone, on oxc)
   globals, mode rules.
 - `macros/src/generate.rs`: `html!` codegen; `js_gen.rs`: `js!` codegen (shared by the
   standalone macro and `attr=js!{ .. }`); `signals.rs`: `derive(Signals)`;
-  `family.rs`: id families.
+  `family.rs`: id families; `stubs.rs`: `js_stubs!` (the stub line's grammar and kinds,
+  the stub's shape).
 - `locksley/src/lib.rs`: runtime and `macro_private` (the functions generated code
   calls); `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, `Signal`, `Call`,
-  `Route`.
+  `Route`, `export_arity` (the scan behind `js_stubs!`).
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check.
-- `build/src/analyze.rs`, `jsdoc.rs`: accepted JS forms and JSDoc kinds; `lib.rs`: the
-  stub text.
 
 Where to change X:
 
@@ -98,8 +94,9 @@ Where to change X:
 - One place per rule: the naming rule, the family function-name scheme, the
   id-reference, event handler and URL tables, `value_rule` and the quoted attribute name
   rule in `names`; the Datastar table in `datastar`; the `js!` grammar,
-  member tables and modes in `js`; the JS action rules in `build/src/analyze.rs` and
-  `jsdoc.rs`; the stub text in `build/src/lib.rs`. Nothing else duplicates them.
+  member tables and modes in `js`; what counts as a JS export and its arguments in
+  `locksley::js::export_arity`; the stub line and the stub's shape in
+  `macros/src/stubs.rs`. Nothing else duplicates them.
 - No raw text reaches a `Js`: its constructor is private and every hidden constructor
   the macro calls takes a typed value. The traits that hand text to a `Js`
   (`AsSignal`, `SignalType`) are sealed. `Js` text comes only from `js!`'s grammar,
@@ -119,8 +116,8 @@ Where to change X:
   Both run the cases of `syntax/tests/data/url_cases.rs`. The diagnostic's scheme list is
   `url::ALLOWED_SCHEMES`. The replacement `about:invalid#locksley` is a constant in the
   runtime only.
-- The stub `locksley-build` writes must match what `js!` expands `@name(..)` to and stay
-  rustfmt-clean. JSDoc becomes one line of plain doc text, never Rust doc structure.
+- The stub `js_stubs!` expands to must match what `js!` expands `@name(..)` to:
+  `action::name(args)` returning a `Call<K>`, each argument bounded by `Arg<K>`.
 - The formatter changes only whitespace between template tokens and where comments sit.
   It never adds, removes or reorders a token, never touches bytes outside the replaced
   `{ .. }` groups, keeps every comment and prints Rust inside templates verbatim. Every
@@ -145,7 +142,7 @@ Where to change X:
 
 ## Testing
 
-- **trybuild** (`locksley/tests/compile_fail*/`, `pass_*/`, the fixture crate's cases):
+- **trybuild** (`locksley/tests/compile_fail*/`, `pass_*/`):
   every error message, pinned as `.stderr`. `compile_fail_permissive/` and
   `pass_permissive/` run without `strict-values`, `compile_fail_strict/` and
   `pass_strict/` with it, `compile_fail_datastar/` and `pass_datastar/` with `datastar`; the `js!` cases of
@@ -157,11 +154,12 @@ Where to change X:
 - **Formatter corpus** (`fmt/tests/corpus/`): hand-written inputs and their expected
   output, plus idempotence and rustfmt-cleanliness; `fmt/tests/rules.rs` pins single
   rules.
-- **Stub fixtures** (`build/tests/fixtures/`): JS inputs and expected stubs and errors;
-  `build/fixture-crate/` compiles against real stubs.
+- **JS stubs** (`locksley/tests/js_stubs.rs`): the scan's rules and blind spots, and
+  stubs of the JS files in `locksley/tests/js_actions/` called through `js!`.
 - **Book** (`book-tests/`): the README and each chapter are doctests (the
   `strict-values` chapter with that feature); sync tests check that enforced
-  rules quote their trybuild output.
+  rules quote their trybuild output; `tests/js.rs` checks the `js` blocks against the
+  JS files the `js_stubs!` doctests read (`book/src/static/js/actions/`).
 - `locksley` has a self dev-dependency with `datastar`, `maud` and `typed-routing`, so
   its tests always build with them; the library without features is checked by clippy
   per feature and `cargo check --no-default-features`.

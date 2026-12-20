@@ -62,7 +62,7 @@ deny:
 
 # Rewrite snapshots and trybuild .stderr files; review the diff before committing.
 bless:
-    LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt -p locksley-build
+    LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt
     TRYBUILD=overwrite cargo nextest run --workspace
     TRYBUILD=overwrite cargo nextest run --workspace --all-features
 

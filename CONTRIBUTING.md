@@ -16,11 +16,9 @@ anything larger than a fix, open an issue first.
 
 ## Snapshots
 
-- Formatter corpus and stub fixtures: `just bless` (or
-  `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt`, `-p locksley-build`).
+- Formatter corpus: `just bless` (or `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt`).
 - trybuild `.stderr` files: `just bless` (it runs `TRYBUILD=overwrite` over the workspace,
-  `locksley` and the `build` fixture crate, also with `--all-features` for the
-  `strict-values` cases).
+  also with `--all-features` for the `strict-values` cases).
 
 Review the diff of every rewritten file before committing it. The corpus inputs are
 hand-written; never run `locksley fmt` over them.

@@ -1,4 +1,0 @@
-locksley-build: 1 error in the JS action files
-
-error: syntax error: Unexpected token
-  --> tests/fixtures/syntax-error-non-ascii/actions/broken.js:5:39

@@ -1,5 +1,0 @@
-locksley-build: 1 error in the JS action files
-
-error: the entry module does not import the action file `tests/fixtures/entry-missing/actions/page-focus.js`
-  --> tests/fixtures/entry-missing/app.js
-   = help: add `import * as page_focus from "./actions/page-focus.js";` and register its exports with `action({ name, apply })`; without it the page fails with Datastar's `UndefinedAction`
