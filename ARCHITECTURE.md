@@ -56,8 +56,9 @@ locksley-build (standalone, on oxc)
 - `syntax/src/check.rs`, `check/table.rs`: every compile error that is not rustc's
   (naming, ordering, id references, Datastar names, keys and modifiers).
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
-  function names, the id-reference and event handler attribute tables, `value_rule`
+  function names, the id-reference, event handler and URL attribute tables, `value_rule`
   (how an attribute's value is checked), the quoted attribute name rule.
+- `syntax/src/url.rs`: the scheme rule for literal URLs (the compile-time copy).
 - `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
   `ARIA_BOOLEAN_STATES`.
 - `syntax/src/js.rs`: the `js!` grammar, member tables (`EVT_MEMBERS`, ...), reserved
@@ -83,7 +84,7 @@ Where to change X:
   the corpus, and the book's "Formatting" chapter.
 - **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
   `locksley/tests/compile_fail*/`, a case in `syntax/tests/check.rs`.
-- **An id-reference or event handler attribute:** the tables in `syntax/src/names.rs`.
+- **An id-reference, event handler or URL attribute:** the tables in `syntax/src/names.rs`.
 
 ## Invariants
 
@@ -95,8 +96,8 @@ Where to change X:
   format templates that do not compile. The parser accepts ids, classes and attributes
   in any order and an id list on any attribute; `check` rejects what is wrong.
 - One place per rule: the naming rule, the family function-name scheme, the
-  id-reference and event handler tables, `value_rule` and the quoted attribute name rule
-  in `names`; the Datastar table in `datastar`; the `js!` grammar,
+  id-reference, event handler and URL tables, `value_rule` and the quoted attribute name
+  rule in `names`; the Datastar table in `datastar`; the `js!` grammar,
   member tables and modes in `js`; the JS action rules in `build/src/analyze.rs` and
   `jsdoc.rs`; the stub text in `build/src/lib.rs`. Nothing else duplicates them.
 - No raw text reaches a `Js`: its constructor is private and every hidden constructor
@@ -111,6 +112,13 @@ Where to change X:
   stay constants.
 - The two escape functions (`locksley/src/escape.rs`, `macros/src/escape.rs`) are kept
   in sync.
+- The URL scheme rule has two copies, kept in sync: `locksley_syntax::url::is_allowed_url`
+  (literals, at compile time) and `locksley::macro_private::url_allowed` (every other
+  value, when rendering; the runtime never depends on `locksley-syntax`). A block of only
+  literals is joined and checked as a literal (`url::literal_text`), so it stays const.
+  Both run the cases of `syntax/tests/data/url_cases.rs`. The diagnostic's scheme list is
+  `url::ALLOWED_SCHEMES`. The replacement `about:invalid#locksley` is a constant in the
+  runtime only.
 - The stub `locksley-build` writes must match what `js!` expands `@name(..)` to and stay
   rustfmt-clean. JSDoc becomes one line of plain doc text, never Rust doc structure.
 - The formatter changes only whitespace between template tokens and where comments sit.
@@ -124,7 +132,10 @@ Where to change X:
   text like any other block value. The exceptions are the typed values (id references,
   Datastar value traits) and an element's `#(expr)`, which takes its own path
   (`id_value`: an `Id` under `strict-values`). `compile_fail/attr-markup-value.rs` pins
-  it.
+  it. The exceptions among named attributes: URL attributes (`url_value`: `attr_text`
+  plus the scheme check on the written bytes; with `strict-values` a typed route,
+  `js::Route`, only) and `srcdoc`, which renders like an element body and is then escaped
+  once more (`srcdoc_end`).
 - `strict-values` only removes impls. With it the same templates compile or fail; it
   never changes what renders. Libraries built on Locksley must not enable it.
 

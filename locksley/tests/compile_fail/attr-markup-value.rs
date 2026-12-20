@@ -22,7 +22,6 @@ fn main() {
     let _ = html! { p title={ @if condition { (markup.clone()) } } {} };
     let _ = html! { p title=(Badge) {} };
     let _ = html! { p title=(lazy) {} };
-    let _ = html! { a href=(markup.clone()) {} };
 }
 
 fn html_lazy_value() -> HtmlLazy<impl Fn(&mut Output)> {

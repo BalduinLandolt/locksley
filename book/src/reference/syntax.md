@@ -74,11 +74,10 @@ attributes. A nameless element (`.x { .. }`, `#y { .. }`) is a `div`.
 
 An attribute value is text. Every splice in it (`name=(expr)`, `name=[option]`, a splice in
 a block value `name={ "a" (b) }` or in control flow inside one, a class splice `.(expr)`,
-a block element id `#{ "row-" (n) }`)
-renders through `Display` and is escaped. Strings, numbers, `bool`, `Id` and typed routes
-render as they do in text. Markup does not compile: `Html`, `HtmlLazy` and an app type
-that implements only `ToHtml` have no `Display`, and markup written into an attribute could
-end the value and add attributes of its own.
+a block element id `#{ "row-" (n) }`) renders through `Display` and is escaped. Strings,
+numbers, `bool`, `Id` and typed routes render as they do in text. Markup does not compile:
+`Html`, `HtmlLazy` and an app type that implements only `ToHtml` have no `Display`, and
+markup written into an attribute could end the value and add attributes of its own.
 
 An element's `#(expr)` is the exception: it takes its own path and, with the feature
 `strict-values`, only an `Id` ([Classes, ids and id references](classes-and-ids.md)).
@@ -123,6 +122,53 @@ you have reviewed, goes in a quoted name, `"onclick"=(x)`.
 # let handler = "go()";
 // error: event handler attributes take only a literal
 let markup = html! { button onclick=(handler) {} };
+```
+
+**URL attributes.** `href`, `src`, `action`, `formaction` and `xlink:href` (any case) take
+a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative one (`/books`,
+`x.css`, `?q=1`, `#top`, `//host/x`). A string literal, or a block of only literals, is
+checked when the template compiles: `href="javascript:void(0)"` is an error. Every other
+value (a string, a typed route, a block) compiles and is checked when it renders; a
+rejected scheme renders as `about:invalid#locksley`, and the value is not echoed. Leading
+whitespace, and whitespace or control characters in a scheme (before the first `:`, when
+no `/`, `?` or `#` comes first), are rejected too, because browsers ignore them
+(`java<tab>script:`); `my file.html` is a relative URL and passes. There is no URL type:
+values stay text. A quoted name, `"href"=(x)`, is unchecked.
+
+```rust
+# use locksley::html;
+let user_url = String::from("javascript:alert(1)");
+let markup = html! { a href="/books" { "Books" } a href=(user_url) { "Link" } };
+assert_eq!(
+    markup.into_string(),
+    r#"<a href="/books">Books</a><a href="about:invalid#locksley">Link</a>"#,
+);
+```
+
+```rust,compile_fail
+# use locksley::html;
+// error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`
+let markup = html! { a href="javascript:void(0)" { "Run" } };
+```
+
+With the feature `strict-values`, URL attributes take only literals and typed routes
+([The `strict-values` feature](strict-values.md)).
+
+**`srcdoc`** renders like an element body, then goes into the attribute escaped once more.
+A string is text, so the frame shows it as text; `Html` is markup, so the frame renders
+it; a literal is text, as in a body. A block mixes both.
+
+```rust
+# use locksley::html;
+let name = "<Ada>";
+let markup = html! {
+    iframe srcdoc=(name) {}
+    iframe srcdoc=(html! { p { "Hi" } }) {}
+};
+assert_eq!(
+    markup.into_string(),
+    r#"<iframe srcdoc="&amp;lt;Ada&amp;gt;"></iframe><iframe srcdoc="&lt;p&gt;Hi&lt;/p&gt;"></iframe>"#,
+);
 ```
 
 ## Splices and text

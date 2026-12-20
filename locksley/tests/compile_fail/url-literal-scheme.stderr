@@ -1,0 +1,143 @@
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:void(0)" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+ --> tests/compile_fail/url-literal-scheme.rs:5:23
+  |
+5 |     let _ = html! { a href="javascript:void(0)" {} };
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "JaVaScRiPt:void(0)" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+ --> tests/compile_fail/url-literal-scheme.rs:6:23
+  |
+6 |     let _ = html! { a href="JaVaScRiPt:void(0)" {} };
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: " javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+ --> tests/compile_fail/url-literal-scheme.rs:7:23
+  |
+7 |     let _ = html! { a href=" javascript:x" {} };
+  |                       ^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "java\tscript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+ --> tests/compile_fail/url-literal-scheme.rs:8:23
+  |
+8 |     let _ = html! { a href="java\tscript:x" {} };
+  |                       ^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "java\nscript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+ --> tests/compile_fail/url-literal-scheme.rs:9:23
+  |
+9 |     let _ = html! { a href="java\nscript:x" {} };
+  |                       ^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "\u{1}javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:10:23
+   |
+10 |     let _ = html! { a href="\u{1}javascript:x" {} };
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "vbscript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:11:23
+   |
+11 |     let _ = html! { a href="vbscript:x" {} };
+   |                       ^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "data:text/html,<p>" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:12:23
+   |
+12 |     let _ = html! { a href="data:text/html,<p>" {} };
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "DATA:text/html,<p>" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:13:23
+   |
+13 |     let _ = html! { a href="DATA:text/html,<p>" {} };
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "about:blank" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:14:23
+   |
+14 |     let _ = html! { a href="about:blank" {} };
+   |                       ^^^^^^^^^^^^^^^^^^
+
+error: `src` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"src"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:15:28
+   |
+15 |     let _ = html! { iframe src="javascript:x" {} };
+   |                            ^^^^^^^^^^^^^^^^^^
+
+error: `action` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"action"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:16:26
+   |
+16 |     let _ = html! { form action="javascript:x" {} };
+   |                          ^^^^^^^^^^^^^^^^^^^^^
+
+error: `formaction` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"formaction"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:17:28
+   |
+17 |     let _ = html! { button formaction="javascript:x" {} };
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `xlink:href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"xlink:href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:18:29
+   |
+18 |     let _ = html! { svg { a xlink:href="javascript:x" {} } };
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:19:23
+   |
+19 |     let _ = html! { a href={ "java" "script:x" } {} };
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "java\tscript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:20:23
+   |
+20 |     let _ = html! { a href={ "java\tscript" ":x" } {} };
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "java script:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"href"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:21:23
+   |
+21 |     let _ = html! { a href="java script:x" {} };
+   |                       ^^^^^^^^^^^^^^^^^^^^
+
+error: `HREF` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: "javascript:x" is not allowed
+       help: for an action write `data-on:click=js!{ .. }` on a `button`; for a page, link to its route: `href=(BookPage { id })`
+       help: a `data:` or other URL you trust: quote the name, `"HREF"="data:..."` (unchecked)
+  --> tests/compile_fail/url-literal-scheme.rs:22:23
+   |
+22 |     let _ = html! { a HREF="javascript:x" {} };
+   |                       ^^^^^^^^^^^^^^^^^^^

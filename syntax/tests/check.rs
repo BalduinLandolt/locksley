@@ -1279,3 +1279,40 @@ fn event_handlers_take_a_literal_or_nothing() {
         "event handler attributes take only a literal: `onclick={ .. }` would run text as script",
     );
 }
+
+#[test]
+fn url_attributes_check_literal_schemes() {
+    assert_ok(r#"a href="/books" { }"#);
+    assert_ok(r#"a href="https://example.org" { }"#);
+    assert_ok(r##"a href="#top" { }"##);
+    assert_ok(r#"a href="mailto:shop@example.org" { }"#);
+    assert_ok(r#"form action="/save" { }"#);
+    assert_ok(r#"a href=(x) { }"#);
+    assert_ok(r#"a href=[x] { }"#);
+    assert_ok(r#"a href={ "/a" (x) } { }"#);
+    assert_ok(r#"a href={ "/a" "b" } { }"#);
+    assert_ok(r#"a href="my file.html" { }"#);
+    assert_ok(r#"a "href"="javascript:x" { }"#);
+    assert_ok(r#"a title="javascript:x" { }"#);
+    assert_ok(r#"a poster="data:x" { }"#);
+    assert_ok(r#"a href { }"#);
+    let diagnostic = assert_one(
+        r#"a href="javascript:void(0)" { }"#,
+        "`href` takes a URL with the scheme `http`, `https`, `mailto` or `tel`, or a relative URL: \
+         \"javascript:void(0)\" is not allowed",
+    );
+    assert_eq!(diagnostic.help.len(), 2);
+    for source in [
+        r#"a HREF="JaVaScRiPt:x" { }"#,
+        r#"a href=" javascript:x" { }"#,
+        r#"a href="java\tscript:x" { }"#,
+        r#"a href={ "java" "script:x" } { }"#,
+        r#"iframe src="data:text/html,x" { }"#,
+        r#"form action="vbscript:x" { }"#,
+        r#"button formaction="about:blank" { }"#,
+        r#"svg { a xlink:href="javascript:x" { } }"#,
+    ] {
+        let diagnostics = checked(source);
+        assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+    }
+}

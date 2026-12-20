@@ -12,7 +12,8 @@ projects opt into more strictness (lint levels, the `strict-values` feature).
 ```
 syntax/    locksley-syntax   parser with recovery, AST with trivia, lossless printer,
                              naming rule (names), check pass (check), Datastar table
-                             (datastar), ids! input (ids), js! grammar and check (js)
+                             (datastar), ids! input (ids), js! grammar and check (js),
+                             URL scheme rule (url)
 macros/    locksley-macros   html!, html_lazy!, ids!, id!, js!, derive(Signals):
                              proc macros and code generation
 locksley/  locksley          runtime: Html, ToHtml, Id, IdRef, IdRefList, escaping,

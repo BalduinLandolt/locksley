@@ -29,10 +29,10 @@ typed-routing = ["datastar", "dep:axum-extra"]
 maud = ["dep:maud"]
 # Value checks that need types, for applications only: an element's `#(expr)` and
 # `js!`'s `#(expr)` accept only an `Id` (a declared id, a family member or `Id::new`),
-# no strings, and the block form `#{ .. }` of an element id is an error. A library built on
-# Locksley must not enable it: Cargo unifies features, so it would bind every user of the
-# library. Without it these values stay permissive. (The planned value checks reuse it for
-# URL attributes; see docs/changes/value-checks.md.)
+# no strings, and the block form `#{ .. }` of an element id is an error. URL attributes
+# (`href`, `src`, ...) take only literals and typed routes (`js::Route`). A library built
+# on Locksley must not enable it: Cargo unifies features, so it would bind every user of
+# the library. Without it these values stay permissive.
 strict-values = []
 
 [dependencies]

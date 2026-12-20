@@ -20,10 +20,10 @@ fn run_compile_fail() {
     #[cfg(feature = "datastar")]
     config.compile_fail("tests/compile_fail_datastar/*.rs");
     // The value checks of the feature `strict-values`: with it strings and the block form
-    // are rejected in element ids (`compile_fail_strict/`) and `js!` ids
+    // are rejected in element ids and URL attributes (`compile_fail_strict/`) and `js!` ids
     // (`compile_fail_strict_datastar/`); without it they compile (`pass_permissive/`,
-    // `pass_permissive_datastar/`; `compile_fail_permissive/` holds cases that use the
-    // block form for another error and would get the extra one).
+    // `pass_permissive_datastar/`). `compile_fail_permissive/` holds cases whose errors
+    // differ under the feature (an extra error, or another message).
     #[cfg(not(feature = "strict-values"))]
     {
         config.compile_fail("tests/compile_fail_permissive/*.rs");

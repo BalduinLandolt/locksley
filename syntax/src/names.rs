@@ -61,6 +61,15 @@ fn contains(table: &[&str], name: &str) -> bool {
         .any(|attribute| attribute.eq_ignore_ascii_case(name))
 }
 
+/// The URL attributes: a literal value is scheme-checked at compile time, any other value
+/// when rendered.
+pub const URL_ATTRIBUTES: &[&str] = &["href", "src", "action", "formaction", "xlink:href"];
+
+/// Whether `name` is a URL attribute, compared ASCII-case-insensitively.
+pub fn is_url_attribute(name: &str) -> bool {
+    contains(URL_ATTRIBUTES, name)
+}
+
 /// The event handler attributes.
 ///
 /// The handler names of the HTML Standard (GlobalEventHandlers, WindowEventHandlers,
@@ -232,6 +241,11 @@ pub enum ValueRule {
     /// An event handler ([`EVENT_HANDLER_ATTRIBUTES`]): a literal or nothing, never a
     /// splice.
     EventHandler,
+    /// A URL ([`URL_ATTRIBUTES`]): a literal is scheme-checked, other values when
+    /// rendered.
+    Url,
+    /// `srcdoc`: rendered like an element body, then escaped for the attribute.
+    Srcdoc,
 }
 
 /// The rule for the value of the attribute `name`, an unquoted name (a quoted name is the
@@ -243,6 +257,10 @@ pub fn value_rule(name: &str) -> ValueRule {
         ValueRule::IdRef
     } else if is_event_handler_attribute(name) {
         ValueRule::EventHandler
+    } else if is_url_attribute(name) {
+        ValueRule::Url
+    } else if name.eq_ignore_ascii_case("srcdoc") {
+        ValueRule::Srcdoc
     } else {
         ValueRule::Plain
     }
@@ -618,6 +636,21 @@ mod tests {
         assert_eq!(value_rule("for"), ValueRule::IdRef);
         assert_eq!(value_rule("Aria-LabelledBy"), ValueRule::IdList);
         assert_eq!(value_rule("title"), ValueRule::Plain);
+        for url in [
+            "href",
+            "SRC",
+            "Action",
+            "formaction",
+            "xlink:href",
+            "XLINK:HREF",
+        ] {
+            assert_eq!(value_rule(url), ValueRule::Url, "{url}");
+        }
+        assert_eq!(value_rule("srcdoc"), ValueRule::Srcdoc);
+        assert_eq!(value_rule("SrcDoc"), ValueRule::Srcdoc);
+        for plain in ["poster", "srcset", "cite", "data", "ping"] {
+            assert_eq!(value_rule(plain), ValueRule::Plain, "{plain}");
+        }
     }
 
     #[test]
