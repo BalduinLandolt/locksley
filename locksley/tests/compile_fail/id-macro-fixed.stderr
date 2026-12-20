@@ -1,0 +1,34 @@
+error: `id!` takes an id family, but `page-title` has no hole
+       help: write `id::PAGE_TITLE` for the fixed id `page-title`
+       help: a family has a hole for each computed part: `id!{task-(id)}`
+ --> tests/compile_fail/id-macro-fixed.rs:9:17
+  |
+9 |     let _ = id!{page-title};
+  |                 ^^^^^^^^^^
+
+error: a hole holds a value: write an expression in the parentheses
+       help: write `id!{task-(id)}`
+  --> tests/compile_fail/id-macro-fixed.rs:10:22
+   |
+10 |     let _ = id!{task-()};
+   |                      ^^
+
+error: unexpected token after the id: `id!` takes one id family, such as `id!{task-(id)}`
+  --> tests/compile_fail/id-macro-fixed.rs:11:26
+   |
+11 |     let _ = id!{task-(1) 2};
+   |                          ^
+
+error: id family name `Task-(1)` cannot be checked
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: write `id!{task-(1)}`
+  --> tests/compile_fail/id-macro-fixed.rs:12:17
+   |
+12 |     let _ = id!{Task-(1)};
+   |                 ^^^^^^^^
+
+error: holes of an id family are separated by `-`: write `id!{a-(1)-(..)}`
+  --> tests/compile_fail/id-macro-fixed.rs:13:22
+   |
+13 |     let _ = id!{a-(1)(2)};
+   |                      ^

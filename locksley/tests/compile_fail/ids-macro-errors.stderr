@@ -1,0 +1,30 @@
+error: id `Bad_name` cannot be declared
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: for an id outside that rule write `# "Bad_name"` in the template (unchecked)
+ --> tests/compile_fail/ids-macro-errors.rs:5:9
+  |
+5 |         Bad_name,
+  |         ^^^^^^^^
+
+error: id `quoted` is quoted
+       help: declare it unquoted: `quoted`
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: an id outside that rule cannot be declared; write `# "quoted"` in the template (unchecked)
+ --> tests/compile_fail/ids-macro-errors.rs:6:9
+  |
+6 |         "quoted",
+  |         ^^^^^^^^
+
+error: duplicate id `good`
+       help: each id is declared once; remove this entry
+ --> tests/compile_fail/ids-macro-errors.rs:7:9
+  |
+7 |         good,
+  |         ^^^^
+
+error: only doc comments are allowed on `ids!` entries
+       help: write `/// ...` above the entry
+ --> tests/compile_fail/ids-macro-errors.rs:8:9
+  |
+8 |         #[allow(dead_code)]
+  |         ^^^^^^^^^^^^^^^^^^^

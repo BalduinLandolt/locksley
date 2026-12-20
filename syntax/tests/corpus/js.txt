@@ -1,0 +1,18 @@
+button data-on:click=js!{ $pop = $pop == POP ? "" : POP } { "Menu" }
+p data-show=js!{$open&&!$busy}data-text=js!{ $title } { }
+input data-bind=$new_title data-indicator = $saving ;
+div data-on:keydown=js!{
+    // close on Escape
+    if evt.key == "Escape" {
+        if $pop == POP_TASK_MENU { @focusId($menu_from) }
+        $pop = "" /* reset */ ;
+    } else if evt.key == "Enter" { create } else { el.blur() }
+} { }
+p data-attr:aria-pressed=js! { chosen } data-style:--menu-x=js!{ @menuLeft( $menu_x , 8 ) } { }
+button data-on:click=js!{ @post(TaskStatus { id: task, status: next.into() }) } { }
+button data-on:click=js!{ @get(NotificationsPanel, signals = none); $menu_x = @anchorLeft() } { }
+p data-show=js!{ $new_title.trim() != "" || $s.startsWith("x") && $s.length > 3 } { }
+p data-text=js!{ #notif-bell == #(row) || # "free" != (format!("{a}")) } { }
+p data-show=js!{ $new_assignee == person.id.0 && $(input.signal) >= 1.5 && $n <= (-1) } { }
+div data-init=js!{ $x = null; $y = true; $z = false; el.remove(); } { }
+div data-on:click=js!{} { }

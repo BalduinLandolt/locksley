@@ -1,0 +1,14 @@
+error[E0425]: cannot find value `ACTIV` in module `class`
+  --> tests/compile_fail/toggled-class-misspelled.rs:11:12
+   |
+ 5 |     pub(crate) const ACTIVE: &str = "active";
+   |     ----------------------------------------- similarly named constant `ACTIVE` defined here
+...
+11 |         li.activ[active] {}
+   |            ^^^^^
+   |
+help: a constant with a similar name exists
+   |
+11 -         li.activ[active] {}
+11 +         li.ACTIVE[active] {}
+   |

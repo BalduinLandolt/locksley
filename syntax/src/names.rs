@@ -1,0 +1,522 @@
+//! The naming rule for checked class and id names, the function names of id families,
+//! and the id-reference attributes (single-id and list-valued).
+//!
+//! A checked name matches `[a-z][a-z0-9-]*`. Its constant is the name in upper case with
+//! `-` replaced by `_` (`list-pane` -> `LIST_PANE`). Within that character set the
+//! mapping is one-to-one.
+//!
+//! An id family is a name with holes (`user-(i64)-access`): segments separated by single
+//! hyphens, each a literal `[a-z0-9]+` (the first starts with a letter) or a hole. Its
+//! function is the segments joined by `_`, a hole written `_` (`user___access`); `ids!`,
+//! the templates and `id!` all derive the name here ([`family_fn_name`]). Literal segments
+//! have no `_`, so the name decodes to the shape ([`segments_of_fn`]) and distinct shapes
+//! have distinct names. Everything that checks or maps names uses this module; nothing
+//! else duplicates the rule.
+
+use proc_macro2::Span;
+use syn::punctuated::Pair;
+
+use crate::ast::{HtmlName, HtmlNameFragment, HtmlNamePunct, IdFragment, IdName};
+
+/// The id-reference attributes that take exactly one id: `#name` or an `Id` value, never
+/// a free string.
+pub const SINGLE_ID_REF_ATTRIBUTES: &[&str] = &[
+    "for",
+    "list",
+    "form",
+    "popovertarget",
+    "commandfor",
+    "aria-activedescendant",
+    "aria-errormessage",
+    "aria-details",
+];
+
+/// The id-reference attributes that take one or more ids, rendered space-separated:
+/// one `#a`, a list in parentheses `(#a #b)`, or a list value (`IdRefList`).
+pub const ID_LIST_ATTRIBUTES: &[&str] = &[
+    "aria-labelledby",
+    "aria-describedby",
+    "aria-controls",
+    "aria-owns",
+    "headers",
+    "itemref",
+];
+
+/// Whether `name` (the full attribute name, such as `aria-labelledby`) is an
+/// id-reference attribute, single or list-valued. HTML attribute names are
+/// ASCII-case-insensitive, so `For` is one too.
+pub fn is_id_ref_attribute(name: &str) -> bool {
+    contains(SINGLE_ID_REF_ATTRIBUTES, name) || is_id_list_attribute(name)
+}
+
+/// Whether `name` is a list-valued id-reference attribute (`aria-labelledby`, ...),
+/// compared ASCII-case-insensitively.
+pub fn is_id_list_attribute(name: &str) -> bool {
+    contains(ID_LIST_ATTRIBUTES, name)
+}
+
+fn contains(table: &[&str], name: &str) -> bool {
+    table
+        .iter()
+        .any(|attribute| attribute.eq_ignore_ascii_case(name))
+}
+
+/// The help line that states the rule, for diagnostics.
+pub const RULE_HELP: &str = "checked names use a-z, 0-9 and `-` and start with a letter \
+                             (`.list-pane` -> `class::LIST_PANE`)";
+
+/// The help line that states the rule for ids, for diagnostics about ids.
+pub const ID_RULE_HELP: &str = "ids use a-z, 0-9 and `-` and start with a letter \
+                                (`#page-title` -> `id::PAGE_TITLE`)";
+
+/// Whether `name` meets the rule `[a-z][a-z0-9-]*`.
+pub fn is_checkable(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes.next().is_some_and(|first| first.is_ascii_lowercase())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// The constant name for a checked name (`list-pane` -> `LIST_PANE`), or `None` when the
+/// name does not meet the rule.
+pub fn const_name(name: &str) -> Option<String> {
+    is_checkable(name).then(|| name.to_ascii_uppercase().replace('-', "_"))
+}
+
+/// The name a constant stands for (`LIST_PANE` -> `list-pane`), or `None` when the
+/// constant is not the image of a checked name.
+pub fn name_of_const(constant: &str) -> Option<String> {
+    let name = constant.to_ascii_lowercase().replace('_', "-");
+    (const_name(&name).as_deref() == Some(constant)).then_some(name)
+}
+
+/// How a class or id name written in a template is treated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameKind {
+    /// Only bare fragments and `-`, meeting the rule: checked against a constant. Holds
+    /// the name.
+    Checked(String),
+    /// A single quoted fragment (`."md:flex"`): unchecked.
+    Quoted,
+    /// Bare fragments that break the rule (upper case, `_`, a leading digit or `-`).
+    /// Holds the name.
+    Uncheckable(String),
+    /// Bare and quoted fragments mixed, or a `:`. Holds the name.
+    Mixed(String),
+}
+
+/// Classifies a class or id name.
+pub fn classify(name: &HtmlName) -> NameKind {
+    let text = name.to_string();
+    let mut quoted = 0;
+    let mut bare = 0;
+    for fragment in &name.name {
+        match fragment {
+            HtmlNameFragment::LitStr(_) => quoted += 1,
+            HtmlNameFragment::Ident(_) | HtmlNameFragment::LitInt(_) => bare += 1,
+            HtmlNameFragment::Empty => {}
+        }
+    }
+    let colon = name
+        .name
+        .pairs()
+        .any(|pair| matches!(pair.punct(), Some(HtmlNamePunct::Colon(_))));
+
+    if quoted == 1 && bare == 0 && name.name.len() == 1 {
+        NameKind::Quoted
+    } else if quoted > 0 || colon {
+        NameKind::Mixed(text)
+    } else if is_checkable(&text) {
+        NameKind::Checked(text)
+    } else {
+        NameKind::Uncheckable(text)
+    }
+}
+
+/// The quoted (unchecked) form of a name after `prefix` (`.`, `#` or `for=#`), for help
+/// texts: `."md:flex"`, `# "Foo"`.
+///
+/// After `#` it keeps a space, because Rust 2024 reserves `#"` (guarded string literals)
+/// and would not lex `#"Foo"`.
+pub fn quoted(prefix: &str, name: &str) -> String {
+    let space = if prefix.ends_with('#') { " " } else { "" };
+    format!("{prefix}{space}{name:?}")
+}
+
+/// Whether a name has a quoted fragment (a quoted attribute name such as `"for"` is not
+/// compared with the id-reference attributes).
+pub fn has_quoted_fragment(name: &HtmlName) -> bool {
+    name.name
+        .iter()
+        .any(|fragment| matches!(fragment, HtmlNameFragment::LitStr(_)))
+}
+
+/// The most holes an id family has.
+pub const MAX_HOLES: usize = 4;
+
+/// One segment of an id family's shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Segment {
+    /// Text of `[a-z0-9]+`; the first segment of a shape starts with a letter.
+    Literal(String),
+    /// A hole.
+    Hole,
+}
+
+/// Whether `text` is a literal segment of a family shape: `[a-z0-9]+`, and for the first
+/// segment (`first`) starting with a letter.
+pub fn is_segment(text: &str, first: bool) -> bool {
+    let mut bytes = text.bytes();
+    let Some(head) = bytes.next() else {
+        return false;
+    };
+    let head_ok = head.is_ascii_lowercase() || (!first && head.is_ascii_digit());
+    head_ok && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+}
+
+/// The number of holes in a shape.
+pub fn hole_count(segments: &[Segment]) -> usize {
+    segments
+        .iter()
+        .filter(|segment| matches!(segment, Segment::Hole))
+        .count()
+}
+
+/// The function of a family (`user-(i64)-access` -> `user___access`).
+///
+/// The segments are joined by `_`, a hole written `_`. The names are distinct for
+/// distinct shapes (literal segments have no `_`), and contain `_` (a family has a hole),
+/// so they are no keyword.
+pub fn family_fn_name(segments: &[Segment]) -> String {
+    let parts: Vec<&str> = segments
+        .iter()
+        .map(|segment| match segment {
+            Segment::Literal(text) => text.as_str(),
+            Segment::Hole => "_",
+        })
+        .collect();
+    parts.join("_")
+}
+
+/// The shape of a family function name (`user___access` -> `user-(..)-access`), or `None`
+/// when the name is not the image of a shape with a hole.
+pub fn segments_of_fn(name: &str) -> Option<Vec<Segment>> {
+    let bytes = name.as_bytes();
+    let mut segments = Vec::new();
+    let mut i = 0;
+    loop {
+        let start = i;
+        while i < bytes.len() && bytes[i] != b'_' {
+            i += 1;
+        }
+        let text = &name[start..i];
+        if !is_segment(text, segments.is_empty()) {
+            return None;
+        }
+        segments.push(Segment::Literal(text.to_owned()));
+        let run_start = i;
+        while i < bytes.len() && bytes[i] == b'_' {
+            i += 1;
+        }
+        let run = i - run_start;
+        if i == bytes.len() {
+            // A trailing run is a joiner and a hole, per hole.
+            if !run.is_multiple_of(2) {
+                return None;
+            }
+            segments.extend((0..run / 2).map(|_| Segment::Hole));
+            return (hole_count(&segments) > 0).then_some(segments);
+        }
+        // Between literals: one joiner, then a joiner and a hole per hole.
+        if run.is_multiple_of(2) {
+            return None;
+        }
+        segments.extend((0..run / 2).map(|_| Segment::Hole));
+    }
+}
+
+/// The literal text around the holes of a shape, one more than the holes, as the id is
+/// rendered: `user-(i64)-access` -> `["user-", "-access"]`, `task-(i64)` -> `["task-",
+/// ""]`.
+pub fn family_pieces(segments: &[Segment]) -> Vec<String> {
+    let mut pieces = Vec::new();
+    let mut text = String::new();
+    for (index, segment) in segments.iter().enumerate() {
+        if index > 0 {
+            text.push('-');
+        }
+        match segment {
+            Segment::Literal(literal) => text.push_str(literal),
+            Segment::Hole => pieces.push(std::mem::take(&mut text)),
+        }
+    }
+    pieces.push(text);
+    pieces
+}
+
+/// The shape as written, `holes` holding the text of each hole: `user-(i64)-access`.
+pub fn family_shape(segments: &[Segment], holes: &[String]) -> String {
+    let mut text = String::new();
+    let mut hole = holes.iter();
+    for (index, segment) in segments.iter().enumerate() {
+        if index > 0 {
+            text.push('-');
+        }
+        match segment {
+            Segment::Literal(literal) => text.push_str(literal),
+            Segment::Hole => {
+                text.push('(');
+                text.push_str(hole.next().map_or("..", String::as_str));
+                text.push(')');
+            }
+        }
+    }
+    text
+}
+
+/// Why an id name with holes is not a family shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FamilyProblem {
+    /// A hole `()` without a value.
+    EmptyHole,
+    /// A quoted part (`# "task"-(1)`).
+    Quoted,
+    /// A part outside `[a-z0-9]+`, or a `:`. Holds the name as written.
+    Unchecked(String),
+    /// Nothing between two `-`, or before the first one (`a--(x)`, `-(x)`).
+    EmptyPart,
+}
+
+/// The shape of an id name written in a template (`#user-(id)-access`).
+///
+/// The check reports the problems; code generation skips a name with one.
+///
+/// # Errors
+///
+/// Why the name is not a family shape: an empty hole, a quoted part, a `:` or a part
+/// outside the naming rule, or an empty part.
+pub fn family_segments(name: &IdName) -> Result<Vec<Segment>, FamilyProblem> {
+    if name.holes().any(|hole| hole.expr.is_none()) {
+        return Err(FamilyProblem::EmptyHole);
+    }
+    let quoted = name
+        .name
+        .iter()
+        .any(|fragment| matches!(fragment, IdFragment::Name(HtmlNameFragment::LitStr(_))));
+    if quoted {
+        return Err(FamilyProblem::Quoted);
+    }
+    let colon = name
+        .name
+        .pairs()
+        .any(|pair| matches!(pair.punct(), Some(HtmlNamePunct::Colon(_))));
+    if colon {
+        return Err(FamilyProblem::Unchecked(name.to_string()));
+    }
+    let mut segments = Vec::new();
+    for fragment in &name.name {
+        match fragment {
+            IdFragment::Hole(_) => segments.push(Segment::Hole),
+            IdFragment::Name(HtmlNameFragment::Empty) => return Err(FamilyProblem::EmptyPart),
+            IdFragment::Name(fragment) => {
+                let text = fragment.to_string();
+                if !is_segment(&text, segments.is_empty()) {
+                    return Err(FamilyProblem::Unchecked(name.to_string()));
+                }
+                segments.push(Segment::Literal(text));
+            }
+        }
+    }
+    Ok(segments)
+}
+
+/// The span of the first token of an id name.
+pub fn first_span_of_id(name: &IdName) -> Span {
+    let Some(pair) = name.name.pairs().next() else {
+        return Span::call_site();
+    };
+    match pair.value() {
+        IdFragment::Name(HtmlNameFragment::Ident(ident)) => ident.token.span(),
+        IdFragment::Name(HtmlNameFragment::LitInt(lit)) => lit.token.span(),
+        IdFragment::Name(HtmlNameFragment::LitStr(lit)) => lit.token.span(),
+        IdFragment::Name(HtmlNameFragment::Empty) => match pair.punct() {
+            Some(HtmlNamePunct::Colon(colon)) => colon.token.spans[0],
+            Some(HtmlNamePunct::Hyphen(hyphen)) => hyphen.token.spans[0],
+            Some(HtmlNamePunct::Dot(dot)) => dot.token.spans[0],
+            None => Span::call_site(),
+        },
+        IdFragment::Hole(hole) => hole.paren.token.span.open(),
+    }
+}
+
+/// The span of the first token of a name (stable proc macros cannot join spans, so
+/// generated references to a name's constant carry this span).
+pub fn first_span(name: &HtmlName) -> Span {
+    let Some(pair) = name.name.pairs().next() else {
+        return Span::call_site();
+    };
+    let punct_span = |pair: Pair<&HtmlNameFragment, &HtmlNamePunct>| match pair.punct() {
+        Some(HtmlNamePunct::Colon(colon)) => colon.token.spans[0],
+        Some(HtmlNamePunct::Hyphen(hyphen)) => hyphen.token.spans[0],
+        Some(HtmlNamePunct::Dot(dot)) => dot.token.spans[0],
+        None => Span::call_site(),
+    };
+    match pair.value() {
+        HtmlNameFragment::Ident(ident) => ident.token.span(),
+        HtmlNameFragment::LitInt(lit) => lit.token.span(),
+        HtmlNameFragment::LitStr(lit) => lit.token.span(),
+        HtmlNameFragment::Empty => punct_span(pair),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn const_name_follows_the_rule() {
+        assert_eq!(const_name("list-pane").as_deref(), Some("LIST_PANE"));
+        assert_eq!(const_name("h2").as_deref(), Some("H2"));
+        assert_eq!(const_name("a--b").as_deref(), Some("A__B"));
+        assert_eq!(const_name("x").as_deref(), Some("X"));
+        assert_eq!(const_name("trailing-").as_deref(), Some("TRAILING_"));
+    }
+
+    #[test]
+    fn const_name_rejects_names_outside_the_rule() {
+        for name in [
+            "", "Foo", "fooBar", "foo_bar", "md:flex", "2col", "-x", "a b", "é", "r#type",
+        ] {
+            assert_eq!(const_name(name), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn name_of_const_inverts_const_name() {
+        assert_eq!(name_of_const("LIST_PANE").as_deref(), Some("list-pane"));
+        assert_eq!(name_of_const("H2").as_deref(), Some("h2"));
+        assert_eq!(name_of_const("A__B").as_deref(), Some("a--b"));
+        assert_eq!(name_of_const("List_Pane"), None);
+        assert_eq!(name_of_const("_X"), None);
+        assert_eq!(name_of_const("2X"), None);
+        assert_eq!(name_of_const(""), None);
+    }
+
+    fn shape(text: &str) -> Vec<Segment> {
+        text.split('-')
+            .map(|part| {
+                if part == "_" {
+                    Segment::Hole
+                } else {
+                    Segment::Literal(part.to_owned())
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn family_function_names() {
+        for (text, function) in [
+            ("task-_", "task__"),
+            ("row-link-_", "row_link__"),
+            ("user-_-access", "user___access"),
+            ("row-_-_", "row____"),
+            ("a-_-_-_-_", "a________"),
+            ("type-_", "type__"),
+            ("a-2-_", "a_2__"),
+        ] {
+            let segments = shape(text);
+            assert_eq!(family_fn_name(&segments), function, "{text}");
+            assert_eq!(segments_of_fn(function), Some(segments), "{function}");
+        }
+    }
+
+    #[test]
+    fn family_function_names_are_unique() {
+        // Every shape of up to five segments over a literal, a digit-led literal and a
+        // hole, whose first segment is a literal and which has a hole.
+        let atoms = ["a", "b2", "_"];
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for length in 1..=5 {
+            let mut indexes = vec![0usize; length];
+            loop {
+                let parts: Vec<&str> = indexes.iter().map(|&index| atoms[index]).collect();
+                let text = parts.join("-");
+                let segments = shape(&text);
+                if matches!(segments[0], Segment::Literal(_)) && hole_count(&segments) > 0 {
+                    let function = family_fn_name(&segments);
+                    assert_eq!(segments_of_fn(&function), Some(segments), "{text}");
+                    if let Some((other, _)) = seen.iter().find(|(_, seen)| *seen == function) {
+                        panic!("{text} and {other} are both {function}");
+                    }
+                    seen.push((text, function));
+                }
+                let mut position = 0;
+                while position < length {
+                    indexes[position] += 1;
+                    if indexes[position] < atoms.len() {
+                        break;
+                    }
+                    indexes[position] = 0;
+                    position += 1;
+                }
+                if position == length {
+                    break;
+                }
+            }
+        }
+        assert!(seen.len() > 100);
+    }
+
+    #[test]
+    fn segments_of_fn_rejects_non_families() {
+        for name in [
+            "task", "task_", "task___", "_task", "Task__", "a_b", "a__b_", "9a__", "",
+        ] {
+            assert_eq!(segments_of_fn(name), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn family_pieces_and_shape() {
+        let segments = shape("user-_-access");
+        assert_eq!(family_pieces(&segments), ["user-", "-access"]);
+        assert_eq!(family_pieces(&shape("task-_")), ["task-", ""]);
+        assert_eq!(family_pieces(&shape("a-_-_")), ["a-", "-", ""]);
+        assert_eq!(
+            family_shape(&segments, &["i64".to_owned()]),
+            "user-(i64)-access"
+        );
+        assert_eq!(family_shape(&segments, &[]), "user-(..)-access");
+    }
+
+    #[test]
+    fn id_ref_attributes() {
+        assert!(is_id_ref_attribute("for"));
+        assert!(is_id_ref_attribute("aria-labelledby"));
+        assert!(is_id_ref_attribute("popovertarget"));
+        assert!(is_id_ref_attribute("commandfor"));
+        assert!(is_id_ref_attribute("itemref"));
+        assert!(is_id_ref_attribute("For"));
+        assert!(is_id_ref_attribute("ARIA-CONTROLS"));
+        assert!(!is_id_ref_attribute("title"));
+        assert!(!is_id_ref_attribute("id"));
+        assert_eq!(SINGLE_ID_REF_ATTRIBUTES.len(), 8);
+        assert_eq!(ID_LIST_ATTRIBUTES.len(), 6);
+        for name in SINGLE_ID_REF_ATTRIBUTES.iter().chain(ID_LIST_ATTRIBUTES) {
+            assert!(is_id_ref_attribute(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn id_list_attributes() {
+        for name in ID_LIST_ATTRIBUTES {
+            assert!(is_id_list_attribute(name), "{name}");
+        }
+        for name in SINGLE_ID_REF_ATTRIBUTES {
+            assert!(!is_id_list_attribute(name), "{name}");
+        }
+        assert!(is_id_list_attribute("Aria-LabelledBy"));
+        assert!(is_id_list_attribute("HEADERS"));
+        assert!(!is_id_list_attribute("title"));
+    }
+}

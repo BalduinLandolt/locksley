@@ -1,0 +1,33 @@
+// Derived from maud-0.28.0/tests/errors.rs.
+
+//! Compile-fail cases: Maud's nine warning cases plus Locksley's recovery cases.
+//!
+//! Maud checks its cases on nightly only, because its rich diagnostics differ on stable.
+//! Locksley's diagnostics are plain `compile_error!`s on every toolchain, so the cases run
+//! unconditionally. The `.stderr` files depend on rustc's own output; after a toolchain
+//! bump, regenerate them with `TRYBUILD=overwrite` and review the diff.
+
+use trybuild::TestCases;
+
+#[test]
+fn run_compile_fail() {
+    let config = TestCases::new();
+    config.compile_fail("tests/compile_fail/*.rs");
+    // The value checks of the feature `strict-values`: with it strings and the block form
+    // are rejected in element ids (`compile_fail_strict/`); without it they compile
+    // (`pass_permissive/`; `compile_fail_permissive/` holds a Maud case that uses the block
+    // form and would get the extra error).
+    #[cfg(not(feature = "strict-values"))]
+    {
+        config.compile_fail("tests/compile_fail_permissive/*.rs");
+        config.pass("tests/pass_permissive/*.rs");
+    }
+    // `pass_strict/` also keeps a pass case in the project with `strict-values`, so
+    // trybuild always builds instead of only checking: a build adds notes to some
+    // `.stderr` files (`id-new-invalid.stderr`).
+    #[cfg(feature = "strict-values")]
+    {
+        config.compile_fail("tests/compile_fail_strict/*.rs");
+        config.pass("tests/pass_strict/*.rs");
+    }
+}

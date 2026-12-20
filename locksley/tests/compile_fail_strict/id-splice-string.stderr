@@ -1,0 +1,44 @@
+error[E0277]: with the feature `strict-values`, `#(..)` takes an `Id`, not `String`
+ --> tests/compile_fail_strict/id-splice-string.rs:7:15
+  |
+7 |         div #(name) {}
+  |               ^^^^ not an `Id`
+  |
+  = help: the trait `locksley::macro_private::IdValue` is not implemented for `String`
+  = note: write a family (`#task-(x)`, declared in `locksley::ids!`) or a declared id (`#name`), or use `Id::new(&s)` for an id from data; e.g. `div #task-(task.id) {}`
+help: the following other types implement trait `locksley::macro_private::IdValue`
+ --> src/lib.rs
+  |
+  |     impl IdValue for Id<'_> {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ `Id<'_>`
+...
+  |     impl<T: IdValue + ?Sized> IdValue for &T {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `locksley::macro_private::id_value`
+ --> src/lib.rs
+  |
+  |     pub fn id_value<T: IdValue + ?Sized>(value: &T) -> &T {
+  |                        ^^^^^^^ required by this bound in `id_value`
+
+error[E0277]: with the feature `strict-values`, `#(..)` takes an `Id`, not `str`
+ --> tests/compile_fail_strict/id-splice-string.rs:8:15
+  |
+8 |         div #("literal") {}
+  |               ^^^^^^^^^ not an `Id`
+  |
+  = help: the trait `locksley::macro_private::IdValue` is not implemented for `str`
+  = note: write a family (`#task-(x)`, declared in `locksley::ids!`) or a declared id (`#name`), or use `Id::new(&s)` for an id from data; e.g. `div #task-(task.id) {}`
+help: the following other types implement trait `locksley::macro_private::IdValue`
+ --> src/lib.rs
+  |
+  |     impl IdValue for Id<'_> {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ `Id<'_>`
+...
+  |     impl<T: IdValue + ?Sized> IdValue for &T {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+  = note: required for `&str` to implement `locksley::macro_private::IdValue`
+note: required by a bound in `locksley::macro_private::id_value`
+ --> src/lib.rs
+  |
+  |     pub fn id_value<T: IdValue + ?Sized>(value: &T) -> &T {
+  |                        ^^^^^^^ required by this bound in `id_value`

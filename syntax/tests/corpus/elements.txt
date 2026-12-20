@@ -1,0 +1,12 @@
+// Elements, void elements, implicit divs and nesting.
+html {
+    head { title { "Locksley" } meta charset="utf-8"; }
+    body{p{"text"}br;hr  ;
+        .card { "implicit div" }
+        #main.wide { }
+        custom-element { }
+        svg:rect;
+        my-"quoted"-42 { }
+    }
+}
+input type="text" /* inline */ ;

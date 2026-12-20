@@ -1,0 +1,819 @@
+// Derived from maud_macros-0.28.0/src/generate.rs.
+
+//! Code generation: turns the template AST into statements that write to an `Output`.
+//!
+//! A straight port of Maud's generator over the `locksley-syntax` AST. Static text is
+//! merged into one `push_already_escaped` call per run (the [`Builder`]). Nodes the
+//! parser could not parse ([`Markup::Error`]) generate nothing; their diagnostics are
+//! emitted separately.
+
+use std::cell::RefCell;
+
+use locksley_syntax::{
+    ast::{
+        Attribute, AttributeType, Block, ControlFlow, ControlFlowKind, Delim, Element, ElementBody,
+        ElementId, ForExpr, HtmlName, HtmlNameOrMarkup, IdName, IdRefItem, IdRefValue, IfExpr,
+        IfOrBlock, JsMacro, Markup, Markups, MatchArm, MatchExpr, Toggler, WhileExpr,
+    },
+    check::CheckOptions,
+    datastar::{self, DATASTAR, ValueKind},
+    js::JsMode,
+    names::{self, NameKind},
+};
+use proc_macro2::{Ident, Span, TokenStream};
+use quote::{ToTokens, quote, quote_spanned};
+use syn::{Expr, Local, parse_quote, parse_quote_spanned, spanned::Spanned, token::Brace};
+
+use crate::{escape, family, js_gen::JsGenerator};
+
+/// Generated code: the statements (or the whole output as a string literal, for a
+/// static template) and the `const _` check items for literal classes and ids, which the
+/// caller places in the expansion block (outside any closure).
+pub(crate) struct Generated<T> {
+    pub(crate) output: T,
+    pub(crate) checks: TokenStream,
+}
+
+pub(crate) fn generate(
+    markups: Markups<Element>,
+    output_ident: Ident,
+    options: &CheckOptions,
+) -> Generated<TokenStream> {
+    let mut build = Builder::new(output_ident.clone());
+    let generator = Generator::new(output_ident, options);
+    generator.markups(markups, &mut build);
+    Generated {
+        output: build.finish(),
+        checks: generator.checks.into_inner(),
+    }
+}
+
+pub(crate) fn generate_maybe_string_literal(
+    markups: Markups<Element>,
+    output_ident: Ident,
+    options: &CheckOptions,
+) -> Generated<Result<String, TokenStream>> {
+    let mut build = Builder::new(output_ident.clone());
+    let generator = Generator::new(output_ident, options);
+    generator.markups(markups, &mut build);
+    Generated {
+        output: build.finish_maybe_string_literal(),
+        checks: generator.checks.into_inner(),
+    }
+}
+
+/// Which constant module a checked name refers to.
+#[derive(Clone, Copy)]
+enum Checked {
+    Class,
+    Id,
+}
+
+struct Generator {
+    output_ident: Ident,
+    /// `const _` items checking literal classes and ids against their constants.
+    checks: RefCell<TokenStream>,
+    /// Datastar values render through the value trait helpers.
+    datastar: bool,
+}
+
+impl Generator {
+    fn new(output_ident: Ident, options: &CheckOptions) -> Generator {
+        Generator {
+            output_ident,
+            checks: RefCell::new(TokenStream::new()),
+            datastar: options.datastar,
+        }
+    }
+
+    /// The `macro_private` helper a spliced value of the attribute `name` goes through:
+    /// `datastar_expression` and the like for a Datastar attribute whose kind has a value
+    /// trait, `datastar_text` (any `Display`, escaped) for `data-nonce` and
+    /// `data-preserve-attr`. `None` for other attributes, quoted names and names the table
+    /// does not know (those are check errors).
+    fn value_helper(&self, name: &HtmlName) -> Option<&'static str> {
+        if !self.datastar || names::has_quoted_fragment(name) {
+            return None;
+        }
+        let text = name.to_string();
+        match datastar::value_kind(&DATASTAR, &text)? {
+            ValueKind::Statement => Some("datastar_statement"),
+            ValueKind::Condition => Some("datastar_condition"),
+            ValueKind::Text => Some("datastar_text_value"),
+            ValueKind::Value if datastar::is_aria_state(&DATASTAR, &text) => Some("datastar_aria"),
+            ValueKind::Value => Some("datastar_attr_value"),
+            ValueKind::Expression => Some("datastar_expression"),
+            ValueKind::SignalName => Some("datastar_signal_name"),
+            ValueKind::Signals => Some("datastar_signals"),
+            ValueKind::Nonce | ValueKind::AttributeNames => Some("datastar_text"),
+        }
+    }
+
+    /// `attr=js!{ .. }`: the value through the attribute's helper, in the attribute's
+    /// mode. Nothing is generated where the check reports the value (no `datastar`
+    /// option, not a Datastar attribute, a kind without a `js!` form, an empty block).
+    fn js_attr(&self, name: &HtmlName, js: &JsMacro, build: &mut Builder) {
+        let Some(helper) = self.value_helper(name) else {
+            return;
+        };
+        let text = name.to_string();
+        let Some(kind) = datastar::value_kind(&DATASTAR, &text) else {
+            return;
+        };
+        if !kind.takes_js() || js.block.stmts.is_empty() {
+            return;
+        }
+        let mode = if kind == ValueKind::Statement {
+            JsMode::Statements
+        } else {
+            JsMode::Value
+        };
+        let generator = JsGenerator::new();
+        let value = generator.block(&js.block, mode);
+        self.checks
+            .borrow_mut()
+            .extend(generator.checks.into_inner());
+        let span = js.name.token.span();
+        let output_ident = &self.output_ident;
+        let helper = Ident::new(helper, span);
+        build.push_str(" ");
+        self.name(&text, build);
+        build.push_str("=\"");
+        build.push_tokens(quote_spanned! {span=>
+            ::locksley::macro_private::#helper(&mut #output_ident, &(#value));
+        });
+        build.push_str("\"");
+    }
+
+    /// `attr=$name`: the name as static text, and a check that `signal::name` exists.
+    fn signal_attr(&self, name: &HtmlName, signal: &Ident, build: &mut Builder) {
+        let text = signal.to_string();
+        if self.datastar {
+            let span = signal.span();
+            let module = Ident::new("signal", span);
+            self.checks.borrow_mut().extend(quote_spanned! {span=>
+                const _: () = ::locksley::macro_private::check_signal(&#module::#signal, #text);
+            });
+        }
+        build.push_str(" ");
+        self.name(&name.to_string(), build);
+        build.push_str("=\"");
+        build.push_escaped(&text);
+        build.push_str("\"");
+    }
+
+    /// `::locksley::macro_private::helper(&mut output, &(expr));`, spanned at `span`, so
+    /// a value whose type lacks the trait is reported at the expression.
+    fn helper_call(&self, helper: &str, expr: &Expr, span: Span) -> TokenStream {
+        let output_ident = &self.output_ident;
+        let helper = Ident::new(helper, span);
+        quote_spanned! {span=>
+            ::locksley::macro_private::#helper(&mut #output_ident, &(#expr));
+        }
+    }
+
+    /// For a checked name, emits
+    /// `const _: () = ::locksley::macro_private::check_class(class::NAME, "name");`
+    /// (or `check_id(id::NAME, ..)`), spanned at the name's first token: the path
+    /// resolves where the template is written, a misspelling is rustc's error at the
+    /// name, and the reference counts as a use of the constant.
+    fn check_name(&self, name: &HtmlName, checked: Checked) {
+        let NameKind::Checked(text) = names::classify(name) else {
+            return;
+        };
+        let Some(constant) = names::const_name(&text) else {
+            return;
+        };
+        let span = names::first_span(name);
+        let constant = Ident::new(&constant, span);
+        let (module, function) = match checked {
+            Checked::Class => (Ident::new("class", span), Ident::new("check_class", span)),
+            Checked::Id => (Ident::new("id", span), Ident::new("check_id", span)),
+        };
+        self.checks.borrow_mut().extend(quote_spanned! {span=>
+            const _: () = ::locksley::macro_private::#function(#module::#constant, #text);
+        });
+    }
+
+    fn builder(&self) -> Builder {
+        Builder::new(self.output_ident.clone())
+    }
+
+    fn markups<E: Into<Element>>(&self, markups: Markups<E>, build: &mut Builder) {
+        for markup in markups.markups {
+            self.markup(markup, build);
+        }
+    }
+
+    fn markup<E: Into<Element>>(&self, markup: Markup<E>, build: &mut Builder) {
+        match markup {
+            Markup::Block(block) => {
+                if block.markups.markups.iter().any(|markup| {
+                    matches!(
+                        *markup,
+                        Markup::ControlFlow(ControlFlow {
+                            kind: ControlFlowKind::Let(_),
+                            ..
+                        })
+                    )
+                }) {
+                    self.block(block, build);
+                } else {
+                    self.markups(block.markups, build);
+                }
+            }
+            Markup::Lit(lit) => build.push_escaped(&lit.value()),
+            Markup::Splice { expr, .. } => self.splice(expr.node, build),
+            Markup::Element(element) => self.element(element.into(), build),
+            Markup::ControlFlow(control_flow) => self.control_flow(control_flow, build),
+            Markup::Semi(_) | Markup::Error(_) => {}
+            // Maud consumes the keyword, reports it and goes on with what follows.
+            Markup::StrayKeyword { markup, .. } => self.markup(*markup, build),
+        }
+    }
+
+    fn block<E: Into<Element>>(&self, block: Block<E>, build: &mut Builder) {
+        let markups = {
+            let mut build = self.builder();
+            self.markups(block.markups, &mut build);
+            build.finish()
+        };
+
+        build.push_tokens(quote!({ #markups }));
+    }
+
+    fn splice(&self, expr: impl ToTokens, build: &mut Builder) {
+        let output_ident = &self.output_ident;
+        build.push_tokens(
+            quote!(::locksley::macro_private::render_to!(&(#expr), &mut #output_ident);),
+        );
+    }
+
+    /// An element's `#(expr)`: any value that renders (a string is escaped), through
+    /// `id_value`, whose bound is where a project's stricter build can require an `Id`.
+    fn id_splice(&self, expr: Expr, build: &mut Builder) {
+        let span = expr.span();
+        let output_ident = &self.output_ident;
+        build.push_tokens(quote_spanned! {span=>
+            ::locksley::macro_private::render_to!(
+                ::locksley::macro_private::id_value(&(#expr)),
+                &mut #output_ident
+            );
+        });
+    }
+
+    fn element(&self, element: Element, build: &mut Builder) {
+        let element_name = element
+            .name
+            .as_ref()
+            .map_or_else(|| "div".to_owned(), HtmlName::to_string);
+        build.push_str("<");
+        self.name(&element_name, build);
+        self.attrs(element.attrs, build);
+        build.push_str(">");
+        if let ElementBody::Block(block) = element.body {
+            self.markups(block.markups, build);
+            build.push_str("</");
+            self.name(&element_name, build);
+            build.push_str(">");
+        }
+    }
+
+    fn name(&self, name: &str, build: &mut Builder) {
+        build.push_escaped(name);
+    }
+
+    fn name_or_markup(&self, name: HtmlNameOrMarkup, checked: Checked, build: &mut Builder) {
+        match name {
+            HtmlNameOrMarkup::HtmlName(name) => {
+                self.check_name(&name, checked);
+                self.name(&name.to_string(), build);
+            }
+            HtmlNameOrMarkup::Markup(markup) => self.markup(markup, build),
+        }
+    }
+
+    /// An element's id: a name (checked against `id::NAME`), a family (a call of
+    /// `id::function`), a splice or the block form.
+    fn element_id(&self, id: ElementId, build: &mut Builder) {
+        match id {
+            ElementId::Value(IdRefValue::Name(name)) => self.id_name(&name, build),
+            ElementId::Value(IdRefValue::Splice { expr, .. }) => self.id_splice(expr.node, build),
+            ElementId::Markup(markup) => {
+                // The block form: allowed unless the application enables `strict-values`
+                // (the bound on `id_block`, so this crate needs no feature).
+                let span = match &markup {
+                    Markup::Block(block) => block.brace.token.span.join(),
+                    _ => Span::call_site(),
+                };
+                build.push_tokens(quote_spanned! {span=>
+                    ::locksley::macro_private::id_block(());
+                });
+                self.markup(markup, build);
+            }
+        }
+    }
+
+    /// An id name written literally: a fixed id is its text, checked against the
+    /// constant; a family is the call of its function, rendered through the `Id`. A family
+    /// the check reported generates nothing.
+    fn id_name(&self, name: &IdName, build: &mut Builder) {
+        match name.plain() {
+            Some(plain) => {
+                self.check_name(&plain, Checked::Id);
+                self.name(&plain.to_string(), build);
+            }
+            None => {
+                if let Some(call) = family::call(name) {
+                    self.splice(call, build);
+                }
+            }
+        }
+    }
+
+    /// `::locksley::macro_private::id_ref(expr)`, spanned at `span`, so a value that
+    /// is not an `Id` is reported at the expression.
+    fn id_ref(expr: Expr, span: Span) -> Expr {
+        parse_quote_spanned!(span=> ::locksley::macro_private::id_ref(#expr))
+    }
+
+    /// `::locksley::macro_private::id_ref_list(&mut output, " name=\"", &(expr))`,
+    /// spanned at `span`: writes the attribute with the ids, or nothing for an empty
+    /// list. A value that is not a list of ids is reported at the expression.
+    fn id_ref_list(&self, name: &str, expr: &Expr, span: Span) -> TokenStream {
+        let output_ident = &self.output_ident;
+        let mut prefix = String::from(" ");
+        escape::escape_to_string(name, &mut prefix);
+        prefix.push_str("=\"");
+        quote_spanned! {span=>
+            ::locksley::macro_private::id_ref_list(&mut #output_ident, #prefix, &(#expr));
+        }
+    }
+
+    /// The items of an id-reference value (`attr=#x` or `attr=(#a #b)`), in source
+    /// order, separated by one space. Names are static text (checked against
+    /// `id::NAME`); `#(expr)` renders through `id_ref`.
+    fn id_ref_items(&self, name: &str, items: Vec<IdRefItem>, build: &mut Builder) {
+        build.push_str(" ");
+        self.name(name, build);
+        build.push_str("=\"");
+        for (index, item) in items.into_iter().enumerate() {
+            if index > 0 {
+                build.push_str(" ");
+            }
+            match item.value {
+                IdRefValue::Name(id) => self.id_name(&id, build),
+                IdRefValue::Splice { expr, .. } => {
+                    let expr = expr.node;
+                    let span = expr.span();
+                    self.splice(Self::id_ref(expr, span), build);
+                }
+            }
+        }
+        build.push_str("\"");
+    }
+
+    fn attr(&self, name: HtmlName, value: AttributeType, build: &mut Builder) {
+        // Id-reference attributes render their values through `id_ref` (one id) or
+        // `id_ref_list` (list-valued); a quoted name is not one (the unchecked escape
+        // hatch).
+        let id_ref =
+            !names::has_quoted_fragment(&name) && names::is_id_ref_attribute(&name.to_string());
+        let list = id_ref && names::is_id_list_attribute(&name.to_string());
+        match &value {
+            AttributeType::Js { js, .. } => {
+                self.js_attr(&name, js, build);
+                return;
+            }
+            AttributeType::Signal { name: signal, .. } => {
+                self.signal_attr(&name, &signal.token, build);
+                return;
+            }
+            _ => {}
+        }
+        // Datastar values render through their value helper (feature `datastar`).
+        let helper = self.value_helper(&name);
+        let name = name.to_string();
+        let value = match (helper, value) {
+            (
+                Some(helper),
+                AttributeType::Normal {
+                    value: Markup::Splice { expr, .. },
+                    ..
+                },
+            ) => {
+                let expr = expr.node;
+                let span = expr.span();
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                build.push_tokens(self.helper_call(helper, &expr, span));
+                build.push_str("\"");
+                return;
+            }
+            (
+                Some(helper),
+                AttributeType::Optional {
+                    toggler: Toggler { cond, .. },
+                    ..
+                },
+            ) => {
+                let cond = cond.node;
+                // As for id references: the binding and its use are located at the option.
+                let span = Span::call_site().located_at(cond.span());
+                let inner_value = Ident::new("inner_value", span);
+                let body = {
+                    let mut build = self.builder();
+                    build.push_str(" ");
+                    self.name(&name, &mut build);
+                    build.push_str("=\"");
+                    build.push_tokens(self.helper_call(helper, &parse_quote!(#inner_value), span));
+                    build.push_str("\"");
+                    build.finish()
+                };
+                build.push_tokens(quote!(if let Some(#inner_value) = (#cond) { #body }));
+                return;
+            }
+            (_, value) => value,
+        };
+        match value {
+            AttributeType::Normal {
+                value: Markup::Splice { expr, .. },
+                ..
+            } if list => {
+                let expr = expr.node;
+                let span = expr.span();
+                build.push_tokens(self.id_ref_list(&name, &expr, span));
+            }
+            AttributeType::Normal {
+                value: Markup::Splice { expr, .. },
+                ..
+            } if id_ref => {
+                let expr = expr.node;
+                let span = expr.span();
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                self.splice(Self::id_ref(expr, span), build);
+                build.push_str("\"");
+            }
+            AttributeType::Normal { value, .. } => {
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                self.markup(value, build);
+                build.push_str("\"");
+            }
+            AttributeType::IdRef { item, .. } => {
+                self.id_ref_items(&name, vec![item], build);
+            }
+            AttributeType::IdRefList { items, .. } => {
+                // The parentheses are not rendered.
+                self.id_ref_items(&name, items, build);
+            }
+            AttributeType::Optional {
+                toggler: Toggler { cond, .. },
+                ..
+            } if list => {
+                let cond = cond.node;
+                // As for single ids below: the binding and its use are located at the
+                // option, with call-site hygiene on both sides.
+                let span = Span::call_site().located_at(cond.span());
+                let inner_value = Ident::new("inner_value", span);
+                let body = self.id_ref_list(&name, &parse_quote!(#inner_value), span);
+                build.push_tokens(quote!(if let Some(#inner_value) = (#cond) { #body }));
+            }
+            AttributeType::Optional {
+                toggler: Toggler { cond, .. },
+                ..
+            } => {
+                let cond = cond.node;
+                // For an id reference, the binding and its use are located at the option
+                // (with call-site hygiene on both sides, so it also works when the option
+                // comes from a `macro_rules!` fragment), so a value that is not an `Id` is
+                // reported there rather than at the whole template.
+                let (inner_value, rendered): (Expr, Expr) = if id_ref {
+                    let span = Span::call_site().located_at(cond.span());
+                    let located = Ident::new("inner_value", span);
+                    (
+                        parse_quote!(#located),
+                        Self::id_ref(parse_quote!(#located), span),
+                    )
+                } else {
+                    (parse_quote!(inner_value), parse_quote!(inner_value))
+                };
+
+                let body = {
+                    let mut build = self.builder();
+                    build.push_str(" ");
+                    self.name(&name, &mut build);
+                    build.push_str("=\"");
+                    self.splice(rendered, &mut build);
+                    build.push_str("\"");
+                    build.finish()
+                };
+                build.push_tokens(quote!(if let Some(#inner_value) = (#cond) { #body }));
+            }
+            // Handled above.
+            AttributeType::Js { .. } | AttributeType::Signal { .. } => {}
+            AttributeType::Empty(None) => {
+                build.push_str(" ");
+                self.name(&name, build);
+            }
+            AttributeType::Empty(Some(Toggler { cond, .. })) => {
+                let cond = cond.node;
+                let body = {
+                    let mut build = self.builder();
+                    build.push_str(" ");
+                    self.name(&name, &mut build);
+                    build.finish()
+                };
+                build.push_tokens(quote!(if (#cond) { #body }));
+            }
+        }
+    }
+
+    fn attrs(&self, attrs: Vec<Attribute>, build: &mut Builder) {
+        let (classes, id, named_attrs) = split_attrs(attrs);
+
+        if !classes.is_empty() {
+            // Static classes first, then toggled ones (Maud's order), separated by single
+            // spaces. Toggled classes after a static class always take a space; without a
+            // static class a runtime flag tracks whether one was written yet, so the value
+            // never starts with a space (Maud rendered `p.a[on].x` as `class=" xa"`).
+            let (statics, toggled): (Vec<_>, Vec<_>) = classes
+                .into_iter()
+                .partition(|(_, toggler)| toggler.is_none());
+            let any_static = !statics.is_empty();
+
+            build.push_str(" ");
+            self.name("class", build);
+            build.push_str("=\"");
+            for (i, (name, _)) in statics.into_iter().enumerate() {
+                if i > 0 {
+                    build.push_str(" ");
+                }
+                self.name_or_markup(name, Checked::Class, build);
+            }
+
+            let sep = Ident::new("__locksley_class_sep", Span::mixed_site());
+            let count = toggled.len();
+            if !any_static && count > 1 {
+                build.push_tokens(quote!(let mut #sep = false;));
+            }
+            for (j, (name, toggler)) in toggled.into_iter().enumerate() {
+                let Some(toggler) = toggler else { continue };
+                let output_ident = &self.output_ident;
+                let body = {
+                    let mut build = self.builder();
+                    if any_static {
+                        build.push_str(" ");
+                    } else if j > 0 {
+                        build.push_tokens(quote!(
+                            if #sep { #output_ident.push_already_escaped(" "); }
+                        ));
+                    }
+                    self.name_or_markup(name, Checked::Class, &mut build);
+                    if !any_static && count > 1 && j + 1 < count {
+                        build.push_tokens(quote!(#sep = true;));
+                    }
+                    build.finish()
+                };
+                build.push_tokens(quote!(if (#toggler) { #body }));
+            }
+
+            build.push_str("\"");
+        }
+
+        if let Some(id) = id {
+            build.push_str(" ");
+            self.name("id", build);
+            build.push_str("=\"");
+            self.element_id(id, build);
+            build.push_str("\"");
+        }
+
+        for (name, attr_type) in named_attrs {
+            self.attr(name, attr_type, build);
+        }
+    }
+
+    fn control_flow<E: Into<Element>>(&self, control_flow: ControlFlow<E>, build: &mut Builder) {
+        match control_flow.kind {
+            ControlFlowKind::If(if_) => self.control_flow_if(if_, build),
+            ControlFlowKind::Let(let_) => self.control_flow_let(let_.node, build),
+            ControlFlowKind::For(for_) => self.control_flow_for(for_, build),
+            ControlFlowKind::While(while_) => self.control_flow_while(while_, build),
+            ControlFlowKind::Match(match_) => self.control_flow_match(match_, build),
+        }
+    }
+
+    fn control_flow_if<E: Into<Element>>(
+        &self,
+        IfExpr {
+            if_token,
+            cond,
+            then_branch,
+            else_branch,
+        }: IfExpr<E>,
+        build: &mut Builder,
+    ) {
+        let if_token = if_token.token;
+        let cond = cond.node;
+        build.push_tokens(quote!(#if_token #cond));
+        self.block(then_branch, build);
+
+        if let Some((_, else_token, if_or_block)) = else_branch {
+            let else_token = else_token.token;
+            build.push_tokens(quote!(#else_token));
+            self.control_flow_if_or_block(*if_or_block, build);
+        }
+    }
+
+    fn control_flow_if_or_block<E: Into<Element>>(
+        &self,
+        if_or_block: IfOrBlock<E>,
+        build: &mut Builder,
+    ) {
+        match if_or_block {
+            IfOrBlock::If(if_) => self.control_flow_if(if_, build),
+            IfOrBlock::Block(block) => self.block(block, build),
+        }
+    }
+
+    fn control_flow_let(&self, let_: Local, build: &mut Builder) {
+        build.push_tokens(let_.to_token_stream());
+    }
+
+    fn control_flow_for<E: Into<Element>>(
+        &self,
+        ForExpr {
+            for_token,
+            pat,
+            in_token,
+            expr,
+            body,
+        }: ForExpr<E>,
+        build: &mut Builder,
+    ) {
+        let (for_token, pat, in_token, expr) =
+            (for_token.token, pat.node, in_token.token, expr.node);
+        build.push_tokens(quote!(#for_token #pat #in_token (#expr)));
+        self.block(body, build);
+    }
+
+    fn control_flow_while<E: Into<Element>>(
+        &self,
+        WhileExpr {
+            while_token,
+            cond,
+            body,
+        }: WhileExpr<E>,
+        build: &mut Builder,
+    ) {
+        let (while_token, cond) = (while_token.token, cond.node);
+        build.push_tokens(quote!(#while_token #cond));
+        self.block(body, build);
+    }
+
+    fn control_flow_match<E: Into<Element>>(
+        &self,
+        MatchExpr {
+            match_token,
+            expr,
+            brace,
+            arms,
+        }: MatchExpr<E>,
+        build: &mut Builder,
+    ) {
+        let arms = {
+            let mut build = self.builder();
+            for MatchArm {
+                pat,
+                guard,
+                fat_arrow,
+                body,
+                comma,
+            } in arms
+            {
+                let pat = pat.node;
+                build.push_tokens(quote!(#pat));
+                if let Some((if_token, cond)) = guard {
+                    let (if_token, cond) = (if_token.token, cond.node);
+                    build.push_tokens(quote!(#if_token #cond));
+                }
+                let fat_arrow = fat_arrow.token;
+                build.push_tokens(quote!(#fat_arrow));
+                self.block(
+                    Block {
+                        brace: Delim::new(Brace::default()),
+                        markups: Markups {
+                            markups: vec![body],
+                        },
+                    },
+                    &mut build,
+                );
+                let comma = comma.map(|comma| comma.token);
+                build.push_tokens(quote!(#comma));
+            }
+            build.finish()
+        };
+
+        let mut arm_block = TokenStream::new();
+
+        brace.token.surround(&mut arm_block, |tokens| {
+            arms.to_tokens(tokens);
+        });
+
+        let (match_token, expr) = (match_token.token, expr.node);
+        build.push_tokens(quote!(#match_token #expr #arm_block));
+    }
+}
+
+////////////////////////////////////////////////////////
+
+#[expect(
+    clippy::type_complexity,
+    reason = "a one-off tuple of the three attribute groups"
+)]
+fn split_attrs(
+    attrs: Vec<Attribute>,
+) -> (
+    Vec<(HtmlNameOrMarkup, Option<Expr>)>,
+    Option<ElementId>,
+    Vec<(HtmlName, AttributeType)>,
+) {
+    let mut classes = vec![];
+    let mut id = None;
+    let mut named_attrs = vec![];
+
+    for attr in attrs {
+        match attr {
+            Attribute::Class { name, toggler, .. } => {
+                classes.push((name, toggler.map(|toggler| toggler.cond.node)));
+            }
+            Attribute::Id { id: element_id, .. } => id = Some(element_id),
+            Attribute::Named {
+                name, attr_type, ..
+            } => named_attrs.push((name, attr_type)),
+        }
+    }
+
+    (classes, id, named_attrs)
+}
+
+////////////////////////////////////////////////////////
+
+struct Builder {
+    output_ident: Ident,
+    tokens: TokenStream,
+    tail: String,
+}
+
+impl Builder {
+    fn new(output_ident: Ident) -> Builder {
+        Builder {
+            output_ident,
+            tokens: TokenStream::new(),
+            tail: String::new(),
+        }
+    }
+
+    fn push_str(&mut self, string: &'static str) {
+        self.tail.push_str(string);
+    }
+
+    fn push_escaped(&mut self, string: &str) {
+        escape::escape_to_string(string, &mut self.tail);
+    }
+
+    fn push_tokens(&mut self, tokens: TokenStream) {
+        self.cut();
+        self.tokens.extend(tokens);
+    }
+
+    fn cut(&mut self) {
+        if self.tail.is_empty() {
+            return;
+        }
+        let push_str_expr = {
+            let output_ident = self.output_ident.clone();
+            let tail = &self.tail;
+            quote!(#output_ident.push_already_escaped(#tail);)
+        };
+        self.tail.clear();
+        self.tokens.extend(push_str_expr);
+    }
+
+    fn finish(mut self) -> TokenStream {
+        self.cut();
+        self.tokens
+    }
+
+    fn finish_maybe_string_literal(self) -> Result<String, TokenStream> {
+        if self.tokens.is_empty() {
+            return Ok(self.tail);
+        }
+        Err(self.finish())
+    }
+}

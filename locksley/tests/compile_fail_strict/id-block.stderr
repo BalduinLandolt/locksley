@@ -1,0 +1,13 @@
+error[E0277]: with the feature `strict-values`, an element id is not written as a block `#{ .. }`
+ --> tests/compile_fail_strict/id-block.rs:7:14
+  |
+7 |         div #{ "row-" (n) } {}
+  |              ^^^^^^^^^^^^^^ not allowed with `strict-values`
+  |
+  = help: the trait `locksley::macro_private::IdBlock` is not implemented for `()`
+  = note: write a family, e.g. `div #task-(task.id) {}` (declared in `locksley::ids!`), or `#(Id::new(&s))` for an id from data; without `strict-values` the block form stays allowed
+note: required by a bound in `locksley::macro_private::id_block`
+ --> src/lib.rs
+  |
+  |     pub fn id_block<T: IdBlock>(_marker: T) {}
+  |                        ^^^^^^^ required by this bound in `id_block`

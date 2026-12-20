@@ -1,0 +1,27 @@
+error: write `#book-(1)` instead of `#(id::book__(1))`
+       help: `#book-(1)` is checked against the declared family at compile time; splices are for dynamic values
+  --> tests/compile_fail/id-family-splice-of-call.rs:10:14
+   |
+10 |         div #(id::book__(1)) {}
+   |              ^^^^^^^^^^^^^^^
+
+error: write `for=#book-(1)` instead of `for=(id::book__(1))`
+       help: `for=#book-(1)` is checked against the declared family at compile time; splices are for dynamic values
+  --> tests/compile_fail/id-family-splice-of-call.rs:11:19
+   |
+11 |         label for=(id::book__(1)) {}
+   |                   ^^^^^^^^^^^^^^^
+
+error: write `#user-(2)-access` instead of `#(id::user___access(2))`
+       help: `#user-(2)-access` is checked against the declared family at compile time; splices are for dynamic values
+  --> tests/compile_fail/id-family-splice-of-call.rs:12:38
+   |
+12 |         p aria-labelledby=(#book-(1) #(id::user___access(2))) {}
+   |                                      ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: write `#book-(1)` instead of `#(id!{book-(1)})`
+       help: `#book-(1)` is checked against the declared family at compile time; splices are for dynamic values
+  --> tests/compile_fail/id-family-splice-of-call.rs:13:14
+   |
+13 |         div #(id!{book-(1)}) {}
+   |              ^^^^^^^^^^^^^^^

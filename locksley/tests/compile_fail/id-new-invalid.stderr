@@ -1,0 +1,43 @@
+error[E0080]: evaluation panicked: an id must not contain whitespace
+ --> tests/compile_fail/id-new-invalid.rs:4:20
+  |
+4 | const SPACED: Id = Id::new("a b");
+  |                    ^^^^^^^^^^^^^^ evaluation of `SPACED` failed inside this call
+  |
+note: inside `Id::<'_>::new`
+ --> $RUST/core/src/panic.rs
+  |
+  = note: the failure occurred here
+  |
+ ::: src/lib.rs
+  |
+  |                 panic!("an id must not contain whitespace");
+  |                 ------------------------------------------- in this macro invocation
+
+error[E0080]: evaluation panicked: an id must not be empty
+ --> tests/compile_fail/id-new-invalid.rs:5:19
+  |
+5 | const EMPTY: Id = Id::new("");
+  |                   ^^^^^^^^^^^ evaluation of `EMPTY` failed inside this call
+  |
+note: inside `Id::<'_>::new`
+ --> $RUST/core/src/panic.rs
+  |
+  = note: the failure occurred here
+  |
+ ::: src/lib.rs
+  |
+  |             panic!("an id must not be empty");
+  |             --------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> tests/compile_fail/id-new-invalid.rs:8:14
+  |
+8 |     let _ = (SPACED, EMPTY);
+  |              ^^^^^^
+
+note: erroneous constant encountered
+ --> tests/compile_fail/id-new-invalid.rs:8:22
+  |
+8 |     let _ = (SPACED, EMPTY);
+  |                      ^^^^^

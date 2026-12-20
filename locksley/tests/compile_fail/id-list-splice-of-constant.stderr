@@ -1,0 +1,6 @@
+error: write `#new-title` instead of `#(id::NEW_TITLE)`
+       help: `#new-title` is checked against the same constant at compile time; splices are for dynamic values
+  --> tests/compile_fail/id-list-splice-of-constant.rs:10:35
+   |
+10 |         p aria-labelledby=(#title #(id::NEW_TITLE)) {}
+   |                                   ^^^^^^^^^^^^^^^^

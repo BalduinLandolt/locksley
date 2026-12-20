@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = [
+    "syntax",
+    "macros",
+    "locksley",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/BalduinLandolt/locksley"
+homepage = "https://balduinlandolt.github.io/locksley/"
+
+# Debug builds (dev and test) keep line tables for the workspace crates (panics and
+# backtraces still name file and line) and no debug info for dependencies, which keeps
+# test binaries small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+too_long_first_doc_paragraph = "warn"
+allow_attributes_without_reason = "warn"

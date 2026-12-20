@@ -1,0 +1,21 @@
+label for=#new-title { "Title" }
+label for=# "quoted id" { }
+button aria-controls=#menu-2 popovertarget=#menu-2 { }
+input #new-title.input list=#options form = # /* spaced */ composer;
+p aria-describedby=# // a line comment
+    note-1 title=#x { }
+output for=#a:b-"c" { }
+p aria-labelledby=(#title #subtitle) { }
+p aria-describedby=(#hint   #(row_error)	# "legacy-note") { }
+td headers=( /* after the paren */ #col-title
+        #row-3 /* row */ #( cells [ 2 ] ) // last
+    # "x"
+    // before the paren
+    ) { }
+p aria-labelledby = ( #(first) #a ).cls title="t" #{ (dynamic) } { }
+label for=#a #b;
+p aria-labelledby=#a # "b" { }
+p aria-owns=(#a
+    /* between */
+    #b){ }
+p headers=(#a) title=(#b #c) { }

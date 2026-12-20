@@ -1,0 +1,13 @@
+error: `for` takes one id, not a list
+       help: lists of ids are for aria-labelledby, aria-describedby, aria-controls, aria-owns, headers, itemref
+  --> tests/compile_fail/id-list-on-single-id-attribute.rs:10:19
+   |
+10 |         label for=(#a #b) { "Title" }
+   |                   ^^^^^^^
+
+error: `commandfor` takes one id, not a list
+       help: lists of ids are for aria-labelledby, aria-describedby, aria-controls, aria-owns, headers, itemref
+  --> tests/compile_fail/id-list-on-single-id-attribute.rs:11:27
+   |
+11 |         button commandfor=(#a # "b") {}
+   |                           ^^^^^^^^^^

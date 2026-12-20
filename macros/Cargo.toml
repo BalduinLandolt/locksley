@@ -1,0 +1,30 @@
+[package]
+name = "locksley-macros"
+description = "The html! and js! procedural macros of Locksley."
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["html", "template", "macro", "locksley"]
+categories = ["template-engine", "web-programming"]
+include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[lib]
+proc-macro = true
+
+[features]
+# Datastar 1.0.5: check `data-*` names and call the value traits. Turned on through
+# `locksley/datastar`, never directly.
+datastar = []
+
+[dependencies]
+locksley-syntax = { path = "../syntax", version = "0.0.1" }
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+quote = "1.0.47"
+syn = { version = "3.0.10", features = ["full", "extra-traits"] }
+
+[lints]
+workspace = true

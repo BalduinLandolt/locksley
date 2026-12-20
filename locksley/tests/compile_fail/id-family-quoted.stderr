@@ -1,0 +1,15 @@
+error: a quoted id is unchecked and has no holes
+       help: write the family unquoted, like the id it renders: `#task-(1)` (declared with `locksley::ids!`)
+       help: or write a quoted id without holes (unchecked): `# "task-1"`
+  --> tests/compile_fail/id-family-quoted.rs:10:15
+   |
+10 |         div # "task"-(1) {}
+   |               ^^^^^^^^^^
+
+error: a quoted id is unchecked and has no holes
+       help: write the family unquoted, like the id it renders: `#x-(2)` (declared with `locksley::ids!`)
+       help: or write a quoted id without holes (unchecked): `# "x-2"`
+  --> tests/compile_fail/id-family-quoted.rs:11:40
+   |
+11 |         p aria-labelledby=(#task-(1) # "x"-(2)) {}
+   |                                        ^^^^^^^

@@ -1,0 +1,50 @@
+error[E0277]: id-reference attributes take an `Id`, not `&str`
+ --> tests/compile_fail/id-ref-not-id.rs:8:20
+  |
+8 |         label for=(some_str) { "Title" }
+  |                    ^^^^^^^^ not an `Id`
+  |
+  = help: the trait `IdRef` is not implemented for `&str`
+  = note: write `attr=#name` for a declared id (`locksley::ids!`), or pass an `Id` (`Id::new(&s)` for a computed one)
+help: the following other types implement trait `IdRef`
+ --> src/lib.rs
+  |
+  | impl IdRef for Id<'_> {}
+  | ^^^^^^^^^^^^^^^^^^^^^ `Id<'_>`
+...
+  | impl IdRef for &Id<'_> {}
+  | ^^^^^^^^^^^^^^^^^^^^^^ `&Id<'_>`
+  |
+  | impl IdRef for &&Id<'_> {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^ `&&Id<'_>`
+note: required by a bound in `locksley::macro_private::id_ref`
+ --> src/lib.rs
+  |
+  |     pub fn id_ref<T: IdRef>(value: T) -> T {
+  |                      ^^^^^ required by this bound in `id_ref`
+
+error[E0277]: id-reference attributes take an `Id`, not `&str`
+ --> tests/compile_fail/id-ref-not-id.rs:9:31
+  |
+9 |         button popovertarget=[maybe] {}
+  |                               ^^^^^ not an `Id`
+  |
+  = help: the trait `IdRef` is not implemented for `&str`
+  = note: write `attr=#name` for a declared id (`locksley::ids!`), or pass an `Id` (`Id::new(&s)` for a computed one)
+help: the following other types implement trait `IdRef`
+ --> src/lib.rs
+  |
+  | impl IdRef for Id<'_> {}
+  | ^^^^^^^^^^^^^^^^^^^^^ `Id<'_>`
+...
+  | impl IdRef for &Id<'_> {}
+  | ^^^^^^^^^^^^^^^^^^^^^^ `&Id<'_>`
+  |
+  | impl IdRef for &&Id<'_> {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^ `&&Id<'_>`
+note: required by a bound in `locksley::macro_private::id_ref`
+ --> src/lib.rs
+  |
+  |     pub fn id_ref<T: IdRef>(value: T) -> T {
+  |                      ^^^^^ required by this bound in `id_ref`
+  = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)

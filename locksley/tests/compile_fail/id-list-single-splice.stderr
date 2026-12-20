@@ -1,0 +1,13 @@
+error: write `for=(x)` for a single spliced id
+       help: `#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`
+ --> tests/compile_fail/id-list-single-splice.rs:7:19
+  |
+7 |         label for=#(x) { "Title" }
+  |                   ^^^^
+
+error: write `aria-labelledby=(x)` for a single spliced id
+       help: `#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`
+ --> tests/compile_fail/id-list-single-splice.rs:8:27
+  |
+8 |         p aria-labelledby=#(x) {}
+  |                           ^^^^

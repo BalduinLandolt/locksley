@@ -1,0 +1,7 @@
+"plain"
+r"raw string"
+r#"raw "with" quotes"#
+"escapes \" \n \u{1F600} and üñíçødé"
+"multi
+line"
+; ;

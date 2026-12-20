@@ -1,0 +1,1218 @@
+//! The semantic pass (`locksley_syntax::check`): classes, ids and id references.
+
+use locksley_syntax::{
+    Diagnostic,
+    check::{CheckOptions, check},
+    parse_str,
+};
+
+/// Parses `source` (which must parse cleanly) and returns the check's diagnostics.
+fn checked(source: &str) -> Vec<Diagnostic> {
+    let parsed = parse_str(source).expect("test input lexes");
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "parse errors in {source:?}: {:?}",
+        parsed.diagnostics
+    );
+    check(&parsed.template, &CheckOptions::default())
+}
+
+fn assert_ok(source: &str) {
+    let diagnostics = checked(source);
+    assert!(
+        diagnostics.is_empty(),
+        "unexpected diagnostics for {source:?}: {diagnostics:?}"
+    );
+}
+
+/// Asserts exactly one diagnostic with `message`, and returns it.
+fn assert_one(source: &str, message: &str) -> Diagnostic {
+    let mut diagnostics = checked(source);
+    assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+    let diagnostic = diagnostics.remove(0);
+    assert_eq!(diagnostic.message, message, "{source:?}");
+    assert!(!diagnostic.help.is_empty(), "{source:?}: no help");
+    diagnostic
+}
+
+/// The byte range a diagnostic covers.
+fn range(diagnostic: &Diagnostic) -> std::ops::Range<usize> {
+    diagnostic.span.byte_range().start..diagnostic.end_span.byte_range().end
+}
+
+#[test]
+fn checked_quoted_and_spliced_names_are_fine() {
+    assert_ok(r#"p.list-pane.h2.a--b.m-2.x[on] #page-title { }"#);
+    assert_ok(r#"p."md:flex"."Foo_bar" # "Any Id" { }"#);
+    assert_ok("p.(dynamic).{ (a) \"b\" } #(id_value) { }");
+    assert_ok("p.@if a { \"x\" } @else { \"y\" } { }");
+}
+
+#[test]
+fn uncheckable_names_are_errors() {
+    let diagnostic = assert_one("p.Foo_bar { }", "class name `Foo_bar` cannot be checked");
+    assert_eq!(
+        diagnostic.help,
+        [
+            "checked names use a-z, 0-9 and `-` and start with a letter \
+             (`.list-pane` -> `class::LIST_PANE`)",
+            "for a name outside that rule write `.\"Foo_bar\"` (unchecked)",
+        ]
+    );
+    assert_eq!(range(&diagnostic), 2..9);
+    let diagnostic = assert_one("p #Big { }", "id name `Big` cannot be checked");
+    assert!(
+        diagnostic.help[1].contains(r#"`# "Big"`"#),
+        "{diagnostic:?}"
+    );
+}
+
+#[test]
+fn mixed_names_are_errors() {
+    let diagnostic = assert_one(
+        "p.md:flex { }",
+        "class name `md:flex` mixes bare and quoted parts or contains `:`",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "quote the whole name: `.\"md:flex\"` (unchecked)"
+    );
+    assert_one(
+        r#"p.foo-"bar" { }"#,
+        "class name `foo-bar` mixes bare and quoted parts or contains `:`",
+    );
+}
+
+#[test]
+fn checks_reach_nested_markup() {
+    let source = r#"
+        @if a { p.Bad { } } @else if b { p.Bad { } } @else { p.Bad { } }
+        @for x in xs { p.Bad { } }
+        @while c { p.Bad { } }
+        @match m { 1 => p.Bad { }, _ => { p.Bad { } } }
+        div { { p.Bad { } } }
+    "#;
+    assert_eq!(checked(source).len(), 8);
+}
+
+#[test]
+fn id_reference_forms_are_fine() {
+    assert_ok(r#"label for=#new-title { }"#);
+    assert_ok(r#"label for=# "Free Form" { }"#);
+    assert_ok("label for=(value) { }");
+    assert_ok("p aria-describedby=[maybe] { }");
+    for attr in [
+        "for",
+        "aria-labelledby",
+        "aria-describedby",
+        "aria-controls",
+        "list",
+        "form",
+        "popovertarget",
+    ] {
+        assert_ok(&format!("p {attr}=#x {{ }}"));
+    }
+}
+
+#[test]
+fn id_reference_name_must_be_checkable_or_quoted() {
+    let diagnostic = assert_one("label for=#Big { }", "id name `Big` cannot be checked");
+    assert!(
+        diagnostic.help[1].contains(r#"`for=# "Big"`"#),
+        "{diagnostic:?}"
+    );
+}
+
+#[test]
+fn id_reference_string_literal_is_an_error() {
+    let diagnostic = assert_one(
+        r#"label for="new-title" { }"#,
+        "`for` takes an id, not a string",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `for=#new-title` (the constant `id::NEW_TITLE`, declared with `locksley::ids!`)"
+    );
+    assert!(diagnostic.help[1].starts_with("or pass an `Id` value: `for=(id)`"));
+    assert_eq!(range(&diagnostic), 6..21);
+
+    // A value outside the naming rule gets the general help.
+    let diagnostic = assert_one(
+        r#"p aria-controls="A b" { }"#,
+        "`aria-controls` takes one or more ids, not a string",
+    );
+    assert!(diagnostic.help[0].contains("`aria-controls=#name`"));
+    let diagnostic = assert_one(r#"label for="a b" { }"#, "`for` takes an id, not a string");
+    assert!(diagnostic.help[0].contains("`for=#name`"));
+}
+
+#[test]
+fn id_reference_string_literal_on_every_added_attribute() {
+    for attr in [
+        "commandfor",
+        "aria-activedescendant",
+        "aria-errormessage",
+        "aria-details",
+    ] {
+        let diagnostic = assert_one(
+            &format!(r#"p {attr}="menu" {{ }}"#),
+            &format!("`{attr}` takes an id, not a string"),
+        );
+        assert_eq!(
+            diagnostic.help[0],
+            format!(
+                "write `{attr}=#menu` (the constant `id::MENU`, declared with `locksley::ids!`)"
+            )
+        );
+    }
+    for attr in ["aria-owns", "headers", "itemref"] {
+        let diagnostic = assert_one(
+            &format!(r#"p {attr}="menu" {{ }}"#),
+            &format!("`{attr}` takes one or more ids, not a string"),
+        );
+        assert_eq!(
+            diagnostic.help[0],
+            format!(
+                "write `{attr}=#menu` (the constant `id::MENU`, declared with `locksley::ids!`)"
+            )
+        );
+        assert!(
+            diagnostic.help[1].starts_with(&format!("or pass ids: `{attr}=(ids)`")),
+            "{diagnostic:?}"
+        );
+    }
+}
+
+#[test]
+fn id_list_string_literal_suggests_the_list_form() {
+    let diagnostic = assert_one(
+        r#"td headers="col-title row-3" { }"#,
+        "`headers` takes one or more ids, not a string",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `headers=(#col-title #row-3)` (the constants `id::COL_TITLE`, `id::ROW_3`, \
+         declared with `locksley::ids!`)"
+    );
+    // A repeated word is suggested once (`(#a #a)` would be an error itself).
+    let diagnostic = assert_one(
+        r#"td headers="a b a" { }"#,
+        "`headers` takes one or more ids, not a string",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `headers=(#a #b)` (the constants `id::A`, `id::B`, declared with \
+         `locksley::ids!`)"
+    );
+    // One word: the single id, without parentheses.
+    let diagnostic = assert_one(
+        r#"p aria-labelledby="a" { }"#,
+        "`aria-labelledby` takes one or more ids, not a string",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `aria-labelledby=#a` (the constant `id::A`, declared with `locksley::ids!`)"
+    );
+    let diagnostic = assert_one("p aria-owns { }", "`aria-owns` takes one or more ids");
+    assert!(
+        diagnostic.help[0].contains("`aria-owns=#name`, or a list `aria-owns=(#first #second)`"),
+        "{diagnostic:?}"
+    );
+}
+
+#[test]
+fn id_reference_without_a_value_is_an_error() {
+    assert_one("label for { }", "`for` takes an id");
+    assert_one("label for[on] { }", "`for` takes an id");
+    assert_one(r#"label for={ "a" (b) } { }"#, "`for` takes an id");
+}
+
+const ON_OTHER_ATTRIBUTE: &str = "id references (`#name`, `(#a #b)`) are only for id-reference \
+                                  attributes (one id: for, list, form, popovertarget, \
+                                  commandfor, aria-activedescendant, aria-errormessage, \
+                                  aria-details; one or more ids: aria-labelledby, \
+                                  aria-describedby, aria-controls, aria-owns, headers, itemref)";
+
+#[test]
+fn id_reference_value_on_another_attribute_is_an_error() {
+    let diagnostic = assert_one("p title=#x { }", ON_OTHER_ATTRIBUTE);
+    assert_eq!(
+        diagnostic.help,
+        ["for `title` write a string `title=\"...\"` or a splice `title=(expr)`"]
+    );
+    let diagnostic = checked(r#"p "for"=#x { }"#);
+    assert_eq!(diagnostic.len(), 1);
+    assert_eq!(
+        diagnostic[0].help,
+        ["write the attribute name unquoted: `for=#name`"]
+    );
+    assert_eq!(checked("p id=#x { }").len(), 1);
+
+    // A list is reported once per attribute.
+    let diagnostic = assert_one("p title=(#a #b) { }", ON_OTHER_ATTRIBUTE);
+    assert_eq!(range(&diagnostic), 2..15);
+    let diagnostics = checked(r#"p "aria-labelledby"=(#a #b) { }"#);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[0].help,
+        ["write the attribute name unquoted: `aria-labelledby=#name`"]
+    );
+    assert_one("p id=(#a #b) { }", ON_OTHER_ATTRIBUTE);
+}
+
+#[test]
+fn id_lists_are_fine() {
+    assert_ok(r#"p aria-labelledby=(#a #b # "c" #(x)) { }"#);
+    assert_ok("p aria-labelledby=#a { }");
+    assert_ok("p aria-labelledby=(#(x) #a) { }");
+    assert_ok("p aria-labelledby=(list) aria-describedby=[maybe] { }");
+    for attr in [
+        "aria-labelledby",
+        "aria-describedby",
+        "aria-controls",
+        "aria-owns",
+        "headers",
+        "itemref",
+    ] {
+        assert_ok(&format!("p {attr}=(#x #y) {{ }}"));
+        assert_ok(&format!("p {attr}=#x {{ }}"));
+    }
+    for attr in [
+        "for",
+        "list",
+        "form",
+        "popovertarget",
+        "commandfor",
+        "aria-activedescendant",
+        "aria-errormessage",
+        "aria-details",
+    ] {
+        assert_ok(&format!("p {attr}=#x {{ }}"));
+    }
+}
+
+#[test]
+fn element_id_before_a_single_id_reference_is_fine() {
+    // `attr=#a` is one id; the element's id comes first.
+    assert_ok("p #b aria-labelledby=#a { }");
+    assert_ok("label #b for=#a { }");
+    assert_ok(r#"p # "b" headers=#a { }"#);
+}
+
+#[test]
+fn id_list_on_a_single_id_attribute_is_an_error() {
+    let diagnostic = assert_one("label for=(#a #b) { }", "`for` takes one id, not a list");
+    assert_eq!(
+        diagnostic.help,
+        [
+            "lists of ids are for aria-labelledby, aria-describedby, aria-controls, \
+          aria-owns, headers, itemref"
+        ]
+    );
+    // The whole value with its parentheses.
+    assert_eq!(range(&diagnostic), 10..17);
+
+    assert_one(
+        r#"button commandfor=(#a # "b") { }"#,
+        "`commandfor` takes one id, not a list",
+    );
+    assert_one(
+        "label for=(#a #(b) #c) { }",
+        "`for` takes one id, not a list",
+    );
+}
+
+#[test]
+fn list_of_one_is_an_error() {
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#a) { }",
+        "a single id is written without parentheses: `aria-labelledby=#a`",
+    );
+    assert_eq!(
+        diagnostic.help,
+        ["parentheses are for lists of two or more ids: `aria-labelledby=(#title #subtitle)`"]
+    );
+    assert_eq!(range(&diagnostic), 18..22);
+    assert_one(
+        "label for=(#a) { }",
+        "a single id is written without parentheses: `for=#a`",
+    );
+    assert_one(
+        r#"label for=(# "a") { }"#,
+        r#"a single id is written without parentheses: `for=# "a"`"#,
+    );
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#(x)) { }",
+        "write `aria-labelledby=(x)` for a single spliced id",
+    );
+    assert_eq!(range(&diagnostic), 18..24);
+}
+
+#[test]
+fn single_spliced_item_is_an_error() {
+    let diagnostic = assert_one(
+        "label for=#(x) { }",
+        "write `for=(x)` for a single spliced id",
+    );
+    assert_eq!(
+        diagnostic.help,
+        ["`#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`"]
+    );
+    assert_eq!(range(&diagnostic), 10..14);
+    assert_one(
+        "p aria-labelledby=#( row.id ) { }",
+        "write `aria-labelledby=(row.id)` for a single spliced id",
+    );
+}
+
+#[test]
+fn repeated_id_in_a_list_is_an_error() {
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#a #b #a) { }",
+        "`#a` appears twice in `aria-labelledby`",
+    );
+    assert_eq!(range(&diagnostic), 25..27);
+    assert_one(
+        r#"p headers=(# "x" #y # "x") { }"#,
+        r#"`# "x"` appears twice in `headers`"#,
+    );
+    // Spliced items are only known at runtime.
+    assert_ok("p headers=(#(a) #(a)) { }");
+}
+
+#[test]
+fn list_item_names_follow_the_naming_rule() {
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#a #Big) { }",
+        "id name `Big` cannot be checked",
+    );
+    assert!(
+        diagnostic.help[1].contains(r#"`# "Big"`"#),
+        "{diagnostic:?}"
+    );
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#Big #a) { }",
+        "id name `Big` cannot be checked",
+    );
+    assert!(
+        diagnostic.help[1].contains(r#"`aria-labelledby=(# "Big"`"#),
+        "{diagnostic:?}"
+    );
+    let diagnostic = assert_one(
+        "p aria-labelledby=#Big { }",
+        "id name `Big` cannot be checked",
+    );
+    assert!(
+        diagnostic.help[1].contains(r#"`aria-labelledby=# "Big"`"#),
+        "{diagnostic:?}"
+    );
+    assert_one(
+        "p aria-labelledby=(#a #md:x) { }",
+        "id name `md:x` mixes bare and quoted parts or contains `:`",
+    );
+}
+
+/// The ordering error's message for the misplaced items `items` (as in the message) after
+/// the attribute `attr`.
+fn order_message(items: &str, attr: &str) -> String {
+    let verb = if items.contains(" and ") {
+        "come"
+    } else {
+        "comes"
+    };
+    format!(
+        "{items} {verb} after the attribute `{attr}`: an element's `#id` and `.class`es come \
+         before its named attributes"
+    )
+}
+
+/// Asserts exactly one diagnostic, the ordering error for `items` after `attr` with the
+/// single help `write `{reordered}``, covering `covered`; with and without the Datastar
+/// option.
+fn assert_order(source: &str, items: &str, attr: &str, reordered: &str, covered: &str) {
+    for options in [CheckOptions::default(), CheckOptions { datastar: true }] {
+        let parsed = parse_str(source).expect("test input lexes");
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "parse errors in {source:?}: {:?}",
+            parsed.diagnostics
+        );
+        let diagnostics = check(&parsed.template, &options);
+        let [diagnostic] = diagnostics.as_slice() else {
+            panic!("{source:?} ({options:?}): expected one diagnostic: {diagnostics:?}");
+        };
+        assert_eq!(diagnostic.message, order_message(items, attr), "{source:?}");
+        assert_eq!(
+            diagnostic.help,
+            [format!("write `{reordered}`")],
+            "{source:?}"
+        );
+        assert_eq!(&source[range(diagnostic)], covered, "{source:?}");
+    }
+}
+
+#[test]
+fn ids_and_classes_before_attributes_are_fine() {
+    for options in [CheckOptions::default(), CheckOptions { datastar: true }] {
+        for source in [
+            r#"p #intro .lead title="x" { }"#,
+            r#"p.a.b #c title="x" lang="en" { }"#,
+            "p.a #b { }",
+            ".a #b { }",
+            r#"p title="x" lang="en" { }"#,
+            "p #b aria-labelledby=(#a #c) { }",
+        ] {
+            let parsed = parse_str(source).expect("test input lexes");
+            let diagnostics = check(&parsed.template, &options);
+            assert!(diagnostics.is_empty(), "{source:?}: {diagnostics:?}");
+        }
+    }
+    assert_ok(r#"p.a.b #c title="x" data-x="y" { }"#);
+}
+
+#[test]
+fn a_class_or_id_after_an_attribute_is_an_error() {
+    assert_order(
+        r#"p title="x" .lead { }"#,
+        "`.lead`",
+        "title",
+        r#"p .lead title="x" {}"#,
+        ".lead",
+    );
+    // Toggled, spliced and quoted classes.
+    assert_order(
+        r#"p title="x" .open[is_open] { }"#,
+        "`.open[is_open]`",
+        "title",
+        r#"p .open[is_open] title="x" {}"#,
+        ".open[is_open]",
+    );
+    assert_order(
+        r#"p title="x" .(name) { }"#,
+        "`.(name)`",
+        "title",
+        r#"p .(name) title="x" {}"#,
+        ".(name)",
+    );
+    assert_order(
+        r#"p title="x" ."md:flex" { }"#,
+        r#"`."md:flex"`"#,
+        "title",
+        r#"p ."md:flex" title="x" {}"#,
+        r#"."md:flex""#,
+    );
+    // Ids: literal, quoted, spliced.
+    assert_order(
+        r#"p title="x" #main { }"#,
+        "`#main`",
+        "title",
+        r#"p #main title="x" {}"#,
+        "#main",
+    );
+    assert_order(
+        r#"p title="x" # "Main" { }"#,
+        r#"`# "Main"`"#,
+        "title",
+        r#"p # "Main" title="x" {}"#,
+        r#"# "Main""#,
+    );
+    assert_order(
+        r#"p title="x" #(id) { }"#,
+        "`#(id)`",
+        "title",
+        r#"p #(id) title="x" {}"#,
+        "#(id)",
+    );
+}
+
+#[test]
+fn several_misplaced_items_are_listed_in_one_error() {
+    assert_order(
+        r#"input type="text" .wide name=(name) #title;"#,
+        "`.wide` and `#title`",
+        "type",
+        r#"input .wide #title type="text" name=(name);"#,
+        ".wide",
+    );
+    assert_order(
+        r#"p.x title="x" .a .b lang="en" #c { "text" }"#,
+        "`.a`, `.b` and `#c`",
+        "title",
+        r#"p .x .a .b #c title="x" lang="en" { .. }"#,
+        ".a",
+    );
+}
+
+#[test]
+fn the_reordered_element_keeps_its_shape() {
+    // An unnamed element.
+    assert_order(
+        r#".a title="x" .b { "text" }"#,
+        "`.b`",
+        "title",
+        r#".a .b title="x" { .. }"#,
+        ".b",
+    );
+    // A void element, the `/` form (a parse error, so checked on its own).
+    assert_order(
+        r#"br title="x" .a;"#,
+        "`.a`",
+        "title",
+        r#"br .a title="x";"#,
+        ".a",
+    );
+    let (parse_messages, diagnostics) = parse_and_check(r#"br title="x" .a /"#);
+    assert_eq!(parse_messages.len(), 1, "{parse_messages:?}");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].help, [r#"write `br .a title="x";`"#]);
+    // A quoted attribute name, a valueless attribute, the legacy `?`.
+    assert_order(
+        r#"p "data-theme"="x" .a { }"#,
+        "`.a`",
+        r#""data-theme""#,
+        r#"p .a "data-theme"="x" {}"#,
+        ".a",
+    );
+    assert_order(
+        "input disabled .a;",
+        "`.a`",
+        "disabled",
+        "input .a disabled;",
+        ".a",
+    );
+    assert_order(
+        "input checked?[on] .a;",
+        "`.a`",
+        "checked",
+        "input .a checked?[on];",
+        ".a",
+    );
+    // Other values as written: options, blocks, id references, lists.
+    assert_order(
+        r#"label for=#a hidden=[maybe] title={ "a" (b) } .x { }"#,
+        "`.x`",
+        "for",
+        r#"label .x for=#a hidden=[maybe] title={ .. } {}"#,
+        ".x",
+    );
+    assert_order(
+        "p aria-labelledby=(#a #b) .x { }",
+        "`.x`",
+        "aria-labelledby",
+        "p .x aria-labelledby=(#a #b) {}",
+        ".x",
+    );
+}
+
+#[test]
+fn long_values_are_elided_in_the_reordered_element() {
+    assert_order(
+        "p title=(some_long_function_name(argument)) .a { }",
+        "`.a`",
+        "title",
+        "p .a title=(..) {}",
+        ".a",
+    );
+    assert_order(
+        "p title=(a + b) .a { }",
+        "`.a`",
+        "title",
+        "p .a title=(..) {}",
+        ".a",
+    );
+    assert_order(
+        r#"p title="a title that is rather long" .a { }"#,
+        "`.a`",
+        "title",
+        r#"p .a title=".." {}"#,
+        ".a",
+    );
+    assert_order(
+        "p title=(x) .a[very_long_condition_name.is_on] { }",
+        "`.a[..]`",
+        "title",
+        "p .a[..] title=(x) {}",
+        ".a[very_long_condition_name.is_on]",
+    );
+}
+
+/// Parses `source` and returns the parser's and the check's messages.
+fn parse_and_check(source: &str) -> (Vec<String>, Vec<Diagnostic>) {
+    let parsed = parse_str(source).expect("test input lexes");
+    let parse_messages = parsed
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.clone())
+        .collect();
+    (
+        parse_messages,
+        check(&parsed.template, &CheckOptions::default()),
+    )
+}
+
+#[test]
+fn an_id_after_a_single_id_list_value_suggests_the_list() {
+    let source = r#"p aria-labelledby=#a #b { "x" }"#;
+    let (parse_messages, diagnostics) = parse_and_check(source);
+    assert!(parse_messages.is_empty(), "{parse_messages:?}");
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(diagnostic.message, order_message("`#b`", "aria-labelledby"));
+    assert_eq!(
+        diagnostic.help,
+        [
+            "a list of ids is written in parentheses: `aria-labelledby=(#a #b)`",
+            "if `#b` is the element's id, write it first: `p #b aria-labelledby=#a { .. }`",
+        ]
+    );
+    // From the value to the end of the run.
+    assert_eq!(&source[range(diagnostic)], "#a #b");
+
+    // A longer run (the parser adds its duplicate-id error), quoted and spliced ids: only
+    // the list help (an element has one id, so no reordered element).
+    let source = r#"p aria-labelledby=#a #b # "c" #(d) { }"#;
+    let (parse_messages, diagnostics) = parse_and_check(source);
+    assert_eq!(parse_messages.len(), 2, "{parse_messages:?}");
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(
+        diagnostic.message,
+        order_message(r#"`#b`, `# "c"` and `#(d)`"#, "aria-labelledby")
+    );
+    assert_eq!(
+        diagnostic.help,
+        [r#"a list of ids is written in parentheses: `aria-labelledby=(#a #b # "c" #(d))`"#]
+    );
+    assert_eq!(&source[range(diagnostic)], r#"#a #b # "c" #(d)"#);
+
+    // An element with an id already: the parser's duplicate-id error, and only the list.
+    let source = "p #main aria-labelledby=#a #b { }";
+    let (parse_messages, diagnostics) = parse_and_check(source);
+    assert_eq!(parse_messages, ["duplicate id (`#`) attribute specified"]);
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(
+        diagnostic.help,
+        ["a list of ids is written in parentheses: `aria-labelledby=(#a #b)`"]
+    );
+    assert_eq!(&source[range(diagnostic)], "#a #b");
+
+    // A long spliced id: in full in the list help, elided in the message and the
+    // reordered element.
+    let source = "p aria-labelledby=#a #(row.label_id_for_this_row) { }";
+    let diagnostics = checked(source);
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(
+        diagnostic.message,
+        order_message("`#(..)`", "aria-labelledby")
+    );
+    assert_eq!(
+        diagnostic.help,
+        [
+            "a list of ids is written in parentheses: \
+             `aria-labelledby=(#a #(row.label_id_for_this_row))`",
+            "if `#(..)` is the element's id, write it first: `p #(..) aria-labelledby=#a {}`",
+        ]
+    );
+
+    // A repeated name would make an invalid list: only the general error.
+    let diagnostics = checked("p aria-labelledby=#a #a { }");
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(diagnostic.message, order_message("`#a`", "aria-labelledby"));
+    assert_eq!(diagnostic.help, ["write `p #a aria-labelledby=#a {}`"]);
+    let (_, diagnostics) = parse_and_check("p aria-labelledby=#a #b #b { }");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(diagnostics[0].help.is_empty(), "{diagnostics:?}");
+
+    // The attribute name compares case-insensitively.
+    let diagnostics = checked("p ARIA-LABELLEDBY=#a #b { }");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[0].help[0],
+        "a list of ids is written in parentheses: `ARIA-LABELLEDBY=(#a #b)`"
+    );
+
+    // The run ends at anything else; the message still lists every misplaced item.
+    let source = "p #x aria-labelledby=#a #b.c #d { }";
+    let (_, diagnostics) = parse_and_check(source);
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(
+        diagnostic.message,
+        order_message("`#b`, `.c` and `#d`", "aria-labelledby")
+    );
+    assert_eq!(
+        diagnostic.help,
+        ["a list of ids is written in parentheses: `aria-labelledby=(#a #b)`"]
+    );
+    assert_eq!(&source[range(diagnostic)], "#a #b");
+    let (_, diagnostics) = parse_and_check("p aria-labelledby=#a #b #c.d #e { }");
+    assert_eq!(
+        diagnostics[0].help,
+        ["a list of ids is written in parentheses: `aria-labelledby=(#a #b #c)`"]
+    );
+}
+
+#[test]
+fn an_element_with_two_ids_gets_no_reordered_element() {
+    // The reordered element would keep both ids; the parser reports the duplicate.
+    let source = r#"p #main title="x" #other { }"#;
+    let (parse_messages, diagnostics) = parse_and_check(source);
+    assert_eq!(parse_messages, ["duplicate id (`#`) attribute specified"]);
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(diagnostic.message, order_message("`#other`", "title"));
+    assert!(diagnostic.help.is_empty(), "{diagnostic:?}");
+    assert_eq!(&source[range(diagnostic)], "#other");
+}
+
+#[test]
+fn an_id_after_other_attributes_gets_only_the_reordered_element() {
+    // A single-id attribute: a list is wrong there.
+    assert_order(
+        "label for=#a #b { }",
+        "`#b`",
+        "for",
+        "label #b for=#a {}",
+        "#b",
+    );
+    // Not directly after the value, or the value is a list already.
+    assert_order(
+        "p aria-labelledby=#a .c #b { }",
+        "`.c` and `#b`",
+        "aria-labelledby",
+        "p .c #b aria-labelledby=#a {}",
+        ".c",
+    );
+    assert_order(
+        "p aria-labelledby=(#a #b) #y { }",
+        "`#y`",
+        "aria-labelledby",
+        "p #y aria-labelledby=(#a #b) {}",
+        "#y",
+    );
+    // The message names the first attribute; the list help still applies.
+    let diagnostics = checked(r#"p title="x" aria-labelledby=#a #b { }"#);
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("expected one diagnostic: {diagnostics:?}");
+    };
+    assert_eq!(diagnostic.message, order_message("`#b`", "title"));
+    assert_eq!(
+        diagnostic.help,
+        [
+            "a list of ids is written in parentheses: `aria-labelledby=(#a #b)`",
+            r#"if `#b` is the element's id, write it first: `p #b title="x" aria-labelledby=#a {}`"#,
+        ]
+    );
+    // A single spliced id value (`attr=#(x)`, its own error) is printed in its accepted
+    // form `attr=(x)` in the reordered element.
+    let diagnostics = checked("p aria-describedby=#(x) #(y) { }");
+    let order = diagnostics
+        .iter()
+        .find(|d| d.message == order_message("`#(y)`", "aria-describedby"))
+        .unwrap_or_else(|| panic!("no ordering error: {diagnostics:?}"));
+    assert_eq!(
+        order.help,
+        [
+            "a list of ids is written in parentheses: `aria-describedby=(#(x) #(y))`",
+            "if `#(y)` is the element's id, write it first: `p #(y) aria-describedby=(x) {}`",
+        ]
+    );
+    let diagnostics = checked("label for=#(x) #b { }");
+    let order = diagnostics
+        .iter()
+        .find(|d| d.message == order_message("`#b`", "for"))
+        .unwrap_or_else(|| panic!("no ordering error: {diagnostics:?}"));
+    assert_eq!(order.help, ["write `label #b for=(x) {}`"]);
+    // A quoted name is not an id-reference attribute (reported on its own).
+    let source = r#"p "aria-labelledby"=#a #b { }"#;
+    let diagnostics = checked(source);
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[1].message,
+        order_message("`#b`", r#""aria-labelledby""#)
+    );
+    assert_eq!(
+        diagnostics[1].help,
+        [r#"write `p #b "aria-labelledby"=#a {}`"#]
+    );
+}
+
+#[test]
+fn id_and_class_string_literals_are_errors() {
+    let diagnostic = assert_one(
+        r#"p id="page-title" { }"#,
+        "write ids with `#name`, not `id=\"...\"`",
+    );
+    assert_eq!(
+        diagnostic.help,
+        [
+            "write `#page-title` (checked against `id::PAGE_TITLE`)",
+            "or `# \"page-title\"` (unchecked)",
+            "for a computed value write `id=(expr)` or `id=[option]`; a quoted attribute \
+             name `\"id\"=\"...\"` is not checked",
+        ]
+    );
+    let diagnostic = assert_one(
+        r#"p class="list-pane active" { }"#,
+        "write classes with `.name`, not `class=\"...\"`",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `.list-pane.active` (checked against `class::LIST_PANE`, `class::ACTIVE`)"
+    );
+    assert_eq!(
+        diagnostic.help[1],
+        "or `.\"list-pane\".\"active\"` (unchecked)"
+    );
+    let diagnostic = assert_one(
+        r#"p class="md:flex" { }"#,
+        "write classes with `.name`, not `class=\"...\"`",
+    );
+    assert_eq!(diagnostic.help[0], "or `.\"md:flex\"` (unchecked)");
+}
+
+#[test]
+fn dynamic_id_and_class_attributes_are_fine() {
+    assert_ok("p id=(value) class=(value) { }");
+    assert_ok("p id=[maybe] class=[maybe] { }");
+}
+
+#[test]
+fn id_and_class_attribute_names_ignore_case() {
+    assert_one(
+        r#"p ID="x" { }"#,
+        "write ids with `#name`, not `ID=\"...\"`",
+    );
+    assert_one(
+        r#"p CLASS="a" { }"#,
+        "write classes with `.name`, not `CLASS=\"...\"`",
+    );
+    assert_one(r#"label For="x" { }"#, "`For` takes an id, not a string");
+    assert_one(
+        r#"p ARIA-CONTROLS="x" { }"#,
+        "`ARIA-CONTROLS` takes one or more ids, not a string",
+    );
+    assert_ok("label For=#x FOR=(value) { }");
+}
+
+#[test]
+fn id_and_class_take_only_splices_and_options() {
+    for source in [
+        r#"p id={ "x" } { }"#,
+        r#"p id=@if c { "x" } @else { "y" } { }"#,
+        "p id { }",
+        "p id[on] { }",
+    ] {
+        let diagnostic = assert_one(
+            source,
+            "write ids with `#name`; `id` takes only `(expr)` or `[option]`",
+        );
+        assert_eq!(
+            diagnostic.help[0],
+            "write `#name` (checked against `id::NAME`)"
+        );
+    }
+    for source in [
+        r#"p class={ "a " "b" } { }"#,
+        "p class={ \"a \" (b) } { }",
+        "p class=@match x { 1 => \"one\", _ => \"many\" } { }",
+    ] {
+        assert_one(
+            source,
+            "write classes with `.name`; `class` takes only `(expr)` or `[option]`",
+        );
+    }
+}
+
+#[test]
+fn no_quoted_form_for_an_impossible_id() {
+    for source in [r#"p id="" { }"#, r#"p id="a b" { }"#] {
+        let diagnostic = assert_one(source, "write ids with `#name`, not `id=\"...\"`");
+        assert!(
+            diagnostic
+                .help
+                .iter()
+                .all(|help| !help.contains("unchecked")),
+            "{source}: {diagnostic:?}"
+        );
+    }
+}
+
+#[test]
+fn quoted_attribute_names_are_unchecked() {
+    assert_ok(r#"p "id"="x" "class"="x y" "for"="x" { }"#);
+}
+
+#[test]
+fn other_attributes_are_not_checked() {
+    assert_ok(r#"a href="x" title="y" data-a:b="c" { }"#);
+}
+
+#[test]
+fn splice_of_a_class_constant_is_an_error() {
+    let diagnostic = assert_one(
+        "div.(class::LIST_PANE) { }",
+        "write `.list-pane` instead of `.(class::LIST_PANE)`",
+    );
+    assert_eq!(range(&diagnostic), 4..22);
+    assert_one(
+        "div.(crate::class::X)[on] { }",
+        "write `.x` instead of `.(crate::class::X)`",
+    );
+    assert_one(
+        "input #(id::NEW_TITLE);",
+        "write `#new-title` instead of `#(id::NEW_TITLE)`",
+    );
+    assert_one(
+        "label for=(id::NEW_TITLE) { }",
+        "write `for=#new-title` instead of `for=(id::NEW_TITLE)`",
+    );
+    assert_one(
+        "p aria-labelledby=(id::NEW_TITLE) { }",
+        "write `aria-labelledby=#new-title` instead of `aria-labelledby=(id::NEW_TITLE)`",
+    );
+}
+
+#[test]
+fn splice_of_an_id_constant_in_a_list_is_an_error() {
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#a #(id::NEW_TITLE)) { }",
+        "write `#new-title` instead of `#(id::NEW_TITLE)`",
+    );
+    assert_eq!(range(&diagnostic), 22..38);
+    // A single spliced constant: the literal form is the fix.
+    assert_one(
+        "label for=#(id::X) { }",
+        "write `for=#x` instead of `for=#(id::X)`",
+    );
+    assert_one(
+        "p aria-labelledby=#(id::X) { }",
+        "write `aria-labelledby=#x` instead of `aria-labelledby=#(id::X)`",
+    );
+    // In a list of one it takes precedence over the list-of-one error.
+    let diagnostic = assert_one(
+        "p aria-labelledby=(#(id::X)) { }",
+        "write `aria-labelledby=#x` instead of `aria-labelledby=(#(id::X))`",
+    );
+    assert_eq!(range(&diagnostic), 18..28);
+}
+
+#[test]
+fn indirect_splices_are_not_reported() {
+    // Only a splice that is just a constant path is reported.
+    assert_ok("div.(if c { class::A } else { class::B }) { }");
+    assert_ok("div.(styles::LIST_PANE) { }");
+    assert_ok("div.(class::List_Pane) { }");
+    assert_ok("div.(id::X) #(class::X) { }");
+    assert_ok("label for=(class::X) { }");
+}
+
+#[test]
+fn families_are_fine_in_every_place() {
+    assert_ok("div #task-(task) .trow { }");
+    assert_ok("div #user-(user.id)-access { }");
+    assert_ok("div #row-(level.key())-(task) { }");
+    assert_ok("div #a-(1)-(2)-(3)-(4) { }");
+    assert_ok("label for=#row-link-(task) { }");
+    assert_ok("p aria-describedby=(#hint #theme-desc-(key)) { }");
+    assert_ok("p aria-controls=(#task-(a) #task-(b)) { }");
+    assert_ok("p aria-labelledby=#task-(a) { }");
+    // Digits after the first part, and a keyword as a part.
+    assert_ok("div #type-(1)-2x { }");
+    // The other forms of an element id are untouched.
+    assert_ok("div #(id_value) { }");
+    assert_ok("div #{ \"a\" (b) } { }");
+}
+
+#[test]
+fn a_hole_holds_a_value() {
+    let diagnostic = assert_one(
+        "div #task-() { }",
+        "a hole holds a value: write an expression in the parentheses",
+    );
+    assert_eq!(diagnostic.help, ["write `#task-(id)`"]);
+    assert_eq!(range(&diagnostic), 10..12);
+    let diagnostic = assert_one(
+        "label for=#user-()-access { }",
+        "a hole holds a value: write an expression in the parentheses",
+    );
+    assert_eq!(diagnostic.help, ["write `for=#user-(id)-access`"]);
+}
+
+#[test]
+fn a_quoted_family_is_an_error() {
+    let diagnostic = assert_one(
+        r#"div # "task"-(1) { }"#,
+        "a quoted id is unchecked and has no holes",
+    );
+    assert_eq!(diagnostic.help.len(), 2);
+    assert!(diagnostic.help[0].contains("`#task-(1)`"), "{diagnostic:?}");
+    assert_one(
+        r#"p aria-labelledby=(#a # "x"-(1)) { }"#,
+        "a quoted id is unchecked and has no holes",
+    );
+}
+
+#[test]
+fn a_family_name_follows_the_naming_rule() {
+    let diagnostic = assert_one(
+        "div #Task-(1) { }",
+        "id family name `Task-(1)` cannot be checked",
+    );
+    assert_eq!(diagnostic.help.len(), 2);
+    assert_one(
+        "div #task_a-(1) { }",
+        "id family name `task_a-(1)` cannot be checked",
+    );
+    assert_one("div #a:(1) { }", "id family name `a:(1)` cannot be checked");
+    assert_one(
+        "div #a--(1) { }",
+        "id family name `a--(1)` has an empty part next to `-`",
+    );
+    let diagnostic = assert_one(
+        "div #a-(1)-(2)-(3)-(4)-(5) { }",
+        "an id family has at most 4 holes, `a-(1)-(2)-(3)-(4)-(5)` has 5",
+    );
+    assert!(diagnostic.help[0].contains("Id::new"), "{diagnostic:?}");
+}
+
+#[test]
+fn a_family_in_a_list_follows_the_rules_too() {
+    assert_one(
+        "p aria-labelledby=(#a #b-()) { }",
+        "a hole holds a value: write an expression in the parentheses",
+    );
+}
+
+#[test]
+fn splice_of_a_family_call_is_an_error() {
+    let diagnostic = assert_one(
+        "div #(id::task__(7)) { }",
+        "write `#task-(7)` instead of `#(id::task__(7))`",
+    );
+    assert_eq!(
+        diagnostic.help,
+        [
+            "`#task-(7)` is checked against the declared family at compile time; splices are \
+             for dynamic values"
+        ]
+    );
+    assert_eq!(range(&diagnostic), 5..20);
+    assert_one(
+        "div #(id::user___access(user)) { }",
+        "write `#user-(user)-access` instead of `#(id::user___access(user))`",
+    );
+    assert_one(
+        "label for=(id::task__(1)) { }",
+        "write `for=#task-(1)` instead of `for=(id::task__(1))`",
+    );
+    assert_one(
+        "label for=#(id::task__(1)) { }",
+        "write `for=#task-(1)` instead of `for=#(id::task__(1))`",
+    );
+    assert_one(
+        "p aria-labelledby=(#a #(id::task__(1))) { }",
+        "write `#task-(1)` instead of `#(id::task__(1))`",
+    );
+    assert_one(
+        "p aria-labelledby=(#(id::task__(1))) { }",
+        "write `aria-labelledby=#task-(1)` instead of `aria-labelledby=(#(id::task__(1)))`",
+    );
+}
+
+#[test]
+fn splice_of_the_id_macro_is_an_error() {
+    assert_one(
+        "div #(id!{task-(7)}) { }",
+        "write `#task-(7)` instead of `#(id!{task-(7)})`",
+    );
+    assert_one(
+        "div #(locksley::id!{user-(u)-access}) { }",
+        "write `#user-(u)-access` instead of `#(id!{user-(u)-access})`",
+    );
+}
+
+#[test]
+fn long_or_spaced_arguments_print_as_placeholders_in_helps() {
+    assert_one(
+        "div #(id::row____(level.key(), task)) { }",
+        "write `#row-(..)-(task)` instead of `#(id::row____(.., task))`",
+    );
+    // In tools mode a hole keeps its source text when short.
+    assert_one(
+        "div #a--(level.key()) { }",
+        "id family name `a--(level.key())` has an empty part next to `-`",
+    );
+}
+
+#[test]
+fn splice_of_the_id_macro_with_any_delimiter_is_an_error() {
+    assert_one(
+        "div #(id!(task-(7))) { }",
+        "write `#task-(7)` instead of `#(id!(task-(7)))`",
+    );
+    assert_one(
+        "div #(id![task-(7)]) { }",
+        "write `#task-(7)` instead of `#(id![task-(7)])`",
+    );
+}
+
+#[test]
+fn other_calls_in_splices_are_not_reported() {
+    assert_ok("div #(id::task__(1, 2)) { }");
+    assert_ok("div #(id::notafamily(1)) { }");
+    assert_ok("div #(id::TASK__(1)) { }");
+    assert_ok("div #(other::task__(1)) { }");
+    assert_ok("div #(id!{page-title}) { }");
+}
+
+#[test]
+fn a_single_family_in_parentheses_is_an_error() {
+    let diagnostic = assert_one(
+        "label for=(#task-(1)) { }",
+        "a single id is written without parentheses: `for=#task-(1)`",
+    );
+    assert_eq!(range(&diagnostic), 10..21);
+}
+
+#[test]
+fn a_repeated_family_in_a_list_is_an_error() {
+    assert_one(
+        "p aria-labelledby=(#task-(1) #b #task-(1)) { }",
+        "`#task-(1)` appears twice in `aria-labelledby`",
+    );
+    assert_ok("p aria-labelledby=(#task-(1) #task-(2)) { }");
+}
+
+#[test]
+fn a_family_after_an_attribute_is_misplaced() {
+    let diagnostic = assert_one(
+        "p title=\"x\" #task-(1) { }",
+        "`#task-(1)` comes after the attribute `title`: an element's `#id` and `.class`es \
+         come before its named attributes",
+    );
+    assert_eq!(diagnostic.help, ["write `p #task-(1) title=\"x\" {}`"]);
+}
+
+#[test]
+fn an_id_after_a_single_family_reference_suggests_the_list() {
+    let diagnostic = assert_one(
+        "p aria-labelledby=#task-(1) #b { }",
+        "`#b` comes after the attribute `aria-labelledby`: an element's `#id` and `.class`es \
+         come before its named attributes",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "a list of ids is written in parentheses: `aria-labelledby=(#task-(1) #b)`"
+    );
+}

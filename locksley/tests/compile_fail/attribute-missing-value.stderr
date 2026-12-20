@@ -1,0 +1,9 @@
+error: unexpected end of input, expected one of: curly braces, literal, parentheses, `@`, `;`
+ --> tests/compile_fail/attribute-missing-value.rs:5:5
+  |
+5 | /     html! {
+6 | |         a href=
+7 | |     };
+  | |_____^
+  |
+  = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)

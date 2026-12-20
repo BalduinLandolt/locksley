@@ -1,0 +1,13 @@
+error: `#title` appears twice in `aria-labelledby`
+       help: each id names one element; remove the repeated one
+  --> tests/compile_fail/id-list-duplicate.rs:10:51
+   |
+10 |         section aria-labelledby=(#title #subtitle #title) {}
+   |                                                   ^^^^^^
+
+error: `# "x"` appears twice in `headers`
+       help: each id names one element; remove the repeated one
+  --> tests/compile_fail/id-list-duplicate.rs:11:27
+   |
+11 |         td headers=(# "x" # "x") {}
+   |                           ^^^^^

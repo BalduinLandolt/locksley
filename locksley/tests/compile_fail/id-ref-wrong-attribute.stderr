@@ -1,0 +1,13 @@
+error: id references (`#name`, `(#a #b)`) are only for id-reference attributes (one id: for, list, form, popovertarget, commandfor, aria-activedescendant, aria-errormessage, aria-details; one or more ids: aria-labelledby, aria-describedby, aria-controls, aria-owns, headers, itemref)
+       help: for `title` write a string `title="..."` or a splice `title=(expr)`
+  --> tests/compile_fail/id-ref-wrong-attribute.rs:10:11
+   |
+10 |         p title=#note {}
+   |           ^^^^^^^^^^^
+
+error: id references (`#name`, `(#a #b)`) are only for id-reference attributes (one id: for, list, form, popovertarget, commandfor, aria-activedescendant, aria-errormessage, aria-details; one or more ids: aria-labelledby, aria-describedby, aria-controls, aria-owns, headers, itemref)
+       help: write the attribute name unquoted: `for=#name`
+  --> tests/compile_fail/id-ref-wrong-attribute.rs:11:11
+   |
+11 |         p "for"=#note {}
+   |           ^^^^^^^^^^^

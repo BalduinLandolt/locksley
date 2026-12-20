@@ -1,0 +1,10 @@
+(name)
+( a + b /* inside */ * c )
+(format!("{} {}", first, last))
+(r#type)
+p { (items.iter().map(|i| i * 2).sum::<u32>()) }
+(  {
+    // a block expression
+    let x = 1;
+    x + 1
+} )

@@ -1,0 +1,5 @@
+error: expected one of: identifier, literal, `.`, `#`, curly braces, `;`
+ --> tests/compile_fail/dynamic-attribute-names.rs:7:11
+  |
+7 |         a (name)="about:blank" {}
+  |           ^

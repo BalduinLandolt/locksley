@@ -1,0 +1,27 @@
+error: write `.book-list` instead of `.(class::BOOK_LIST)`
+       help: `.book-list` is checked against the same constant at compile time; splices are for dynamic values
+  --> tests/compile_fail/splice-of-constant.rs:15:13
+   |
+15 |         div.(class::BOOK_LIST) {}
+   |             ^^^^^^^^^^^^^^^^^^
+
+error: write `.book-list` instead of `.(crate::class::BOOK_LIST)`
+       help: `.book-list` is checked against the same constant at compile time; splices are for dynamic values
+  --> tests/compile_fail/splice-of-constant.rs:16:13
+   |
+16 |         div.(crate::class::BOOK_LIST)[active] {}
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: write `#new-title` instead of `#(id::NEW_TITLE)`
+       help: `#new-title` is checked against the same constant at compile time; splices are for dynamic values
+  --> tests/compile_fail/splice-of-constant.rs:17:16
+   |
+17 |         input #(id::NEW_TITLE);
+   |                ^^^^^^^^^^^^^^^
+
+error: write `for=#new-title` instead of `for=(id::NEW_TITLE)`
+       help: `for=#new-title` is checked against the same constant at compile time; splices are for dynamic values
+  --> tests/compile_fail/splice-of-constant.rs:18:19
+   |
+18 |         label for=(id::NEW_TITLE) {}
+   |                   ^^^^^^^^^^^^^^^

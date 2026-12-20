@@ -1,0 +1,29 @@
+error: expected one of: identifier, literal, `.`, `#`, curly braces, `;`
+ --> tests/compile_fail/recovery-types.rs:9:11
+  |
+9 |         a (dynamic)="about:blank" {}
+  |           ^
+
+error[E0599]: the method `implements_to_html_or_display` exists for reference `&&locksley::macro_private::ChooseToHtmlOrDisplay<&NotRenderable>`, but its trait bounds were not satisfied
+  --> tests/compile_fail/recovery-types.rs:8:13
+   |
+ 8 |       let _ = html! {
+   |  _____________^
+ 9 | |         a (dynamic)="about:blank" {}
+10 | |         p { (NotRenderable) }
+11 | |     };
+   | |     ^
+   | |_____|
+   |       method cannot be called due to unsatisfied trait bounds
+   |
+  ::: src/lib.rs
+   |
+   |       pub struct ChooseToHtmlOrDisplay<T>(pub T);
+   |       ----------------------------------- doesn't satisfy `_: ViaDisplay`
+   |
+   = note: the following trait bounds were not satisfied:
+           `&NotRenderable: ToHtml`
+           which is required by `&locksley::macro_private::ChooseToHtmlOrDisplay<&NotRenderable>: locksley::macro_private::ViaRender`
+           `&NotRenderable: std::fmt::Display`
+           which is required by `locksley::macro_private::ChooseToHtmlOrDisplay<&NotRenderable>: locksley::macro_private::ViaDisplay`
+   = note: this error originates in the macro `::locksley::macro_private::render_to` which comes from the expansion of the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)

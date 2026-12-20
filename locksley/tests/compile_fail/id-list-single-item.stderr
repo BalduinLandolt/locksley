@@ -1,0 +1,27 @@
+error: a single id is written without parentheses: `aria-labelledby=#a`
+       help: parentheses are for lists of two or more ids: `aria-labelledby=(#title #subtitle)`
+  --> tests/compile_fail/id-list-single-item.rs:11:27
+   |
+11 |         p aria-labelledby=(#a) {}
+   |                           ^^^^
+
+error: a single id is written without parentheses: `for=#a`
+       help: parentheses are for lists of two or more ids: `aria-labelledby=(#title #subtitle)`
+  --> tests/compile_fail/id-list-single-item.rs:12:19
+   |
+12 |         label for=(#a) { "Title" }
+   |                   ^^^^
+
+error: write `aria-labelledby=(x)` for a single spliced id
+       help: `#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`
+  --> tests/compile_fail/id-list-single-item.rs:13:27
+   |
+13 |         p aria-labelledby=(#(x)) {}
+   |                           ^^^^^^
+
+error: a single id is written without parentheses: `for=#task-(1)`
+       help: parentheses are for lists of two or more ids: `aria-labelledby=(#title #subtitle)`
+  --> tests/compile_fail/id-list-single-item.rs:14:19
+   |
+14 |         label for=(#task-(1)) {}
+   |                   ^^^^^^^^^^^

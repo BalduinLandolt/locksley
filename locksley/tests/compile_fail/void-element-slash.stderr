@@ -1,0 +1,15 @@
+error: void elements must use `;`, not `/`
+       help: change this to `;`
+       help: see https://github.com/lambda-fairy/maud/pull/315 for details
+ --> tests/compile_fail/void-element-slash.rs:6:12
+  |
+6 |         br /
+  |            ^
+
+error: void elements must use `;`, not `/`
+       help: change this to `;`
+       help: see https://github.com/lambda-fairy/maud/pull/315 for details
+ --> tests/compile_fail/void-element-slash.rs:8:27
+  |
+8 |         input type="text" /
+  |                           ^

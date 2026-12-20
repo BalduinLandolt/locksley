@@ -1,0 +1,14 @@
+error[E0425]: cannot find value `NEW_TITEL` in module `id`
+  --> tests/compile_fail/id-ref-misspelled.rs:10:20
+   |
+ 5 |     locksley::ids! { new-title }
+   |                      --- similarly named constant `NEW_TITLE` defined here
+...
+10 |         label for=#new-titel { "Title" }
+   |                    ^^^
+   |
+help: a constant with a similar name exists
+   |
+10 -         label for=#new-titel { "Title" }
+10 +         label for=#NEW_TITLE-titel { "Title" }
+   |

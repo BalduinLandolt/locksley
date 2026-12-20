@@ -1,0 +1,11 @@
+error: expected one of: identifier, literal, `.`, `#`, curly braces, `;`
+ --> tests/compile_fail/recovery.rs:8:11
+  |
+8 |         a (name)="about:blank" {}
+  |           ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail/recovery.rs:10:22
+   |
+10 |         p { div href=.pinkie-pie {} }
+   |                      ^

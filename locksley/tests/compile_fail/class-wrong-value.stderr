@@ -1,0 +1,19 @@
+error[E0080]: evaluation panicked: the value of this `class` constant differs from the class name in the template; regenerate the `class` module (`class::LIST_PANE` must be "list-pane")
+  --> tests/compile_fail/class-wrong-value.rs:10:13
+   |
+10 |         div.list-pane {}
+   |             ^^^^ evaluation of `main::_` failed inside this call
+   |
+note: inside `locksley::macro_private::check_class`
+  --> $RUST/core/src/panic.rs
+   |
+   = note: the failure occurred here
+   |
+  ::: src/lib.rs
+   |
+   | /             panic!(
+   | |                 "the value of this `class` constant differs from the class name in the \
+   | |                  template; regenerate the `class` module (`class::LIST_PANE` must be \
+   | |                  \"list-pane\")"
+   | |             );
+   | |_____________- in this macro invocation

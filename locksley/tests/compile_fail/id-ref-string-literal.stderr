@@ -1,0 +1,15 @@
+error: `for` takes an id, not a string
+       help: write `for=#new-title` (the constant `id::NEW_TITLE`, declared with `locksley::ids!`)
+       help: or pass an `Id` value: `for=(id)` (`locksley::Id::new(&s)` for a computed one), or `for=[option]` to omit it
+ --> tests/compile_fail/id-ref-string-literal.rs:6:15
+  |
+6 |         label for="new-title" { "Title" }
+  |               ^^^^^^^^^^^^^^^
+
+error: `aria-controls` takes one or more ids, not a string
+       help: write `aria-controls=#name`, or a list `aria-controls=(#first #second)`, for ids declared with `locksley::ids!` (`#new-title` -> `id::NEW_TITLE`)
+       help: or pass ids: `aria-controls=(ids)` with an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`locksley::Id::new(&s)` for a computed one), or `aria-controls=[option]` to omit it
+ --> tests/compile_fail/id-ref-string-literal.rs:7:16
+  |
+7 |         button aria-controls="Not Checkable" {}
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

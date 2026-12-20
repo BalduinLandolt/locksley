@@ -1,0 +1,5 @@
+error: unexpected end of input, expected an expression
+ --> tests/compile_fail/id-list-empty-parens.rs:7:28
+  |
+7 |         p aria-labelledby=() {}
+  |                            ^

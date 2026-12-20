@@ -1,0 +1,45 @@
+error[E0597]: `name` does not live long enough
+  --> tests/compile_fail/id-family-key-lifetime.rs:12:26
+   |
+10 |       let name = String::from("assignee");
+   |           ---- binding `name` declared here
+11 |       let _ = html! {
+   |  _____________-
+12 | |         div #detail-pop-(&name) {}
+   | |                          ^^^^^ borrowed value does not live long enough
+13 | |         div #detail-pop-(name.as_str()) {}
+14 | |     };
+   | |_____- argument requires that `name` is borrowed for `'static`
+...
+18 |   }
+   |   - `name` dropped here while still borrowed
+
+error[E0597]: `name` does not live long enough
+  --> tests/compile_fail/id-family-key-lifetime.rs:13:26
+   |
+10 |       let name = String::from("assignee");
+   |           ---- binding `name` declared here
+11 |       let _ = html! {
+   |  _____________-
+12 | |         div #detail-pop-(&name) {}
+13 | |         div #detail-pop-(name.as_str()) {}
+   | |                          ^^^^ borrowed value does not live long enough
+14 | |     };
+   | |_____- argument requires that `name` is borrowed for `'static`
+...
+18 |   }
+   |   - `name` dropped here while still borrowed
+
+error[E0597]: `name` does not live long enough
+  --> tests/compile_fail/id-family-key-lifetime.rs:15:29
+   |
+10 |     let name = String::from("assignee");
+   |         ---- binding `name` declared here
+...
+15 |     let _ = id!{detail-pop-(&name)};
+   |                 ------      ^^^^^ borrowed value does not live long enough
+   |                 |
+   |                 argument requires that `name` is borrowed for `'static`
+...
+18 | }
+   | - `name` dropped here while still borrowed

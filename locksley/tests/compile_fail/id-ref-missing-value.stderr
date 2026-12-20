@@ -1,0 +1,23 @@
+error: `for` takes an id
+       help: write `for=#name` for an id declared with `locksley::ids!` (`for=#new-title` -> `id::NEW_TITLE`)
+       help: or pass an `Id` value: `for=(id)` (`locksley::Id::new(&s)` for a computed one), or `for=[option]` to omit it
+ --> tests/compile_fail/id-ref-missing-value.rs:7:15
+  |
+7 |         label for { "Title" }
+  |               ^^^
+
+error: `popovertarget` takes an id
+       help: write `popovertarget=#name` for an id declared with `locksley::ids!` (`popovertarget=#new-title` -> `id::NEW_TITLE`)
+       help: or pass an `Id` value: `popovertarget=(id)` (`locksley::Id::new(&s)` for a computed one), or `popovertarget=[option]` to omit it
+ --> tests/compile_fail/id-ref-missing-value.rs:8:16
+  |
+8 |         button popovertarget[open] {}
+  |                ^^^^^^^^^^^^^^^^^^^
+
+error: `aria-labelledby` takes one or more ids
+       help: write `aria-labelledby=#name`, or a list `aria-labelledby=(#first #second)`, for ids declared with `locksley::ids!` (`#new-title` -> `id::NEW_TITLE`)
+       help: or pass ids: `aria-labelledby=(ids)` with an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`locksley::Id::new(&s)` for a computed one), or `aria-labelledby=[option]` to omit it
+ --> tests/compile_fail/id-ref-missing-value.rs:9:11
+  |
+9 |         p aria-labelledby={ "a" } {}
+  |           ^^^^^^^^^^^^^^^^^^^^^^^

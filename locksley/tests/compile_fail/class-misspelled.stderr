@@ -1,0 +1,14 @@
+error[E0425]: cannot find value `LIST_PANEL` in module `class`
+  --> tests/compile_fail/class-misspelled.rs:10:13
+   |
+ 5 |     pub(crate) const LIST_PANE: &str = "list-pane";
+   |     ----------------------------------------------- similarly named constant `LIST_PANE` defined here
+...
+10 |         div.list-panel {}
+   |             ^^^^
+   |
+help: a constant with a similar name exists
+   |
+10 -         div.list-panel {}
+10 +         div.LIST_PANE-panel {}
+   |

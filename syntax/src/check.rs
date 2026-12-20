@@ -1,0 +1,1498 @@
+//! The semantic pass: Locksley's rules for classes, ids, id-reference attributes and,
+//! with [`CheckOptions::datastar`], Datastar attributes.
+//!
+//! It is separate from the parser so the formatter can parse (and format) templates that
+//! would not compile. The macros call [`check`] after
+//! [`parse_tokens`](crate::parse_tokens) and emit its diagnostics like parse errors. The
+//! rules are described in
+//! <https://balduinlandolt.github.io/locksley/reference/classes-and-ids.html> and
+//! <https://balduinlandolt.github.io/locksley/reference/datastar.html>; the Datastar
+//! rules are in the `table` submodule, the naming rule in [`names`], the `js!` rules in
+//! [`js::check`].
+//!
+//! The parser accepts classes and ids in any order (so the formatter keeps the author's),
+//! and codegen writes the classes, the id, then the named attributes whatever the source
+//! order, so the expansion stays complete when this pass reports misplaced items.
+
+use proc_macro2::Span;
+use quote::ToTokens;
+use syn::{Expr, ExprPath, Lit, MacroDelimiter};
+
+mod table;
+
+use crate::{
+    ast::{
+        Attribute, AttributeType, Block, ControlFlow, ControlFlowKind, Element, ElementBody,
+        ElementId, HtmlLit, HtmlName, HtmlNameFragment, HtmlNameOrMarkup, IdFragment, IdHole,
+        IdName, IdRefItem, IdRefValue, IfExpr, IfOrBlock, Markup, Markups, NoElement, Rust,
+        Template,
+    },
+    datastar::{self, DATASTAR, ValueKind},
+    diagnostic::Diagnostic,
+    js::{self, JsMode},
+    names::{self, FamilyProblem, NameKind},
+    walk::{Walk, span_range},
+};
+
+/// Which optional rule sets the check applies. The default has all of them off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CheckOptions {
+    /// Check `data-*` attributes against Datastar 1.0.5 ([`DATASTAR`]). The macros set it
+    /// from the `datastar` feature; tools choose it themselves.
+    pub datastar: bool,
+}
+
+/// Checks a parsed template and returns the errors found.
+pub fn check(template: &Template, options: &CheckOptions) -> Vec<Diagnostic> {
+    let mut checker = Checker {
+        diagnostics: Vec::new(),
+        options: *options,
+    };
+    checker.markups(&template.markups);
+    checker.diagnostics
+}
+
+/// Class or id position.
+#[derive(Clone, Copy)]
+enum Kind {
+    Class,
+    Id,
+}
+
+impl Kind {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Class => "class",
+            Self::Id => "id",
+        }
+    }
+
+    fn sigil(self) -> &'static str {
+        match self {
+            Self::Class => ".",
+            Self::Id => "#",
+        }
+    }
+}
+
+struct Checker {
+    diagnostics: Vec<Diagnostic>,
+    options: CheckOptions,
+}
+
+/// The first and last span of `node` (which is cloned, the walk needs `&mut`).
+fn range<T: Walk + Clone>(node: &T) -> Option<(Span, Span)> {
+    span_range(&mut node.clone())
+}
+
+/// A diagnostic covering `range`.
+fn on_range(range: Option<(Span, Span)>, message: impl Into<String>) -> Option<Diagnostic> {
+    range.map(|(start, end)| Diagnostic::spanning(start, end, message))
+}
+
+/// A diagnostic covering all tokens of `node`.
+fn on<T: Walk + Clone>(node: &T, message: impl Into<String>) -> Option<Diagnostic> {
+    on_range(range(node), message)
+}
+
+/// The id-reference attributes, both groups, for messages.
+fn id_ref_groups() -> String {
+    format!(
+        "one id: {}; one or more ids: {}",
+        names::SINGLE_ID_REF_ATTRIBUTES.join(", "),
+        names::ID_LIST_ATTRIBUTES.join(", ")
+    )
+}
+
+/// The source text of a Rust fragment (its tokens in macro mode).
+fn rust_text(expr: &Rust<Expr>) -> String {
+    expr.text
+        .clone()
+        .unwrap_or_else(|| expr.node.to_token_stream().to_string())
+}
+
+/// An id name as it would be written after `#`: `#name`, `# "name"` or `#name-(expr)`.
+fn id_name_text(name: &IdName) -> String {
+    match name.plain() {
+        Some(plain) => match names::classify(&plain) {
+            NameKind::Quoted => names::quoted("#", &plain.to_string()),
+            _ => format!("#{name}"),
+        },
+        None => format!("#{name}"),
+    }
+}
+
+/// An id-reference item as it would be written: `#name`, `# "name"` or `#(expr)`.
+fn item_text(item: &IdRefItem) -> String {
+    match &item.value {
+        IdRefValue::Name(name) => id_name_text(name),
+        IdRefValue::Splice { expr, .. } => format!("#({})", rust_text(expr)),
+    }
+}
+
+/// `` `a` ``, `` `a` and `b` ``, `` `a`, `b` and `c` ``.
+fn code_list(items: &[String]) -> String {
+    let quoted: Vec<String> = items.iter().map(|item| format!("`{item}`")).collect();
+    and_list(&quoted)
+}
+
+/// `a`, `a and b`, `a, b and c`.
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// The longest Rust expression or string value printed in an ordering help; longer ones
+/// (and expressions with spaces) print as `..`. The help is about the order, not the
+/// values.
+const SHORT: usize = 24;
+
+/// A Rust expression for an ordering help: as written if short, else `..`.
+fn short_rust(expr: &Rust<Expr>) -> String {
+    short_text(rust_text(expr))
+}
+
+/// Text for a help: as written if short and without spaces, else `..`.
+fn short_text(text: String) -> String {
+    if text.chars().count() > SHORT || text.contains(char::is_whitespace) {
+        "..".to_owned()
+    } else {
+        text
+    }
+}
+
+/// A name as written, quoted fragments quoted (`data-x`, `"data-theme"`).
+fn name_text(name: &HtmlName) -> String {
+    let mut text = String::new();
+    for pair in name.name.pairs() {
+        match pair.value() {
+            HtmlNameFragment::LitStr(lit) => {
+                text.push_str(&lit.token.to_token_stream().to_string());
+            }
+            fragment => text.push_str(&fragment.to_string()),
+        }
+        if let Some(punct) = pair.punct() {
+            text.push_str(&punct.to_string());
+        }
+    }
+    text
+}
+
+/// A class or id name after its sigil: `.name`, `."x"`, `# "x"`, `.(x)`.
+fn sigil_name_text(sigil: &str, name: &HtmlNameOrMarkup) -> String {
+    match name {
+        HtmlNameOrMarkup::HtmlName(name) => match names::classify(name) {
+            NameKind::Quoted => names::quoted(sigil, &name.to_string()),
+            _ => format!("{sigil}{}", name_text(name)),
+        },
+        HtmlNameOrMarkup::Markup(markup) => format!("{sigil}{}", markup_text(markup)),
+    }
+}
+
+/// An element's id after its `#`, for an ordering help: `#name`, `#(x)`, `#{ .. }`.
+fn element_id_text(id: &ElementId) -> String {
+    match id {
+        ElementId::Value(IdRefValue::Name(name)) => id_name_text(name),
+        ElementId::Value(IdRefValue::Splice { expr, .. }) => {
+            format!("#({})", short_rust(expr))
+        }
+        ElementId::Markup(markup) => format!("#{}", markup_text(markup)),
+    }
+}
+
+/// A value in attribute position, for an ordering help.
+fn markup_text(markup: &Markup<NoElement>) -> String {
+    match markup {
+        Markup::Block(_) => "{ .. }".to_owned(),
+        Markup::Lit(HtmlLit { lit }) => match &lit.token {
+            Lit::Str(string) if string.value().chars().count() > SHORT => "\"..\"".to_owned(),
+            token => token.to_token_stream().to_string(),
+        },
+        Markup::Splice { expr, .. } => format!("({})", short_rust(expr)),
+        Markup::ControlFlow(_) => "@..".to_owned(),
+        Markup::Element(element) => match *element {},
+        Markup::Semi(_) | Markup::Error(_) | Markup::StrayKeyword { .. } => "..".to_owned(),
+    }
+}
+
+/// An attribute as written, values elided where long: `.lead`, `.open[..]`, `#(id)`,
+/// `title="x"`, `aria-labelledby=(#a #b)`.
+fn attr_text(attr: &Attribute) -> String {
+    match attr {
+        Attribute::Class { name, toggler, .. } => {
+            let mut text = sigil_name_text(".", name);
+            if let Some(toggler) = toggler {
+                text.push_str(&format!("[{}]", short_rust(&toggler.cond)));
+            }
+            text
+        }
+        Attribute::Id { id, .. } => element_id_text(id),
+        Attribute::Named {
+            name,
+            question,
+            attr_type,
+        } => {
+            let mut text = name_text(name);
+            if question.is_some() {
+                text.push('?');
+            }
+            match attr_type {
+                AttributeType::Normal { value, .. } => {
+                    text.push('=');
+                    text.push_str(&markup_text(value));
+                }
+                AttributeType::Optional { toggler, .. } => {
+                    text.push_str(&format!("=[{}]", short_rust(&toggler.cond)));
+                }
+                AttributeType::Empty(toggler) => {
+                    if let Some(toggler) = toggler {
+                        text.push_str(&format!("[{}]", short_rust(&toggler.cond)));
+                    }
+                }
+                AttributeType::IdRef { item, .. } => {
+                    text.push('=');
+                    match &item.value {
+                        // `attr=#(x)` is an error; its accepted form is `attr=(x)`.
+                        IdRefValue::Splice { expr, .. } => {
+                            text.push_str(&format!("({})", short_rust(expr)));
+                        }
+                        IdRefValue::Name(_) => text.push_str(&item_text(item)),
+                    }
+                }
+                AttributeType::IdRefList { items, .. } => {
+                    let items: Vec<String> = items.iter().map(item_text).collect();
+                    text.push_str(&format!("=({})", items.join(" ")));
+                }
+                AttributeType::Js { .. } => text.push_str("=js!{ .. }"),
+                AttributeType::Signal { name, .. } => {
+                    text.push_str(&format!("=${}", name.token));
+                }
+            }
+            text
+        }
+    }
+}
+
+/// The element's head in the decided order (name, ids and classes, named attributes,
+/// each group in source order) and its body abbreviated: `p #intro .lead title="x" {}`,
+/// `input .wide type="text";`, `p .a title="x" { .. }`.
+fn reordered_text(element: &Element) -> String {
+    let named = |attr: &&Attribute| matches!(attr, Attribute::Named { .. });
+    let mut parts: Vec<String> = element.name.iter().map(name_text).collect();
+    parts.extend(
+        element
+            .attrs
+            .iter()
+            .filter(|attr| !named(attr))
+            .map(attr_text),
+    );
+    parts.extend(element.attrs.iter().filter(named).map(attr_text));
+    let mut text = parts.join(" ");
+    match &element.body {
+        ElementBody::Void(_) | ElementBody::VoidSlash(_) => text.push(';'),
+        ElementBody::Block(block) if block.markups.markups.is_empty() => text.push_str(" {}"),
+        ElementBody::Block(_) => text.push_str(" { .. }"),
+    }
+    text
+}
+
+/// A probably forgotten id-list bracket (`aria-labelledby=#a #b`).
+struct ForgottenList<'a> {
+    /// The attribute name as written.
+    attr: String,
+    /// The attribute's single id.
+    item: &'a IdRefItem,
+    /// The ids directly after it (never empty).
+    run: Vec<&'a Attribute>,
+}
+
+/// If `first` (the first misplaced item of `attrs`) is an id directly after a
+/// list-valued id-reference attribute (unquoted name) whose value is one id, that
+/// attribute and the run of ids after it (literal, quoted or spliced; anything else ends
+/// the run). `None` when the list would repeat a name (`aria-labelledby=#a #a`): its help
+/// would be another error.
+fn forgotten_list<'a>(attrs: &'a [Attribute], first: &Attribute) -> Option<ForgottenList<'a>> {
+    let index = attrs.iter().position(|attr| std::ptr::eq(attr, first))?;
+    let Attribute::Named {
+        name,
+        attr_type: AttributeType::IdRef { item, .. },
+        ..
+    } = &attrs[index.checked_sub(1)?]
+    else {
+        return None;
+    };
+    let text = name.to_string();
+    if names::has_quoted_fragment(name) || !names::is_id_list_attribute(&text) {
+        return None;
+    }
+    let run: Vec<&Attribute> = attrs[index..]
+        .iter()
+        .take_while(|attr| {
+            matches!(
+                attr,
+                Attribute::Id {
+                    id: ElementId::Value(_),
+                    ..
+                }
+            )
+        })
+        .collect();
+    if run.is_empty() {
+        return None;
+    }
+    // Literal names in the list it would make, each once.
+    let mut seen: Vec<String> = Vec::new();
+    let item_name = match &item.value {
+        IdRefValue::Name(name) => Some(name),
+        IdRefValue::Splice { .. } => None,
+    };
+    let run_names = run.iter().filter_map(|attr| match attr {
+        Attribute::Id {
+            id: ElementId::Value(IdRefValue::Name(name)),
+            ..
+        } => Some(name),
+        _ => None,
+    });
+    for name in item_name.into_iter().chain(run_names) {
+        let key = name.to_string();
+        if seen.contains(&key) {
+            return None;
+        }
+        seen.push(key);
+    }
+    Some(ForgottenList {
+        attr: text,
+        item,
+        run,
+    })
+}
+
+/// An id as written in a list of ids: like [`attr_text`], but a splice is not elided
+/// (the list help is a fix to copy).
+fn list_id_text(attr: &Attribute) -> String {
+    match attr {
+        Attribute::Id {
+            id: ElementId::Value(IdRefValue::Splice { expr, .. }),
+            ..
+        } => format!("#({})", rust_text(expr)),
+        attr => attr_text(attr),
+    }
+}
+
+/// Whether a value is an id reference: `=#x` or `=(#a #b)`.
+fn is_id_ref_value(attr_type: &AttributeType) -> bool {
+    matches!(
+        attr_type,
+        AttributeType::IdRef { .. } | AttributeType::IdRefList { .. }
+    )
+}
+
+/// The help on a spliced id written as a single item (`attr=#(x)`, `attr=(#(x))`).
+const SPLICE_ITEM_HELP: &str =
+    "`#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`";
+
+/// If `expr` is a plain path ending in `module::NAME` (`class::X`, `crate::id::X`) whose
+/// `NAME` is the constant of a checked name, returns the path as written and the name.
+fn constant_path(expr: &Expr, module: &str) -> Option<(String, String)> {
+    let Expr::Path(ExprPath {
+        qself: None, path, ..
+    }) = expr
+    else {
+        return None;
+    };
+    let segments: Vec<_> = path.segments.iter().collect();
+    let [.., parent, last] = segments.as_slice() else {
+        return None;
+    };
+    if parent.ident != module || !parent.arguments.is_none() || !last.arguments.is_none() {
+        return None;
+    }
+    let name = names::name_of_const(&last.ident.to_string())?;
+    let mut text = String::new();
+    if path.leading_colon.is_some() {
+        text.push_str("::");
+    }
+    let idents: Vec<String> = segments.iter().map(|s| s.ident.to_string()).collect();
+    text.push_str(&idents.join("::"));
+    Some((text, name))
+}
+
+/// An id spliced where its literal form exists: a constant of a declared id
+/// (`id::PAGE_TITLE`) or a call of a family function (`id::task__(x)`, `id!{task-(x)}`).
+struct IdLiteral {
+    /// The name after `#`: `page-title`, `task-(x)`.
+    name: String,
+    /// The expression as written: `id::PAGE_TITLE`, `id::task__(x)`, `id!{task-(x)}`.
+    written: String,
+    /// A family, not a fixed id.
+    family: bool,
+}
+
+/// The literal form of a spliced id expression, if it has one.
+fn id_literal(expr: &Expr) -> Option<IdLiteral> {
+    if let Some((path, name)) = constant_path(expr, "id") {
+        return Some(IdLiteral {
+            name,
+            written: path,
+            family: false,
+        });
+    }
+    family_call(expr).or_else(|| family_macro(expr))
+}
+
+/// `id::task__(x)`: a call of the function of a family, with one argument per hole.
+fn family_call(expr: &Expr) -> Option<IdLiteral> {
+    let Expr::Call(call) = expr else {
+        return None;
+    };
+    let Expr::Path(ExprPath {
+        qself: None, path, ..
+    }) = &*call.func
+    else {
+        return None;
+    };
+    let segments: Vec<_> = path.segments.iter().collect();
+    let [.., parent, last] = segments.as_slice() else {
+        return None;
+    };
+    if parent.ident != "id" || !parent.arguments.is_none() || !last.arguments.is_none() {
+        return None;
+    }
+    let shape = names::segments_of_fn(&last.ident.to_string())?;
+    if names::hole_count(&shape) != call.args.len() {
+        return None;
+    }
+    let args: Vec<String> = call
+        .args
+        .iter()
+        .map(|arg| short_text(arg.to_token_stream().to_string()))
+        .collect();
+    let mut written = String::new();
+    if path.leading_colon.is_some() {
+        written.push_str("::");
+    }
+    let idents: Vec<String> = segments.iter().map(|s| s.ident.to_string()).collect();
+    written.push_str(&idents.join("::"));
+    written.push_str(&format!("({})", args.join(", ")));
+    Some(IdLiteral {
+        name: names::family_shape(&shape, &args),
+        written,
+        family: true,
+    })
+}
+
+/// `id!{task-(x)}`: the macro form of a family.
+fn family_macro(expr: &Expr) -> Option<IdLiteral> {
+    let Expr::Macro(mac) = expr else {
+        return None;
+    };
+    let last = mac.mac.path.segments.last()?;
+    if last.ident != "id" {
+        return None;
+    }
+    let (name, diagnostics) = crate::parse_id_name(mac.mac.tokens.clone());
+    let name = name?;
+    if !diagnostics.is_empty() || !name.has_holes() {
+        return None;
+    }
+    let text = family_text(&name, "()");
+    // The delimiter the author used.
+    let (open, close) = match mac.mac.delimiter {
+        MacroDelimiter::Paren(_) => ('(', ')'),
+        MacroDelimiter::Bracket(_) => ('[', ']'),
+        MacroDelimiter::Brace(_) => ('{', '}'),
+    };
+    Some(IdLiteral {
+        written: format!("id!{open}{text}{close}"),
+        name: text,
+        family: true,
+    })
+}
+
+/// A hole for a help: its expression as written if short, else `(..)`; an empty hole is
+/// `empty`.
+fn hole_text(hole: &IdHole, empty: &str) -> String {
+    match &hole.expr {
+        Some(expr) => format!("({})", short_rust(expr)),
+        None => empty.to_owned(),
+    }
+}
+
+/// A family name as written, for a help: the holes shortened, an empty hole as `empty`.
+fn family_text(name: &IdName, empty: &str) -> String {
+    let mut text = String::new();
+    for pair in name.name.pairs() {
+        match pair.value() {
+            IdFragment::Name(fragment) => text.push_str(&fragment.to_string()),
+            IdFragment::Hole(hole) => text.push_str(&hole_text(hole, empty)),
+        }
+        if let Some(punct) = pair.punct() {
+            text.push_str(&punct.to_string());
+        }
+    }
+    text
+}
+
+/// The family name repaired as far as it goes: lower case, `_` and `:` as `-`, empty parts
+/// dropped, quotes removed. `None` when that is no valid shape (so no fix is suggested).
+fn family_repaired(name: &IdName) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for fragment in &name.name {
+        match fragment {
+            IdFragment::Hole(hole) => parts.push(hole_text(hole, "(id)")),
+            IdFragment::Name(HtmlNameFragment::Empty) => {}
+            IdFragment::Name(fragment) => parts.push(
+                fragment
+                    .to_string()
+                    .to_ascii_lowercase()
+                    .replace(['_', ':'], "-"),
+            ),
+        }
+    }
+    let literal_ok = |part: &String, first: bool| {
+        part.starts_with('(')
+            || part
+                .split('-')
+                .enumerate()
+                .all(|(index, piece)| names::is_segment(piece, first && index == 0))
+    };
+    let valid = parts.first().is_some_and(|part| !part.starts_with('('))
+        && parts
+            .iter()
+            .enumerate()
+            .all(|(index, part)| literal_ok(part, index == 0))
+        && parts.iter().any(|part| part.starts_with('('));
+    valid.then(|| parts.join("-"))
+}
+
+/// The family name as a quoted id without holes would be written, a hole as `1`.
+/// The text of a hole that holds an integer or string literal, else `1`.
+fn hole_literal(hole: &IdHole) -> String {
+    match hole.expr.as_ref().map(|expr| &expr.node) {
+        Some(Expr::Lit(lit)) => match &lit.lit {
+            Lit::Int(int) => int.base10_digits().to_owned(),
+            Lit::Str(string) if !string.value().contains(char::is_whitespace) => string.value(),
+            _ => "1".to_owned(),
+        },
+        _ => "1".to_owned(),
+    }
+}
+
+fn family_quoted_example(name: &IdName) -> String {
+    let parts: Vec<String> = name
+        .name
+        .iter()
+        .filter_map(|fragment| match fragment {
+            IdFragment::Name(HtmlNameFragment::Empty) => None,
+            IdFragment::Name(fragment) => Some(fragment.to_string()),
+            IdFragment::Hole(hole) => Some(hole_literal(hole)),
+        })
+        .collect();
+    parts.join("-")
+}
+
+/// How an id family is written where it was found, for the help that shows a fix.
+#[derive(Clone, Copy)]
+pub(crate) enum Form<'a> {
+    /// After a prefix: `#`, `for=#`.
+    Prefix(&'a str),
+    /// As `id!{..}`.
+    Macro,
+}
+
+impl Form<'_> {
+    /// The shape as written in this form.
+    fn show(self, shape: &str) -> String {
+        match self {
+            Self::Prefix(prefix) => format!("{prefix}{shape}"),
+            Self::Macro => format!("id!{{{shape}}}"),
+        }
+    }
+
+    /// The prefix of a quoted id in this place.
+    fn sigil<'p>(self) -> &'p str
+    where
+        Self: 'p,
+    {
+        match self {
+            Self::Prefix(prefix) => prefix,
+            Self::Macro => "#",
+        }
+    }
+}
+
+/// Checks the id family written in `id!{..}`: the rules of a family name in a template,
+/// and a name without a hole is an error (a fixed id is the constant `id::NAME`).
+pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
+    let mut checker = Checker {
+        diagnostics: Vec::new(),
+        options: CheckOptions::default(),
+    };
+    match name.plain() {
+        Some(plain) => {
+            let text = plain.to_string();
+            let help = match names::const_name(&text) {
+                Some(constant) => format!("write `id::{constant}` for the fixed id `{text}`"),
+                None => "write a fixed id as its constant `id::NAME` (declared with \
+                         `locksley::ids!`), or `Id::new(..)` for an id built from data"
+                    .to_owned(),
+            };
+            let diagnostic = on(
+                name,
+                format!("`id!` takes an id family, but `{text}` has no hole"),
+            )
+            .map(|diagnostic| {
+                diagnostic
+                    .help(help)
+                    .help("a family has a hole for each computed part: `id!{task-(id)}`")
+            });
+            checker.push(diagnostic);
+        }
+        None => checker.push(family_diagnostic(name, Form::Macro)),
+    }
+    checker.diagnostics
+}
+
+impl Checker {
+    fn push(&mut self, diagnostic: Option<Diagnostic>) {
+        self.diagnostics.extend(diagnostic);
+    }
+
+    fn markups(&mut self, markups: &Markups<Element>) {
+        for markup in &markups.markups {
+            self.markup(markup);
+        }
+    }
+
+    fn block(&mut self, block: &Block<Element>) {
+        self.markups(&block.markups);
+    }
+
+    fn markup(&mut self, markup: &Markup<Element>) {
+        match markup {
+            Markup::Block(block) => self.block(block),
+            Markup::Element(element) => self.element(element),
+            Markup::ControlFlow(control_flow) => self.control_flow(control_flow),
+            Markup::StrayKeyword { markup, .. } => self.markup(markup),
+            Markup::Lit(_) | Markup::Splice { .. } | Markup::Semi(_) | Markup::Error(_) => {}
+        }
+    }
+
+    fn control_flow(&mut self, control_flow: &ControlFlow<Element>) {
+        match &control_flow.kind {
+            ControlFlowKind::Let(_) => {}
+            ControlFlowKind::If(if_expr) => self.if_expr(if_expr),
+            ControlFlowKind::For(for_expr) => self.block(&for_expr.body),
+            ControlFlowKind::While(while_expr) => self.block(&while_expr.body),
+            ControlFlowKind::Match(match_expr) => {
+                for arm in &match_expr.arms {
+                    self.markup(&arm.body);
+                }
+            }
+        }
+    }
+
+    fn if_expr(&mut self, if_expr: &IfExpr<Element>) {
+        self.block(&if_expr.then_branch);
+        if let Some((_, _, branch)) = &if_expr.else_branch {
+            match &**branch {
+                IfOrBlock::If(if_expr) => self.if_expr(if_expr),
+                IfOrBlock::Block(block) => self.block(block),
+            }
+        }
+    }
+
+    fn element(&mut self, element: &Element) {
+        for attr in &element.attrs {
+            self.attr(attr);
+        }
+        self.order(element);
+        if let ElementBody::Block(block) = &element.body {
+            self.block(block);
+        }
+    }
+
+    /// An element's `#id` and `.class`es come before its named attributes.
+    ///
+    /// One error per element, on the first misplaced item, with the reordered element as
+    /// the fix. When the first misplaced item is an id directly after a list-valued
+    /// id-reference attribute with a single id (`aria-labelledby=#a #b`), the ids were
+    /// probably meant as a list (a forgotten bracket): the error then covers the value
+    /// and the ids, and the list form comes first in the help (not when the list would
+    /// repeat a name). The reordered element is offered only where it is valid: not on
+    /// an element with two or more ids, and in the list case only for a run of one id.
+    fn order(&mut self, element: &Element) {
+        let attrs = &element.attrs;
+        let Some(first_named) = attrs
+            .iter()
+            .position(|attr| matches!(attr, Attribute::Named { .. }))
+        else {
+            return;
+        };
+        let misplaced: Vec<&Attribute> = attrs[first_named..]
+            .iter()
+            .filter(|attr| !matches!(attr, Attribute::Named { .. }))
+            .collect();
+        let Some(first_misplaced) = misplaced.first() else {
+            return;
+        };
+        let Attribute::Named { name: anchor, .. } = &attrs[first_named] else {
+            return;
+        };
+
+        let items: Vec<String> = misplaced.iter().map(|attr| attr_text(attr)).collect();
+        let verb = if items.len() == 1 { "comes" } else { "come" };
+        let message = format!(
+            "{} {verb} after the attribute `{}`: an element's `#id` and `.class`es come \
+             before its named attributes",
+            code_list(&items),
+            name_text(anchor)
+        );
+        let reordered = reordered_text(element);
+        // With two or more ids the reordered element would be invalid too (the parser
+        // reports the duplicate id).
+        let ids = attrs
+            .iter()
+            .filter(|attr| matches!(attr, Attribute::Id { .. }))
+            .count();
+
+        let diagnostic = match forgotten_list(attrs, first_misplaced) {
+            Some(list) => {
+                let last = list.run.last().copied();
+                let whole = range(list.item)
+                    .zip(last.and_then(range))
+                    .map(|((start, _), (_, end))| (start, end));
+                let mut items = vec![item_text(list.item)];
+                items.extend(list.run.iter().map(|attr| list_id_text(attr)));
+                on_range(whole, message).map(|diagnostic| {
+                    let diagnostic = diagnostic.help(format!(
+                        "a list of ids is written in parentheses: `{}=({})`",
+                        list.attr,
+                        items.join(" ")
+                    ));
+                    match list.run.as_slice() {
+                        [id] if ids == 1 => diagnostic.help(format!(
+                            "if `{}` is the element's id, write it first: `{reordered}`",
+                            attr_text(id)
+                        )),
+                        _ => diagnostic,
+                    }
+                })
+            }
+            None => on(*first_misplaced, message).map(|diagnostic| {
+                if ids > 1 {
+                    diagnostic
+                } else {
+                    diagnostic.help(format!("write `{reordered}`"))
+                }
+            }),
+        };
+        self.push(diagnostic);
+    }
+
+    fn attr(&mut self, attr: &Attribute) {
+        match attr {
+            Attribute::Class { name, .. } => self.class_name(name),
+            Attribute::Id { id, .. } => self.element_id(id),
+            Attribute::Named {
+                name, attr_type, ..
+            } => self.named(attr, name, attr_type),
+        }
+    }
+
+    fn class_name(&mut self, name: &HtmlNameOrMarkup) {
+        let kind = Kind::Class;
+        match name {
+            HtmlNameOrMarkup::HtmlName(name) => self.literal_name(name, kind, kind.sigil()),
+            HtmlNameOrMarkup::Markup(markup) => {
+                if let Markup::Splice { expr, .. } = markup
+                    && let Some((path, name)) = constant_path(&expr.node, kind.word())
+                {
+                    let sigil = kind.sigil();
+                    self.constant_splice(
+                        range(markup),
+                        &format!("{sigil}{name}"),
+                        &format!("{sigil}({path})"),
+                        false,
+                    );
+                }
+            }
+        }
+    }
+
+    /// An element's `#id`: a name or family is checked against its declaration's rules,
+    /// a splice of a declared id is an error with the literal form as the fix, the block
+    /// form `#{ .. }` is not checked.
+    fn element_id(&mut self, id: &ElementId) {
+        match id {
+            ElementId::Value(IdRefValue::Name(name)) => self.id_name(name, "#"),
+            ElementId::Value(IdRefValue::Splice { paren, expr }) => {
+                if let Some(literal) = id_literal(&expr.node) {
+                    self.constant_splice(
+                        Some((paren.token.span.open(), paren.token.span.close())),
+                        &format!("#{}", literal.name),
+                        &format!("#({})", literal.written),
+                        literal.family,
+                    );
+                }
+            }
+            ElementId::Markup(_) => {}
+        }
+    }
+
+    /// An id name written literally: a fixed id against the naming rule, an id family
+    /// against the rules of a shape. `prefix` is what precedes it (`#`, `for=#`).
+    fn id_name(&mut self, name: &IdName, prefix: &str) {
+        match name.plain() {
+            Some(plain) => self.literal_name(&plain, Kind::Id, prefix),
+            // The first item of a list starts with `attr=(#`; a fix shows the item.
+            None => self.push(family_diagnostic(
+                name,
+                Form::Prefix(if prefix.ends_with("(#") { "#" } else { prefix }),
+            )),
+        }
+    }
+}
+
+/// The error of an id family written in a template, in `js!` or in `id!` (`form`), if it
+/// breaks a rule of a shape.
+pub(crate) fn family_diagnostic(name: &IdName, form: Form<'_>) -> Option<Diagnostic> {
+    let text = family_text(name, "()");
+    let example = family_text(name, "(id)");
+    let repaired = family_repaired(name);
+    match names::family_segments(name) {
+        Ok(segments) => {
+            let holes = names::hole_count(&segments);
+            if holes <= names::MAX_HOLES {
+                return None;
+            }
+            on(
+                name,
+                format!(
+                    "an id family has at most {} holes, `{text}` has {holes}",
+                    names::MAX_HOLES
+                ),
+            )
+            .map(|diagnostic| {
+                diagnostic.help("for an id with more parts build it with `Id::new(&format!(..))`")
+            })
+        }
+        Err(FamilyProblem::EmptyHole) => {
+            let range = name
+                .holes()
+                .find(|hole| hole.expr.is_none())
+                .map(|hole| (hole.paren.token.span.open(), hole.paren.token.span.close()));
+            on_range(
+                range,
+                "a hole holds a value: write an expression in the parentheses",
+            )
+            .map(|diagnostic| diagnostic.help(format!("write `{}`", form.show(&example))))
+        }
+        Err(FamilyProblem::Quoted) => {
+            on(name, "a quoted id is unchecked and has no holes").map(|diagnostic| {
+                let unquoted = match &repaired {
+                    Some(fixed) => format!("`{}` ", form.show(fixed)),
+                    None => String::new(),
+                };
+                diagnostic
+                    .help(format!(
+                        "write the family unquoted, like the id it renders: {unquoted}(declared \
+                         with `locksley::ids!`)"
+                    ))
+                    .help(format!(
+                        "or write a quoted id without holes (unchecked): `{}`",
+                        names::quoted(form.sigil(), &family_quoted_example(name))
+                    ))
+            })
+        }
+        Err(FamilyProblem::Unchecked(_)) => {
+            on(name, format!("id family name `{text}` cannot be checked")).map(|diagnostic| {
+                let diagnostic = diagnostic.help(names::ID_RULE_HELP);
+                match &repaired {
+                    Some(fixed) => diagnostic.help(format!("write `{}`", form.show(fixed))),
+                    None => diagnostic
+                        .help("for an id built from data pass an `Id`: `Id::new(&format!(..))`"),
+                }
+            })
+        }
+        Err(FamilyProblem::EmptyPart) => on(
+            name,
+            format!("id family name `{text}` has an empty part next to `-`"),
+        )
+        .map(|diagnostic| match &repaired {
+            Some(fixed) => diagnostic.help(format!(
+                "separate the parts with a single `-`: `{}`",
+                form.show(fixed)
+            )),
+            None => diagnostic.help("separate the parts with a single `-`"),
+        }),
+    }
+}
+
+impl Checker {
+    /// A class or id name written literally (also the name of an `attr=#name` value).
+    /// `prefix` is what precedes the name: `.`, `#` or `for=#`.
+    fn literal_name(&mut self, name: &HtmlName, kind: Kind, prefix: &str) {
+        let word = kind.word();
+        match names::classify(name) {
+            NameKind::Checked(_) | NameKind::Quoted => {}
+            NameKind::Uncheckable(text) => {
+                let diagnostic =
+                    on(name, format!("{word} name `{text}` cannot be checked")).map(|diagnostic| {
+                        diagnostic.help(names::RULE_HELP).help(format!(
+                            "for a name outside that rule write `{}` (unchecked)",
+                            names::quoted(prefix, &text)
+                        ))
+                    });
+                self.push(diagnostic);
+            }
+            NameKind::Mixed(text) => {
+                let diagnostic = on(
+                    name,
+                    format!("{word} name `{text}` mixes bare and quoted parts or contains `:`"),
+                )
+                .map(|diagnostic| {
+                    diagnostic
+                        .help(format!(
+                            "quote the whole name: `{}` (unchecked)",
+                            names::quoted(prefix, &text)
+                        ))
+                        .help(names::RULE_HELP)
+                });
+                self.push(diagnostic);
+            }
+        }
+    }
+
+    /// `.(class::X)`, `#(id::X)`, `for=(id::X)` and the like: the
+    /// splice at `range` is written as `written`, its literal form is `literal`.
+    fn constant_splice(
+        &mut self,
+        range: Option<(Span, Span)>,
+        literal: &str,
+        written: &str,
+        family: bool,
+    ) {
+        let diagnostic = on_range(range, format!("write `{literal}` instead of `{written}`")).map(
+            |diagnostic| {
+                diagnostic.help(if family {
+                    format!(
+                        "`{literal}` is checked against the declared family at compile time; \
+                         splices are for dynamic values"
+                    )
+                } else {
+                    format!(
+                        "`{literal}` is checked against the same constant at compile time; \
+                         splices are for dynamic values"
+                    )
+                })
+            },
+        );
+        self.push(diagnostic);
+    }
+
+    /// `attr=js!{ .. }` and `attr=$name`: only on Datastar attributes whose kind takes
+    /// them (with the `datastar` option), and the body of a `js!` checked in the mode of
+    /// the attribute (statements or one value).
+    fn js_value(&mut self, attr: &Attribute, name: &HtmlName, attr_type: &AttributeType) {
+        let text = name.to_string();
+        let (what, form) = match attr_type {
+            AttributeType::Js { .. } => ("`js!{ .. }`", "js!{ .. }".to_owned()),
+            AttributeType::Signal { name, .. } => ("a signal", format!("${}", name.token)),
+            _ => return,
+        };
+        let datastar = self.options.datastar
+            && !names::has_quoted_fragment(name)
+            && table::belongs_to(&DATASTAR, name);
+        let kind = datastar
+            .then(|| datastar::value_kind(&DATASTAR, &text))
+            .flatten();
+        let problem = if !self.options.datastar {
+            Some((
+                format!("{what} values need Locksley's `datastar` feature"),
+                "enable the feature `datastar` of `locksley`".to_owned(),
+            ))
+        } else if !datastar {
+            Some((
+                format!("{what} is a value of Datastar attributes, not of `{text}`"),
+                format!("build the value in Rust: `{text}=(value)`"),
+            ))
+        } else {
+            match (attr_type, kind) {
+                // An unknown name is reported by the table check.
+                (_, None) => None,
+                (AttributeType::Js { .. }, Some(kind)) if !kind.takes_js() => Some((
+                    format!("`{text}` takes `{}`, not `js!{{ .. }}`", kind.placeholder()),
+                    format!("write `{text}={}`", kind.placeholder()),
+                )),
+                (AttributeType::Signal { .. }, Some(kind)) if kind != ValueKind::SignalName => {
+                    let help = if kind.takes_js() {
+                        format!("write the signal in `js!`: `{text}=js!{{ {form} }}`")
+                    } else {
+                        format!("write `{text}={}`", kind.placeholder())
+                    };
+                    Some((
+                        format!(
+                            "`{text}={form}`: only `data-bind`, `data-indicator` and `data-ref` \
+                             take a signal name"
+                        ),
+                        help,
+                    ))
+                }
+                _ => None,
+            }
+        };
+        if let Some((message, help)) = problem {
+            let diagnostic = on(attr, message).map(|diagnostic| diagnostic.help(help));
+            self.push(diagnostic);
+            return;
+        }
+        match attr_type {
+            AttributeType::Js { js, .. } => {
+                if js.block.stmts.is_empty() {
+                    self.diagnostics.push(
+                        Diagnostic::spanning(
+                            js.brace.token.span.open(),
+                            js.brace.token.span.close(),
+                            "an empty `js!{}`",
+                        )
+                        .help(format!("write a value or statements, or drop `{text}`")),
+                    );
+                    return;
+                }
+                let mode = match kind {
+                    Some(ValueKind::Statement) | None => JsMode::Statements,
+                    Some(_) => JsMode::Value,
+                };
+                self.diagnostics.extend(js::check(&js.block, mode, &text));
+            }
+            AttributeType::Signal { name, .. } => {
+                let signal = name.token.to_string();
+                if signal.contains("__") {
+                    self.diagnostics.push(
+                        Diagnostic::new(
+                            name.token.span(),
+                            format!("signal names cannot contain `__`: `{signal}`"),
+                        )
+                        .help("Datastar reads `__` as the start of a modifier"),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn named(&mut self, attr: &Attribute, name: &HtmlName, attr_type: &AttributeType) {
+        if matches!(
+            attr_type,
+            AttributeType::Js { .. } | AttributeType::Signal { .. }
+        ) {
+            self.js_value(attr, name, attr_type);
+            if self.options.datastar && table::belongs_to(&DATASTAR, name) {
+                self.table_attribute(&DATASTAR, attr, name, attr_type);
+            }
+            return;
+        }
+        if self.options.datastar && table::belongs_to(&DATASTAR, name) {
+            self.table_attribute(&DATASTAR, attr, name, attr_type);
+        }
+        if names::has_quoted_fragment(name) {
+            // A quoted attribute name is the unchecked escape hatch, but an id reference
+            // still needs an (unquoted) id-reference attribute.
+            if is_id_ref_value(attr_type) {
+                self.id_ref_on_other_attribute(attr, &name.to_string(), true);
+            }
+            return;
+        }
+        let text = name.to_string();
+        if names::is_id_ref_attribute(&text) {
+            self.id_ref_attribute(attr, &text, attr_type);
+            return;
+        }
+        let kind = if text.eq_ignore_ascii_case("id") {
+            Some(Kind::Id)
+        } else if text.eq_ignore_ascii_case("class") {
+            Some(Kind::Class)
+        } else {
+            None
+        };
+        if is_id_ref_value(attr_type) {
+            if self.options.datastar && table::belongs_to(&DATASTAR, name) {
+                let help = table::id_ref_help(&DATASTAR, name);
+                self.id_ref_on_other_attribute_with(attr, help);
+            } else {
+                self.id_ref_on_other_attribute(attr, &text, false);
+            }
+        } else if let Some(kind) = kind {
+            self.id_or_class_attribute(attr, &text, kind, attr_type);
+        }
+    }
+
+    fn id_ref_attribute(&mut self, attr: &Attribute, text: &str, attr_type: &AttributeType) {
+        let list = names::is_id_list_attribute(text);
+        let takes = if list { "one or more ids" } else { "an id" };
+        let message = match attr_type {
+            AttributeType::IdRef { item, .. } => {
+                self.id_ref_item(text, item);
+                return;
+            }
+            AttributeType::IdRefList { paren, items, .. } => {
+                let value = Some((paren.token.span.open(), paren.token.span.close()));
+                self.id_ref_list(text, list, value, items);
+                return;
+            }
+            AttributeType::Optional { .. } => return,
+            AttributeType::Normal { value, .. } => match value {
+                Markup::Splice { expr, .. } => {
+                    if let Some(literal) = id_literal(&expr.node) {
+                        self.constant_splice(
+                            range(value),
+                            &format!("{text}=#{}", literal.name),
+                            &format!("{text}=({})", literal.written),
+                            literal.family,
+                        );
+                    }
+                    return;
+                }
+                // Reported by the parser.
+                Markup::Error(_) => return,
+                Markup::Lit(HtmlLit { lit }) if matches!(lit.token, Lit::Str(_)) => {
+                    format!("`{text}` takes {takes}, not a string")
+                }
+                _ => format!("`{text}` takes {takes}"),
+            },
+            AttributeType::Empty(_) | AttributeType::Js { .. } | AttributeType::Signal { .. } => {
+                format!("`{text}` takes {takes}")
+            }
+        };
+
+        // The string's words, if they all meet the naming rule (exactly one word for a
+        // single-id attribute).
+        let words: Option<Vec<String>> = match attr_type {
+            AttributeType::Normal {
+                value: Markup::Lit(lit),
+                ..
+            } => {
+                let value = lit.value();
+                // Each word once: a repeated id would be an error in the suggested list.
+                let mut words: Vec<String> = Vec::new();
+                for word in value.split_ascii_whitespace() {
+                    if !words.iter().any(|seen| seen == word) {
+                        words.push(word.to_owned());
+                    }
+                }
+                let fits = if list {
+                    !words.is_empty()
+                } else {
+                    words.len() == 1 && words[0] == value
+                };
+                (fits && words.iter().all(|word| names::is_checkable(word))).then_some(words)
+            }
+            _ => None,
+        };
+        let first_help = match (words, list) {
+            (Some(words), _) => {
+                let literal: Vec<String> = words.iter().map(|word| format!("#{word}")).collect();
+                let constants: Vec<String> = words
+                    .iter()
+                    .filter_map(|word| names::const_name(word))
+                    .map(|constant| format!("`id::{constant}`"))
+                    .collect();
+                let noun = if constants.len() == 1 {
+                    "the constant"
+                } else {
+                    "the constants"
+                };
+                let value = match literal.as_slice() {
+                    [one] => one.clone(),
+                    _ => format!("({})", literal.join(" ")),
+                };
+                format!(
+                    "write `{text}={value}` ({noun} {}, declared with `locksley::ids!`)",
+                    constants.join(", ")
+                )
+            }
+            (None, false) => format!(
+                "write `{text}=#name` for an id declared with `locksley::ids!` \
+                 (`{text}=#new-title` -> `id::NEW_TITLE`)"
+            ),
+            (None, true) => format!(
+                "write `{text}=#name`, or a list `{text}=(#first #second)`, for ids declared \
+                 with `locksley::ids!` (`#new-title` -> `id::NEW_TITLE`)"
+            ),
+        };
+        let second_help = if list {
+            format!(
+                "or pass ids: `{text}=(ids)` with an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` \
+                 (`locksley::Id::new(&s)` for a computed one), or `{text}=[option]` to omit it"
+            )
+        } else {
+            format!(
+                "or pass an `Id` value: `{text}=(id)` (`locksley::Id::new(&s)` for a computed \
+                 one), or `{text}=[option]` to omit it"
+            )
+        };
+        let diagnostic =
+            on(attr, message).map(|diagnostic| diagnostic.help(first_help).help(second_help));
+        self.push(diagnostic);
+    }
+
+    /// A single id-reference item (`attr=#a`, `attr=# "a"`, `attr=#(x)`) on the
+    /// id-reference attribute `attr`.
+    fn id_ref_item(&mut self, attr: &str, item: &IdRefItem) {
+        match &item.value {
+            IdRefValue::Name(name) => self.id_name(name, &format!("{attr}=#")),
+            // `attr=#(x)`: one form per thing, `attr=(x)` is the splice.
+            IdRefValue::Splice { expr, .. } => {
+                if let Some(literal) = id_literal(&expr.node) {
+                    self.constant_splice(
+                        range(item),
+                        &format!("{attr}=#{}", literal.name),
+                        &format!("{attr}=#({})", literal.written),
+                        literal.family,
+                    );
+                    return;
+                }
+                let diagnostic = on(
+                    item,
+                    format!(
+                        "write `{attr}=({})` for a single spliced id",
+                        rust_text(expr)
+                    ),
+                )
+                .map(|diagnostic| diagnostic.help(SPLICE_ITEM_HELP));
+                self.push(diagnostic);
+            }
+        }
+    }
+
+    /// A list of id-reference items in parentheses (`attr=(#a #b ..)`) on the
+    /// id-reference attribute `attr`; `list` when it is list-valued, `value` the range of
+    /// the parenthesised value.
+    fn id_ref_list(
+        &mut self,
+        attr: &str,
+        list: bool,
+        value: Option<(Span, Span)>,
+        items: &[IdRefItem],
+    ) {
+        // Each item on its own: the naming rule, and splices of constants.
+        let mut constant = false;
+        for (index, item) in items.iter().enumerate() {
+            match &item.value {
+                IdRefValue::Name(name) => {
+                    let prefix = if index == 0 {
+                        format!("{attr}=(#")
+                    } else {
+                        "#".to_owned()
+                    };
+                    self.id_name(name, &prefix);
+                }
+                IdRefValue::Splice { expr, .. } => {
+                    if let Some(literal) = id_literal(&expr.node) {
+                        constant = true;
+                        if items.len() == 1 {
+                            // The literal form of a list of one is the single id.
+                            self.constant_splice(
+                                value,
+                                &format!("{attr}=#{}", literal.name),
+                                &format!("{attr}=(#({}))", literal.written),
+                                literal.family,
+                            );
+                        } else {
+                            self.constant_splice(
+                                range(item),
+                                &format!("#{}", literal.name),
+                                &format!("#({})", literal.written),
+                                literal.family,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        match items {
+            // A list of one: the constant-splice error above takes precedence.
+            [_] if constant => {}
+            [
+                item @ IdRefItem {
+                    value: IdRefValue::Name(_),
+                    ..
+                },
+            ] => {
+                let single = format!("{attr}={}", item_text(item));
+                let diagnostic = on_range(
+                    value,
+                    format!("a single id is written without parentheses: `{single}`"),
+                )
+                .map(|diagnostic| {
+                    diagnostic.help(
+                        "parentheses are for lists of two or more ids: \
+                         `aria-labelledby=(#title #subtitle)`",
+                    )
+                });
+                self.push(diagnostic);
+            }
+            [
+                IdRefItem {
+                    value: IdRefValue::Splice { expr, .. },
+                    ..
+                },
+            ] => {
+                let diagnostic = on_range(
+                    value,
+                    format!(
+                        "write `{attr}=({})` for a single spliced id",
+                        rust_text(expr)
+                    ),
+                )
+                .map(|diagnostic| diagnostic.help(SPLICE_ITEM_HELP));
+                self.push(diagnostic);
+            }
+            _ if !list => {
+                let diagnostic = on_range(value, format!("`{attr}` takes one id, not a list")).map(
+                    |diagnostic| {
+                        diagnostic.help(format!(
+                            "lists of ids are for {}",
+                            names::ID_LIST_ATTRIBUTES.join(", ")
+                        ))
+                    },
+                );
+                self.push(diagnostic);
+            }
+            _ => {
+                let mut seen: Vec<String> = Vec::new();
+                for item in items {
+                    let IdRefValue::Name(name) = &item.value else {
+                        continue;
+                    };
+                    let key = name.to_string();
+                    if seen.contains(&key) {
+                        let diagnostic = on(
+                            item,
+                            format!("`{}` appears twice in `{attr}`", item_text(item)),
+                        )
+                        .map(|diagnostic| {
+                            diagnostic.help("each id names one element; remove the repeated one")
+                        });
+                        self.push(diagnostic);
+                    } else {
+                        seen.push(key);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `quoted`: the attribute name is quoted (`"for"=#x`).
+    fn id_ref_on_other_attribute(&mut self, attr: &Attribute, text: &str, quoted: bool) {
+        let help = if quoted && names::is_id_ref_attribute(text) {
+            format!("write the attribute name unquoted: `{text}=#name`")
+        } else if quoted {
+            format!(
+                "for `\"{text}\"` write a string `\"{text}\"=\"...\"` or a splice `\"{text}\"=(expr)`"
+            )
+        } else {
+            format!("for `{text}` write a string `{text}=\"...\"` or a splice `{text}=(expr)`")
+        };
+        self.id_ref_on_other_attribute_with(attr, help);
+    }
+
+    /// The "id references are only for id-reference attributes" error with `help`.
+    fn id_ref_on_other_attribute_with(&mut self, attr: &Attribute, help: String) {
+        let diagnostic = on(
+            attr,
+            format!(
+                "id references (`#name`, `(#a #b)`) are only for id-reference attributes ({})",
+                id_ref_groups()
+            ),
+        )
+        .map(|diagnostic| diagnostic.help(help));
+        self.push(diagnostic);
+    }
+
+    /// An `id` or `class` attribute (`text` as written, `kind` from its name). Only
+    /// `(expr)` and `[option]` are allowed: anything else is a free string that bypasses
+    /// the checks.
+    fn id_or_class_attribute(
+        &mut self,
+        attr: &Attribute,
+        text: &str,
+        kind: Kind,
+        attr_type: &AttributeType,
+    ) {
+        let value = match attr_type {
+            AttributeType::Optional { .. }
+            | AttributeType::IdRef { .. }
+            | AttributeType::IdRefList { .. } => return,
+            AttributeType::Normal { value, .. } => match value {
+                Markup::Splice { .. } | Markup::Error(_) => return,
+                Markup::Lit(HtmlLit { lit }) => match &lit.token {
+                    Lit::Str(lit) => Some(lit.value()),
+                    // Reported by the parser.
+                    _ => return,
+                },
+                _ => None,
+            },
+            AttributeType::Empty(_) | AttributeType::Js { .. } | AttributeType::Signal { .. } => {
+                None
+            }
+        };
+        let (plural, words): (&str, Vec<&str>) = match (kind, &value) {
+            (Kind::Id, Some(value)) => ("ids", vec![value.as_str()]),
+            (Kind::Class, Some(value)) => ("classes", value.split_ascii_whitespace().collect()),
+            (Kind::Id, None) => ("ids", Vec::new()),
+            (Kind::Class, None) => ("classes", Vec::new()),
+        };
+        // An id cannot be empty or contain whitespace, so no quoted form is offered for it.
+        let words: Vec<&str> = words
+            .into_iter()
+            .filter(|word| !word.is_empty() && !word.contains(|c: char| c.is_ascii_whitespace()))
+            .collect();
+        let sigil = kind.sigil();
+        let checked = !words.is_empty() && words.iter().all(|word| names::is_checkable(word));
+        let quoted: String = words
+            .iter()
+            .map(|word| names::quoted(sigil, word))
+            .collect();
+        let message = if value.is_some() {
+            format!("write {plural} with `{sigil}name`, not `{text}=\"...\"`")
+        } else {
+            format!("write {plural} with `{sigil}name`; `{text}` takes only `(expr)` or `[option]`")
+        };
+        let mut diagnostic = match on(attr, message) {
+            Some(diagnostic) => diagnostic,
+            None => return,
+        };
+        if value.is_none() {
+            diagnostic = diagnostic.help(format!(
+                "write `{sigil}name` (checked against `{}::NAME`)",
+                kind.word()
+            ));
+        }
+        if checked {
+            let literal: String = words.iter().map(|word| format!("{sigil}{word}")).collect();
+            let constants: Vec<String> = words
+                .iter()
+                .filter_map(|word| names::const_name(word))
+                .map(|constant| format!("`{}::{constant}`", kind.word()))
+                .collect();
+            diagnostic = diagnostic.help(format!(
+                "write `{literal}` (checked against {})",
+                constants.join(", ")
+            ));
+        }
+        if !words.is_empty() {
+            diagnostic = diagnostic.help(format!("or `{quoted}` (unchecked)"));
+        }
+        diagnostic = diagnostic.help(format!(
+            "for a computed value write `{text}=(expr)` or `{text}=[option]`; a quoted \
+             attribute name `\"{text}\"=\"...\"` is not checked"
+        ));
+        self.diagnostics.push(diagnostic);
+    }
+}

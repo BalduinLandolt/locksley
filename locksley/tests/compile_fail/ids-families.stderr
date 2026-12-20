@@ -1,0 +1,92 @@
+error: the hole in `task-()` is empty
+       help: a hole holds the type of the part: `i64` or `&'static str`, as in `task-(i64)`
+ --> tests/compile_fail/ids-families.rs:6:9
+  |
+6 |         task-(),
+  |         ^^^^^^^
+
+error: `task(i64)` needs a `-` between its parts
+       help: write `task-(i64)`: holes are separated from their neighbours by `-`, and two holes side by side would render ambiguously (`1` `23` and `12` `3`)
+ --> tests/compile_fail/ids-families.rs:7:9
+  |
+7 |         task(i64),
+  |         ^^^^^^^^^
+
+error: the id family `(i64)-task` starts with a hole
+       help: write a name first and the hole after a `-`: `task-(i64)`
+ --> tests/compile_fail/ids-families.rs:8:9
+  |
+8 |         (i64)-task,
+  |         ^^^^^^^^^^
+
+error: `a-(i64)(i64)` needs a `-` between its parts
+       help: write `a-(i64)-(i64)`: holes are separated from their neighbours by `-`, and two holes side by side would render ambiguously (`1` `23` and `12` `3`)
+ --> tests/compile_fail/ids-families.rs:9:9
+  |
+9 |         a-(i64)(i64),
+  |         ^^^^^^^^^^^^
+
+error: an id family has at most 4 holes, `a-(i64)-(i64)-(i64)-(i64)-(i64)` has 5
+       help: for an id with more parts build it with `Id::new(&format!(..))`
+  --> tests/compile_fail/ids-families.rs:10:9
+   |
+10 |         a-(i64)-(i64)-(i64)-(i64)-(i64),
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a hole holds a type, found `42` in `task-(42)`
+       help: id family parts are integers or `&'static str` keys: `task-(i64)`, `row-(&'static str)-(i64)`
+  --> tests/compile_fail/ids-families.rs:11:9
+   |
+11 |         task-(42),
+   |         ^^^^^^^^^
+
+error: duplicate id family `task-(u32)`
+       help: `task-(i64)` has the same shape (the type of a part does not make a second family); remove this entry
+  --> tests/compile_fail/ids-families.rs:13:9
+   |
+13 |         task-(u32),
+   |         ^^^^^^^^^^
+
+error: write `&'static str`: family keys come from the code (in `task-(&str)`)
+       help: a key is a constant or a `key()` of the code, never data; for an id built from data use `Id::new(&s)`
+  --> tests/compile_fail/ids-families.rs:14:9
+   |
+14 |         task-(&str),
+   |         ^^^^^^^^^^^
+
+error: write `&'static str`: family keys come from the code (in `task-(&'a str)`)
+       help: a key is a constant or a `key()` of the code, never data; for an id built from data use `Id::new(&s)`
+  --> tests/compile_fail/ids-families.rs:15:9
+   |
+15 |         task-(&'a str),
+   |         ^^^^^^^^^^^^^^
+
+error: id family `"task"-(i64)` is quoted
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: write `task-(i64)`
+  --> tests/compile_fail/ids-families.rs:16:9
+   |
+16 |         "task"-(i64),
+   |         ^^^^^^^^^^^^
+
+error: id `Task-(i64)` cannot be declared
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: write `task-(i64)`
+  --> tests/compile_fail/ids-families.rs:17:9
+   |
+17 |         Task-(i64),
+   |         ^^^^^^^^^^
+
+error: `task--(i64)` has an empty part between `-`
+       help: separate the parts with a single `-`: `user-(i64)-access`
+  --> tests/compile_fail/ids-families.rs:18:9
+   |
+18 |         task--(i64),
+   |         ^^^^^^^^^^^
+
+error: `task-(i64)-` ends with `-`
+       help: a `-` is followed by a part: `user-(i64)-access`
+  --> tests/compile_fail/ids-families.rs:19:9
+   |
+19 |         task-(i64)-,
+   |         ^^^^^^^^^^^

@@ -1,0 +1,55 @@
+error: `commandfor` takes an id, not a string
+       help: write `commandfor=#menu` (the constant `id::MENU`, declared with `locksley::ids!`)
+       help: or pass an `Id` value: `commandfor=(id)` (`locksley::Id::new(&s)` for a computed one), or `commandfor=[option]` to omit it
+ --> tests/compile_fail/id-ref-added-attributes.rs:6:16
+  |
+6 |         button commandfor="menu" {}
+  |                ^^^^^^^^^^^^^^^^^
+
+error: `aria-activedescendant` takes an id, not a string
+       help: write `aria-activedescendant=#option-1` (the constant `id::OPTION_1`, declared with `locksley::ids!`)
+       help: or pass an `Id` value: `aria-activedescendant=(id)` (`locksley::Id::new(&s)` for a computed one), or `aria-activedescendant=[option]` to omit it
+ --> tests/compile_fail/id-ref-added-attributes.rs:7:15
+  |
+7 |         input aria-activedescendant="option-1";
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `aria-errormessage` takes an id, not a string
+       help: write `aria-errormessage=#name-error` (the constant `id::NAME_ERROR`, declared with `locksley::ids!`)
+       help: or pass an `Id` value: `aria-errormessage=(id)` (`locksley::Id::new(&s)` for a computed one), or `aria-errormessage=[option]` to omit it
+ --> tests/compile_fail/id-ref-added-attributes.rs:8:15
+  |
+8 |         input aria-errormessage="name-error";
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `aria-details` takes an id, not a string
+       help: write `aria-details=#details` (the constant `id::DETAILS`, declared with `locksley::ids!`)
+       help: or pass an `Id` value: `aria-details=(id)` (`locksley::Id::new(&s)` for a computed one), or `aria-details=[option]` to omit it
+ --> tests/compile_fail/id-ref-added-attributes.rs:9:15
+  |
+9 |         input aria-details="details";
+  |               ^^^^^^^^^^^^^^^^^^^^^^
+
+error: `aria-owns` takes one or more ids, not a string
+       help: write `aria-owns=(#list-a #list-b)` (the constants `id::LIST_A`, `id::LIST_B`, declared with `locksley::ids!`)
+       help: or pass ids: `aria-owns=(ids)` with an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`locksley::Id::new(&s)` for a computed one), or `aria-owns=[option]` to omit it
+  --> tests/compile_fail/id-ref-added-attributes.rs:10:13
+   |
+10 |         div aria-owns="list-a list-b" {}
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `headers` takes one or more ids, not a string
+       help: write `headers=(#col-title #row-3)` (the constants `id::COL_TITLE`, `id::ROW_3`, declared with `locksley::ids!`)
+       help: or pass ids: `headers=(ids)` with an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`locksley::Id::new(&s)` for a computed one), or `headers=[option]` to omit it
+  --> tests/compile_fail/id-ref-added-attributes.rs:11:12
+   |
+11 |         td headers="col-title row-3" {}
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `itemref` takes one or more ids, not a string
+       help: write `itemref=#name`, or a list `itemref=(#first #second)`, for ids declared with `locksley::ids!` (`#new-title` -> `id::NEW_TITLE`)
+       help: or pass ids: `itemref=(ids)` with an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`locksley::Id::new(&s)` for a computed one), or `itemref=[option]` to omit it
+  --> tests/compile_fail/id-ref-added-attributes.rs:12:13
+   |
+12 |         div itemref="Not Checkable" {}
+   |             ^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,27 @@
+# Facts of the Datastar release bundle, written by `just datastar-extract <version>`
+# (the ignored test `extract_facts` in syntax/tests/datastar_table.rs).
+# Do not edit by hand.
+version 1.0.5
+plugin attr key=allowed value=must
+plugin bind key=exclusive value=exclusive
+plugin class key=allowed value=must
+plugin computed key=allowed value=must
+plugin effect key=denied value=must
+plugin indicator key=exclusive value=exclusive
+plugin init key=denied value=must
+plugin json-signals key=denied value=allowed
+plugin on key=must value=must
+plugin on-intersect key=denied value=must
+plugin on-interval key=denied value=must
+plugin on-signal-patch key=allowed value=must
+plugin ref key=exclusive value=exclusive
+plugin show key=denied value=must
+plugin signals key=allowed value=allowed
+plugin style key=allowed value=must
+plugin text key=denied value=must
+core nonce
+core ignore
+core ignore-morph
+core preserve-attr
+modifier ignore__self
+filter on-signal-patch-filter

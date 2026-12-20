@@ -1,0 +1,27 @@
+@if a {
+    "a"
+} @else if let Some(b) = maybe_b {
+    (b)
+} @else if c { "c" }
+@else {
+    "none"
+}
+@for (i, item) in items.iter().enumerate() {
+    li { (i) ": " (item) }
+}
+@for | Some(x) | None in xs { }
+@while let Some(x) = stack.pop() { (x) }
+@while i < 10 { }
+@match value {
+    Some(x) if x > 1 => { "big" }
+    Some(_) => "small",
+    None => p { "none" }
+    Other::Variant { field, .. } => (field),
+}
+@match () { }
+{
+    @let x: u32 = 1;
+    @let (a, b) = (1, 2) ;
+    @let Some(y) = opt else { panic!() };
+    (x) (a) (b) (y)
+}

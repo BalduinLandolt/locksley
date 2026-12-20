@@ -1,0 +1,26 @@
+// Invalid inputs that recover; each must still print back unchanged.
+p data-show=js!{ $a + 1 } { "after a js! error" }
+div data-on:click=js!{ $a = 1; $b === 2; $c = 3; if $d { $e + 1 } } { }
+p data-show=js!( $a ) { }
+p { "before" }
+div (name)="dynamic attribute name" { }
+p { "after" }
+a href= ;
+p.
+{ b #x }
+if { "keyword without at" }
+br /
+input type="text" /
+42 'a' 1.5 b"bytes"
+input disabled=true;
+p.@let x = 1; { (x) }
+p #a #b { }
+(a b)
+.x[cond extra] { }
+@else { }
+@unknown { }
+@match x { 1 => }
+/// doc comment
+//! inner doc comment
+p { "end" }
+p

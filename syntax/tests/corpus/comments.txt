@@ -1,0 +1,17 @@
+/* leading block comment */
+// leading line comment
+p /* between name and attr */ .a /* after class */ #b
+    // before body
+    {
+        // inside block
+        "x" /* after literal */
+        ( /* in splice start */ x /* in splice end */ )
+    /* before close */ }
+@if /* before cond */ cond /* after cond */ { } /* between */ @else /* x */ { }
+@for /* a */ x /* b */ in /* c */ xs /* d */ { }
+@match /* a */ v /* b */ { /* c */ 1 /* d */ => /* e */ "x" /* f */ , /* g */ _ => { } /* h */ }
+a href /* i */ = /* j */ "x" { }
+input checked /* k */ [ /* l */ flag /* m */ ] ;
+{ @let /* n */ x /* o */ = /* p */ 1 /* q */ ; }
+/* nested /* block */ comment */
+// trailing comment without newline

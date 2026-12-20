@@ -1,0 +1,28 @@
+# cargo-deny configuration (`just deny`, CI).
+
+[graph]
+all-features = true
+
+[advisories]
+# Every advisory fails, including unmaintained and yanked crates; decide deliberately.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licenses only. Add one here only after checking it.
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

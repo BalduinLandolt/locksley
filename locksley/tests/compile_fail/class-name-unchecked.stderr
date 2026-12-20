@@ -1,0 +1,39 @@
+error: class name `Foo` cannot be checked
+       help: checked names use a-z, 0-9 and `-` and start with a letter (`.list-pane` -> `class::LIST_PANE`)
+       help: for a name outside that rule write `."Foo"` (unchecked)
+ --> tests/compile_fail/class-name-unchecked.rs:6:11
+  |
+6 |         p.Foo {}
+  |           ^^^
+
+error: class name `foo_bar` cannot be checked
+       help: checked names use a-z, 0-9 and `-` and start with a letter (`.list-pane` -> `class::LIST_PANE`)
+       help: for a name outside that rule write `."foo_bar"` (unchecked)
+ --> tests/compile_fail/class-name-unchecked.rs:7:11
+  |
+7 |         p.foo_bar {}
+  |           ^^^^^^^
+
+error: class name `md:flex` mixes bare and quoted parts or contains `:`
+       help: quote the whole name: `."md:flex"` (unchecked)
+       help: checked names use a-z, 0-9 and `-` and start with a letter (`.list-pane` -> `class::LIST_PANE`)
+ --> tests/compile_fail/class-name-unchecked.rs:8:11
+  |
+8 |         p.md:flex {}
+  |           ^^^^^^^
+
+error: class name `foo-bar` mixes bare and quoted parts or contains `:`
+       help: quote the whole name: `."foo-bar"` (unchecked)
+       help: checked names use a-z, 0-9 and `-` and start with a letter (`.list-pane` -> `class::LIST_PANE`)
+ --> tests/compile_fail/class-name-unchecked.rs:9:11
+  |
+9 |         p.foo-"bar" {}
+  |           ^^^^^^^^^
+
+error: id name `Big` cannot be checked
+       help: checked names use a-z, 0-9 and `-` and start with a letter (`.list-pane` -> `class::LIST_PANE`)
+       help: for a name outside that rule write `# "Big"` (unchecked)
+  --> tests/compile_fail/class-name-unchecked.rs:10:12
+   |
+10 |         p #Big {}
+   |            ^^^

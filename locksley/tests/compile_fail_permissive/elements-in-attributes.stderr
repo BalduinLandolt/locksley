@@ -1,0 +1,47 @@
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+ --> tests/compile_fail_permissive/elements-in-attributes.rs:6:18
+  |
+6 |         a href={ b {} } {}
+  |                  ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:10:16
+   |
+10 |         a href=.pinkie-pie {} {}
+   |                ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:14:14
+   |
+14 |         a .{ b {} } {}
+   |              ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:18:14
+   |
+18 |         a #{ b {} } {}
+   |              ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:25:22
+   |
+25 |             a href={ b #if-else {} } {}
+   |                      ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:31:22
+   |
+31 |             a href={ b #for {} } {}
+   |                      ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:37:22
+   |
+37 |             a href={ b #while {} } {}
+   |                      ^
+
+error: expected one of: curly braces, literal, parentheses, `@`, `;`
+  --> tests/compile_fail_permissive/elements-in-attributes.rs:43:28
+   |
+43 |             () => a href={ b #match {} } {}
+   |                            ^

@@ -1,0 +1,95 @@
+error[E0277]: list-valued id-reference attributes take ids, not `Vec<&str>`
+  --> tests/compile_fail/id-list-not-ids.rs:12:28
+   |
+12 |         p aria-labelledby=(vec!["a"]) {}
+   |                            ^^^ not an `Id` or a list of `Id`s
+   |
+   = help: the trait `IdRefList` is not implemented for `Vec<&str>`
+   = note: write `attr=(#a #b)` for declared ids, or pass an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`Id::new(&s)` for a computed id)
+help: the following other types implement trait `IdRefList`
+  --> src/lib.rs
+   |
+   | impl IdRefList for Vec<Id<'_>> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Vec<Id<'_>>`
+...
+   | impl IdRefList for &Vec<Id<'_>> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Vec<Id<'_>>`
+note: required by a bound in `locksley::macro_private::id_ref_list`
+  --> src/lib.rs
+   |
+   |     pub fn id_ref_list<T: IdRefList + ?Sized>(output: &mut Output, prefix: &str, list: &T) {
+   |                           ^^^^^^^^^ required by this bound in `id_ref_list`
+
+error[E0277]: list-valued id-reference attributes take ids, not `&[&str]`
+  --> tests/compile_fail/id-list-not-ids.rs:13:28
+   |
+13 |         p aria-labelledby=(&["a", "b"][..]) {}
+   |                            ^ not an `Id` or a list of `Id`s
+   |
+   = help: the trait `IdRefList` is not implemented for `&[&str]`
+   = note: write `attr=(#a #b)` for declared ids, or pass an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`Id::new(&s)` for a computed id)
+help: the following other types implement trait `IdRefList`
+  --> src/lib.rs
+   |
+   | impl<const N: usize> IdRefList for [Id<'_>; N] {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `[Id<'_>; N]`
+...
+   | impl<const N: usize> IdRefList for &[Id<'_>; N] {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&[Id<'_>; N]`
+...
+   | impl IdRefList for &[Id<'_>] {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&[Id<'_>]`
+note: required by a bound in `locksley::macro_private::id_ref_list`
+  --> src/lib.rs
+   |
+   |     pub fn id_ref_list<T: IdRefList + ?Sized>(output: &mut Output, prefix: &str, list: &T) {
+   |                           ^^^^^^^^^ required by this bound in `id_ref_list`
+
+error[E0277]: list-valued id-reference attributes take ids, not `&str`
+  --> tests/compile_fail/id-list-not-ids.rs:14:28
+   |
+14 |         p aria-labelledby=[Some("a")] {}
+   |                            ^^^^ not an `Id` or a list of `Id`s
+   |
+   = help: the trait `IdRefList` is not implemented for `&str`
+   = note: write `attr=(#a #b)` for declared ids, or pass an `Id`, `[Id; N]`, `&[Id]` or `Vec<Id>` (`Id::new(&s)` for a computed id)
+   = help: the following other types implement trait `IdRefList`:
+             &&Id<'_>
+             &Id<'_>
+             &Vec<Id<'_>>
+             &[Id<'_>; N]
+             &[Id<'_>]
+             Id<'_>
+             Vec<Id<'_>>
+             [Id<'_>; N]
+note: required by a bound in `locksley::macro_private::id_ref_list`
+  --> src/lib.rs
+   |
+   |     pub fn id_ref_list<T: IdRefList + ?Sized>(output: &mut Output, prefix: &str, list: &T) {
+   |                           ^^^^^^^^^ required by this bound in `id_ref_list`
+   = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: id-reference attributes take an `Id`, not `&str`
+  --> tests/compile_fail/id-list-not-ids.rs:15:37
+   |
+15 |         p aria-labelledby=(#title #(some_str)) {}
+   |                                     ^^^^^^^^ not an `Id`
+   |
+   = help: the trait `IdRef` is not implemented for `&str`
+   = note: write `attr=#name` for a declared id (`locksley::ids!`), or pass an `Id` (`Id::new(&s)` for a computed one)
+help: the following other types implement trait `IdRef`
+  --> src/lib.rs
+   |
+   | impl IdRef for Id<'_> {}
+   | ^^^^^^^^^^^^^^^^^^^^^ `Id<'_>`
+...
+   | impl IdRef for &Id<'_> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^ `&Id<'_>`
+   |
+   | impl IdRef for &&Id<'_> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^ `&&Id<'_>`
+note: required by a bound in `locksley::macro_private::id_ref`
+  --> src/lib.rs
+   |
+   |     pub fn id_ref<T: IdRef>(value: T) -> T {
+   |                      ^^^^^ required by this bound in `id_ref`

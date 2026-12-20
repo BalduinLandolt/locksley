@@ -1,0 +1,21 @@
+[package]
+name = "locksley-syntax"
+description = "Parser, AST and printer for Locksley templates."
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["html", "template", "parser", "locksley"]
+categories = ["template-engine", "parser-implementations"]
+include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[dependencies]
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+quote = "1.0.47"
+syn = { version = "3.0.10", features = ["full", "extra-traits"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,57 @@
+[package]
+name = "locksley"
+description = "HTML templates for Rust with compile-time checks, derived from Maud."
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["html", "template", "maud", "datastar", "web"]
+categories = ["template-engine", "web-programming"]
+include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[package.metadata.docs.rs]
+# Not all-features: that would turn on `strict-values` and document the strict bounds.
+features = ["axum", "maud"]
+
+[features]
+axum = ["dep:axum-core", "dep:http"]
+# A bridge to Maud 0.28 for an app that converts its views one at a time: either kind of
+# template splices the other with `(x)`, and `From` converts both ways.
+maud = ["dep:maud"]
+# Value checks that need types, for applications only: an element's `#(expr)` and
+# `js!`'s `#(expr)` accept only an `Id` (a declared id, a family member or `Id::new`),
+# no strings, and the block form `#{ .. }` of an element id is an error. A library built on
+# Locksley must not enable it: Cargo unifies features, so it would bind every user of the
+# library. Without it these values stay permissive.
+strict-values = []
+
+[dependencies]
+locksley-macros = { path = "../macros", version = "0.0.1" }
+itoa = "1.0.19"
+axum-core = { version = "0.5.6", optional = true }
+http = { version = "1.6.0", optional = true }
+maud = { version = "0.28.0", optional = true, default-features = false }
+
+[dev-dependencies]
+# The crate itself with `maud`, so its tests and doctests always build with it
+# (`just test` runs nextest without `--all-features`).
+locksley = { path = ".", features = ["maud"] }
+trybuild = "1.0.128"
+tokio = { version = "1.54.2", features = ["macros", "rt"] }
+http-body-util = "0.1.5"
+
+[[test]]
+name = "axum"
+path = "tests/axum.rs"
+required-features = ["axum"]
+
+[[test]]
+name = "maud"
+path = "tests/maud.rs"
+required-features = ["maud"]
+
+[lints]
+workspace = true

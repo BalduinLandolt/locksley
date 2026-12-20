@@ -1,0 +1,11 @@
+
+
+p{"no spaces"}p   {   "many spaces"   }
+	p	{	"tabs"	}
+p
+{
+"newlines"
+}
+@if x{}@else{}
+.a.b#c{}
+

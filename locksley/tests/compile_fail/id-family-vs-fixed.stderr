@@ -1,0 +1,11 @@
+error[E0425]: cannot find value `TASK` in module `id`
+  --> tests/compile_fail/id-family-vs-fixed.rs:14:13
+   |
+14 |         h1 #task {}
+   |             ^^^^ not found in `id`
+
+error[E0425]: cannot find function `page_title__` in module `id`
+  --> tests/compile_fail/id-family-vs-fixed.rs:13:13
+   |
+13 |         h1 #page-title-(1) {}
+   |             ^^^^ not found in `id`

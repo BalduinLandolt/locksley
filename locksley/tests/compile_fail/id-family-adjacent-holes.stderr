@@ -1,0 +1,5 @@
+error: holes of an id family are separated by `-`: write `#a-(1)-(..)`
+  --> tests/compile_fail/id-family-adjacent-holes.rs:11:19
+   |
+11 |         div #a-(1)(2) {}
+   |                   ^

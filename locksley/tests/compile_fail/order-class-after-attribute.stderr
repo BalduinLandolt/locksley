@@ -1,0 +1,27 @@
+error: `.lead` comes after the attribute `title`: an element's `#id` and `.class`es come before its named attributes
+       help: write `p .lead title="x" {}`
+  --> tests/compile_fail/order-class-after-attribute.rs:20:21
+   |
+20 |         p title="x" .lead {}
+   |                     ^^^^^
+
+error: `.open[is_open]` comes after the attribute `open`: an element's `#id` and `.class`es come before its named attributes
+       help: write `details .open[is_open] open[is_open] { .. }`
+  --> tests/compile_fail/order-class-after-attribute.rs:21:31
+   |
+21 |         details open[is_open] .open[is_open] { "x" }
+   |                               ^^^^^^^^^^^^^^
+
+error: `.wide` and `#title` come after the attribute `type`: an element's `#id` and `.class`es come before its named attributes
+       help: write `input .wide #title type="text" name="n";`
+  --> tests/compile_fail/order-class-after-attribute.rs:22:27
+   |
+22 |         input type="text" .wide name="n" #title;
+   |                           ^^^^^
+
+error: `.lead` comes after the attribute `title`: an element's `#id` and `.class`es come before its named attributes
+       help: write `.card .lead title="x" { .. }`
+  --> tests/compile_fail/order-class-after-attribute.rs:23:25
+   |
+23 |         .card title="x" .lead { "x" }
+   |                         ^^^^^

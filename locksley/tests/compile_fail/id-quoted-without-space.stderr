@@ -1,0 +1,43 @@
+error: invalid string literal
+ --> tests/compile_fail/id-quoted-without-space.rs:7:11
+  |
+7 |         p #"Legacy-Note" {}
+  |           ^^^^^^^^^^^^^^
+  |
+  = note: unprefixed guarded string literals are reserved for future use since Rust 2024
+help: consider inserting whitespace here
+  |
+7 |         p # "Legacy-Note" {}
+  |            +
+
+error: invalid string literal
+ --> tests/compile_fail/id-quoted-without-space.rs:8:19
+  |
+8 |         label for=#"Legacy-Note" {}
+  |                   ^^^^^^^^^^^^^^
+  |
+  = note: unprefixed guarded string literals are reserved for future use since Rust 2024
+help: consider inserting whitespace here
+  |
+8 |         label for=# "Legacy-Note" {}
+  |                    +
+
+error: expected one of: identifier, integer literal, string literal, `-`, `:`
+ --> tests/compile_fail/id-quoted-without-space.rs:7:11
+  |
+7 |         p #"Legacy-Note" {}
+  |           ^^^^^^^^^^^^^^
+
+error: expected string
+ --> tests/compile_fail/id-quoted-without-space.rs:8:19
+  |
+8 |         label for=#"Legacy-Note" {}
+  |                   ^^^^^^^^^^^^^^
+
+error: `for` takes an id
+       help: write `for=#name` for an id declared with `locksley::ids!` (`for=#new-title` -> `id::NEW_TITLE`)
+       help: or pass an `Id` value: `for=(id)` (`locksley::Id::new(&s)` for a computed one), or `for=[option]` to omit it
+ --> tests/compile_fail/id-quoted-without-space.rs:8:15
+  |
+8 |         label for=#"Legacy-Note" {}
+  |               ^^^^^^^^^^^^^^^^^^

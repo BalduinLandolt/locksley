@@ -1,0 +1,14 @@
+error[E0425]: cannot find value `SUBTITEL` in module `id`
+  --> tests/compile_fail/id-list-misspelled.rs:11:42
+   |
+ 6 |     locksley::ids! { title, subtitle }
+   |                             -------- similarly named constant `SUBTITLE` defined here
+...
+11 |         section aria-labelledby=(#title #subtitel) {}
+   |                                          ^^^^^^^^
+   |
+help: a constant with a similar name exists
+   |
+11 -         section aria-labelledby=(#title #subtitel) {}
+11 +         section aria-labelledby=(#title #SUBTITLE) {}
+   |

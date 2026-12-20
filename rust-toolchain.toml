@@ -1,0 +1,6 @@
+# The pinned toolchain for CI (rustup) and the dev shell (flake.nix reads this file through
+# fenix). The trybuild `.stderr` files depend on the exact rustc, so a bump re-blesses them.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

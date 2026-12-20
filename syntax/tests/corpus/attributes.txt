@@ -1,0 +1,22 @@
+a href="about:blank" title=(title) { "link" }
+input type="checkbox" checked disabled[!enabled] value=[maybe_value];
+option selected?[is_selected] { "legacy question mark" }
+p.a.b."c-d".(dynamic)."quoted name" { }
+p.toggled[on].other [ off ] { }
+p #(id_value) { }
+p#"quoted-id" { }
+div data-foo:bar-baz="x" aria-label={ "a" (b) "c" } { }
+div "data-quoted"="v" 123-x="numbers" { }
+div class={ @if a { "x" } @else { "y" } } { }
+r#type r#for="x" { }
+input data-on:input__debounce.300ms.leading=(search) data-bind=(title);
+div data-on-intersect__threshold.25__once=(load) data-ignore__self { }
+div data-on:click__throttle . 1s .noleading/* tag */.trailing__prevent=(e) { }
+div data-on:keydown__window
+    // a comment before the tag
+    .x = (e) { }
+div.card data-ignore__self data-style:--menu-x=(x) data-signals:my-key__case.camel=(v) { }
+input data-bind:form.title data-signals:form . user/* path */.name__ifmissing=(v);
+p foo__bar .x { }
+div data-show .card { }
+p title="x" .lead #main { }

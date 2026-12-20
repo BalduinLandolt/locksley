@@ -1,0 +1,17 @@
+error: constant `UNUSED` is never used
+ --> tests/compile_fail/id-unused.rs:9:9
+  |
+9 |         unused,
+  |         ^^^^^^
+  |
+note: the lint level is defined here
+ --> tests/compile_fail/id-unused.rs:2:9
+  |
+2 | #![deny(dead_code)]
+  |         ^^^^^^^^^
+
+error: function `unused__` is never used
+  --> tests/compile_fail/id-unused.rs:11:9
+   |
+11 |         unused-(i64),
+   |         ^^^^^^

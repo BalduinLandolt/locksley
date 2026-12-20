@@ -1,0 +1,34 @@
+error: duplicate id (`#`) attribute specified
+  --> tests/compile_fail/order-id-after-attribute.rs:14:33
+   |
+14 |         p aria-labelledby=#a #b #c { "x" }
+   |                                 ^^
+
+error: `#b` comes after the attribute `aria-labelledby`: an element's `#id` and `.class`es come before its named attributes
+       help: a list of ids is written in parentheses: `aria-labelledby=(#a #b)`
+       help: if `#b` is the element's id, write it first: `p #b aria-labelledby=#a {}`
+  --> tests/compile_fail/order-id-after-attribute.rs:13:27
+   |
+13 |         p aria-labelledby=#a #b {}
+   |                           ^^^^^
+
+error: `#b` and `#c` come after the attribute `aria-labelledby`: an element's `#id` and `.class`es come before its named attributes
+       help: a list of ids is written in parentheses: `aria-labelledby=(#a #b #c)`
+  --> tests/compile_fail/order-id-after-attribute.rs:14:27
+   |
+14 |         p aria-labelledby=#a #b #c { "x" }
+   |                           ^^^^^^^^
+
+error: `#b` comes after the attribute `for`: an element's `#id` and `.class`es come before its named attributes
+       help: write `label #b for=#a {}`
+  --> tests/compile_fail/order-id-after-attribute.rs:15:22
+   |
+15 |         label for=#a #b {}
+   |                      ^^
+
+error: `#main` comes after the attribute `title`: an element's `#id` and `.class`es come before its named attributes
+       help: write `p #main title="x" {}`
+  --> tests/compile_fail/order-id-after-attribute.rs:16:21
+   |
+16 |         p title="x" #main {}
+   |                     ^^^^^

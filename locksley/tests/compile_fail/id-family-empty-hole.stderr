@@ -1,0 +1,20 @@
+error: a hole holds a value: write an expression in the parentheses
+       help: write `#task-(id)`
+  --> tests/compile_fail/id-family-empty-hole.rs:10:19
+   |
+10 |         div #task-() {}
+   |                   ^^
+
+error: a hole holds a value: write an expression in the parentheses
+       help: write `for=#user-(id)-access`
+  --> tests/compile_fail/id-family-empty-hole.rs:11:25
+   |
+11 |         label for=#user-()-access {}
+   |                         ^^
+
+error: a hole holds a value: write an expression in the parentheses
+       help: write `#user-(id)-access`
+  --> tests/compile_fail/id-family-empty-hole.rs:12:44
+   |
+12 |         p aria-labelledby=(#task-(1) #user-()-access) {}
+   |                                            ^^

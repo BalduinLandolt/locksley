@@ -1,0 +1,15 @@
+div #task-(task) .trow { }
+div #task - (task) { }
+a #row-link-(task).ttl href=(href) { "Open" }
+button #user-(user)-access data-on:click=js!{ @focusId(#user-(user)-access) } { }
+button #row-(level.key())-(task).mprop
+    data-attr:aria-expanded=js!{ $pop == #row-(level.key())-(task) } { }
+label for=#row-link-(task) { }
+label for = # row-link - ( task ) { }
+p aria-describedby=(#hint #theme-desc-(key)) aria-labelledby=#theme-name-(key) { }
+td headers=( /* a */ #col-title
+    #row-(n) // b
+    # "x" ) { }
+div #a-(1)-(2)-(3)-(4) /* four holes */ { }
+div /* a */ #task /* b */ - /* c */ (task /* d */) // e
+    { }

@@ -1,0 +1,25 @@
+error: write ids with `#name`, not `id="..."`
+       help: write `#page-title` (checked against `id::PAGE_TITLE`)
+       help: or `# "page-title"` (unchecked)
+       help: for a computed value write `id=(expr)` or `id=[option]`; a quoted attribute name `"id"="..."` is not checked
+ --> tests/compile_fail/id-attribute-literal.rs:6:11
+  |
+6 |         p id="page-title" {}
+  |           ^^^^^^^^^^^^^^^
+
+error: write classes with `.name`, not `class="..."`
+       help: write `.list-pane.active` (checked against `class::LIST_PANE`, `class::ACTIVE`)
+       help: or `."list-pane"."active"` (unchecked)
+       help: for a computed value write `class=(expr)` or `class=[option]`; a quoted attribute name `"class"="..."` is not checked
+ --> tests/compile_fail/id-attribute-literal.rs:7:11
+  |
+7 |         p class="list-pane active" {}
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: write classes with `.name`, not `class="..."`
+       help: or `."md:flex"` (unchecked)
+       help: for a computed value write `class=(expr)` or `class=[option]`; a quoted attribute name `"class"="..."` is not checked
+ --> tests/compile_fail/id-attribute-literal.rs:8:11
+  |
+8 |         p class="md:flex" {}
+  |           ^^^^^^^^^^^^^^^
