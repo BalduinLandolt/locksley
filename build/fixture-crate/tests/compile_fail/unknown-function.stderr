@@ -1,0 +1,16 @@
+error[E0425]: cannot find function `pressStrat` in module `action`
+  --> tests/compile_fail/unknown-function.rs:10:20
+   |
+10 |     let _ = js! { @pressStrat() };
+   |                    ^^^^^^^^^^
+   |
+  ::: $OUT_DIR[locksley-build-fixture]/actions.rs
+   |
+   | pub(crate) fn pressStart() -> ::locksley::js::Call<::locksley::js::Stmts> {
+   | ------------------------------------------------------------------------- similarly named function `pressStart` defined here
+   |
+help: a function with a similar name exists
+   |
+10 -     let _ = js! { @pressStrat() };
+10 +     let _ = js! { @pressStart() };
+   |

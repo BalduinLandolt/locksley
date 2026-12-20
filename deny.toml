@@ -12,12 +12,18 @@ ignore = []
 # Permissive licenses only. Add one here only after checking it.
 allow = [
     "Apache-2.0",
+    # dragonbox_ecma, via oxc (locksley-build).
+    "Apache-2.0 WITH LLVM-exception",
     # matchit, via axum (dev-dependency and the `typed-routing` feature's axum-extra).
     "BSD-3-Clause",
     "MIT",
     "Unicode-3.0",
 ]
 confidence-threshold = 0.9
+
+# The unpublished test fixture carries the workspace license but is never released.
+[licenses.private]
+ignore = true
 
 [bans]
 multiple-versions = "allow"

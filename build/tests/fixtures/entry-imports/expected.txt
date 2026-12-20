@@ -1,0 +1,17 @@
+locksley-build: 4 errors in the JS action files
+
+error: the import `./actions/menu.js?v=1` has a query string or fragment
+  --> tests/fixtures/entry-imports/app.js:2:23
+   = help: the build step resolves imports as file paths, and the import map already gives content-hashed URLs: import `./actions/menu.js`
+
+error: the import `./actions/mnu.js` does not resolve to a file
+  --> tests/fixtures/entry-imports/app.js:3:23
+   = help: a relative import names the file with its extension, relative to the entry module: `./actions/menu.js`
+
+error: the entry module does not import the action file `tests/fixtures/entry-imports/actions/1x.js`
+  --> tests/fixtures/entry-imports/app.js
+   = help: add `import * as _1x from "./actions/1x.js";` and register its exports with `action({ name, apply })`; without it the page fails with Datastar's `UndefinedAction`
+
+error: the entry module does not import the action file `tests/fixtures/entry-imports/actions/delete.js`
+  --> tests/fixtures/entry-imports/app.js
+   = help: add `import * as delete_ from "./actions/delete.js";` and register its exports with `action({ name, apply })`; without it the page fails with Datastar's `UndefinedAction`

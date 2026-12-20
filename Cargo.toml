@@ -6,6 +6,8 @@ members = [
     "locksley",
     "fmt",
     "cli",
+    "build",
+    "build/fixture-crate",
 ]
 
 [workspace.package]
