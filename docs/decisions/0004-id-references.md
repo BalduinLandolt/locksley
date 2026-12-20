@@ -1,6 +1,7 @@
 # 0004. Id-reference attributes take ids
 
-Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created;
+revised 2026-12-20 by [0011](0011-value-checks.md))
 
 ## Context
 
@@ -12,7 +13,8 @@ silently.
 
 - Single-id attributes (`for`, `list`, `form`, `popovertarget`, `commandfor`,
   `aria-activedescendant`, `aria-errormessage`, `aria-details`) take `#name`, `# "x"`
-  or a value of type `IdRef` (`(expr)`, `[option]`). Never a string literal.
+  or a value of type `IdRef` (`(expr)`, `[option]`; sealed, an `Id` or a reference to
+  one). Never a string literal.
 - List-valued attributes (`aria-labelledby`, `aria-describedby`, `aria-controls`,
   `aria-owns`, `headers`, `itemref`) also take a list of two or more ids in
   parentheses, `(#a #b # "c" #(x))`, or an `IdRefList` value (`[Id; N]`, `&[Id]`,
