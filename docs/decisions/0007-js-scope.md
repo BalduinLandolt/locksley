@@ -18,7 +18,7 @@ complete:
 - `? :` for values only, `if`/`else` for statements, assignment to signals;
 - a fixed typed table of `evt.*`, `el.*` and string members;
 - Datastar backend actions with typed routes (`@get` states `signals = all` or `none`);
-- calls of the app's JS functions, `@name(..)` (0008);
+- calls of the app's JS functions, `@name(..)` (0012);
 - Rust values: a chain starting with an identifier other than `el` or `evt` is a Rust
   path or value, any other Rust expression is spliced as `(expr)`. Rust values are
   JSON-encoded (`;` as `\u003b`) and stay data.
