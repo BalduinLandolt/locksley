@@ -5,9 +5,11 @@ name: Release
 # the release job exchanges the workflow's OIDC token for a short-lived crates.io token,
 # so no registry token is stored in the repository. Each crate's trusted publisher is
 # this repository and this workflow file; renaming the file breaks publishing.
-# RELEASE_PLZ_TOKEN is a fine-grained PAT or a GitHub App token: a PR opened with
-# GITHUB_TOKEN would trigger no CI, so its checks never run. Both jobs are skipped while
-# that secret is absent.
+# GitHub access comes from the repository's release GitHub App (variable
+# RELEASE_APP_CLIENT_ID, secret RELEASE_APP_PRIVATE_KEY): each job mints an installation
+# token valid for this repository and one hour. A PR opened with GITHUB_TOKEN would
+# trigger no CI, so release-plz needs the app's token. Both jobs are skipped while the
+# app is not configured.
 
 on:
   push:
@@ -21,13 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      enabled: ${{ steps.token.outputs.enabled }}
+      enabled: ${{ steps.app.outputs.enabled }}
     steps:
-      - id: token
+      - id: app
         env:
-          RELEASE_PLZ_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+          CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
         run: |
-          if [ -n "$RELEASE_PLZ_TOKEN" ]; then
+          if [ -n "$CLIENT_ID" ] && [ -n "$PRIVATE_KEY" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -39,16 +42,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
       id-token: write
     concurrency:
       group: release-plz-release
       cancel-in-progress: false
     steps:
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PLZ_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - id: crates-io
@@ -58,7 +66,7 @@ jobs:
         with:
           command: release
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-io.outputs.token }}
 
   release-pr:
@@ -67,16 +75,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     concurrency:
       group: release-plz-pr
       cancel-in-progress: false
     steps:
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PLZ_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       # Reads the public index only; no registry token needed.
@@ -84,4 +96,4 @@ jobs:
         with:
           command: release-pr
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

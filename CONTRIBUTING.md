@@ -94,10 +94,15 @@ six crates together. Only the maintainer merges release PRs.
 Publishing uses crates.io trusted publishing: each crate trusts this repository and the
 workflow `.github/workflows/release-plz.yml`, which gets a short-lived token through
 `rust-lang/crates-io-auth-action`. No crates.io token is stored anywhere. Renaming the
-workflow file, or adding a crate, needs the trusted publisher updated on crates.io. The
-repository secret `RELEASE_PLZ_TOKEN` (a fine-grained token with contents and pull
-requests on this repository) lets release-plz open PRs that run CI; without it the
-release workflow does nothing.
+workflow file, or adding a crate, needs the trusted publisher updated on crates.io.
+
+GitHub access for release-plz comes from a GitHub App installed on this repository only
+(permissions: contents and pull requests, read and write). Its client ID is the
+repository variable `RELEASE_APP_CLIENT_ID`, its private key the secret
+`RELEASE_APP_PRIVATE_KEY`; each job mints a token valid for one hour
+(`actions/create-github-app-token`). A PR opened with `GITHUB_TOKEN` would run no CI,
+which is why the app is needed. Without the app configured the release workflow does
+nothing.
 
 ## AI use
 
