@@ -19,7 +19,7 @@ features = ["axum", "datastar", "typed-routing", "maud"]
 [features]
 axum = ["dep:axum-core", "dep:http"]
 # Datastar 1.0.5 attributes: checked names and typed values (`locksley::datastar`),
-# `js!` and `derive(Signals)` (`locksley::js`).
+# `js!`, `js_stubs!` and `derive(Signals)` (`locksley::js`).
 datastar = ["locksley-macros/datastar", "dep:serde_json"]
 # Every `axum_extra::routing::TypedPath` is a `locksley::js::Route`, so `js!` takes it in
 # `@post(route)`.

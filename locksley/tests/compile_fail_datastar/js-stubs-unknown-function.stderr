@@ -1,0 +1,14 @@
+error[E0425]: cannot find function `pressStrat` in module `action`
+  --> tests/compile_fail_datastar/js-stubs-unknown-function.rs:23:20
+   |
+13 |         fn pressStart();
+   |            ---------- similarly named function `pressStart` defined here
+...
+23 |     let _ = js! { @pressStrat() };
+   |                    ^^^^^^^^^^
+   |
+help: a function with a similar name exists
+   |
+23 -     let _ = js! { @pressStrat() };
+23 +     let _ = js! { @pressStart() };
+   |

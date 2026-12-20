@@ -1,0 +1,47 @@
+error[E0277]: js!: this argument is a `locksley::js::Str`, the function takes a `Num`
+  --> tests/compile_fail_datastar/js-stubs-wrong-kind.rs:34:30
+   |
+34 |     let _ = js! { @menuLeft($title) };
+   |                    --------  ^^^^^ a `locksley::js::Str` value
+   |                    |
+   |                    required by a bound introduced by this call
+   |
+   = help: the trait `ArgKind<Num>` is not implemented for `locksley::js::Str`
+help: `locksley::js::Str` implements trait `ArgKind<P>`
+  --> src/js.rs
+   |
+   | impl ArgKind<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `ArgKind<locksley::js::Str>`
+...
+   | impl ArgKind<Any> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `ArgKind<locksley::js::Any>`
+   = note: required for `Js<locksley::js::Str>` to implement `Arg<Num>`
+note: required by a bound in `menuLeft`
+  --> tests/compile_fail_datastar/js-stubs-wrong-kind.rs:18:24
+   |
+18 |         fn menuLeft(x: Num) -> Str;
+   |                        ^^^ required by this bound in `menuLeft`
+
+error[E0277]: js!: cannot assign a `locksley::js::Str` value to a `locksley::js::Bool` signal
+  --> tests/compile_fail_datastar/js-stubs-wrong-kind.rs:36:28
+   |
+36 |     let _ = js! { $open = @menuLeft(1) };
+   |                         -  ^^^^^^^^ a `locksley::js::Str` value
+   |                         |
+   |                         required by a bound introduced by this call
+   |
+   = help: the trait `Assignable<locksley::js::Bool>` is not implemented for `locksley::js::Str`
+   = note: a signal takes values of its field's kind (`derive(Signals)`)
+help: `locksley::js::Str` implements trait `Assignable<S>`
+  --> src/js.rs
+   |
+   | impl Assignable<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Assignable<locksley::js::Str>`
+...
+   | impl Assignable<Any> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Assignable<locksley::js::Any>`
+note: required by a bound in `locksley::js::assign`
+  --> src/js.rs
+   |
+   | pub fn assign<S: AsSignal + ?Sized, V: Assignable<S::Kind>>(signal: &S, value: Js<V>) -> Js<Stmts> {
+   |                                        ^^^^^^^^^^^^^^^^^^^ required by this bound in `assign`

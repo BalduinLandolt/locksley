@@ -990,8 +990,8 @@ impl<K, V: ArgKind<K>> Arg<K> for Js<V> {
 /// A call of an app JS function registered as a Datastar action, `@name(args)`,
 /// returning a value of kind `K`.
 ///
-/// Built by the function's stub in the app's `action` module, which `locksley-build`
-/// generates.
+/// Built by the function's stub in the app's `action` module, which
+/// [`js_stubs!`](crate::js_stubs!) declares (or `locksley-build` generates).
 pub struct Call<K> {
     text: String,
     kind: PhantomData<fn() -> K>,
@@ -1032,6 +1032,149 @@ impl<K> Call<K> {
 #[doc(hidden)]
 pub fn call<K: Kind>(call: Call<K>) -> Js<K> {
     Js::new(call.text, Prec::Postfix)
+}
+
+/// The argument count of `export function name(..)` in a JS action file, for the checks
+/// [`js_stubs!`](crate::js_stubs!) generates: the parameters after the first (Datastar's
+/// context), or `None` if no line starts with that export.
+///
+/// The scan's rule, and the only copy of it: after an optional byte order mark, a line
+/// starts with optional whitespace, `export`, whitespace, `function`, whitespace, `name`,
+/// optional whitespace and `(`; the first such line wins. Its parameters are split at
+/// commas outside `()`, `[]` and `{}`, comments in the list are skipped, and an empty one
+/// (after a trailing comma) counts nothing. Other comments and strings are not
+/// understood.
+#[doc(hidden)]
+#[must_use]
+pub const fn export_arity(source: &str, name: &str) -> Option<usize> {
+    let mut rest = match source.as_bytes() {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => rest,
+        bytes => bytes,
+    };
+    // No call per line: in the compiler's `const` interpreter calls are slow and count
+    // toward `long_running_const_eval`. The whitespace pattern is `skip_space`'s (and,
+    // with line breaks, `count_arguments`'s); keep them in sync.
+    loop {
+        while let [b' ' | b'\t' | b'\x0B' | b'\x0C', tail @ ..] = rest {
+            rest = tail;
+        }
+        if let [b'e', ..] = rest
+            && let Some(params) = export_params(rest, name.as_bytes())
+        {
+            return Some(count_arguments(params));
+        }
+        loop {
+            match rest {
+                [b'\n', tail @ ..] => {
+                    rest = tail;
+                    break;
+                }
+                [_, tail @ ..] => rest = tail,
+                [] => return None,
+            }
+        }
+    }
+}
+
+/// The text after the `(` of `export function name (` at the start of `line`, if the
+/// line starts with that.
+const fn export_params<'a>(line: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+    let Some(rest) = strip_prefix(line, b"export") else {
+        return None;
+    };
+    let after = skip_space(rest);
+    if after.len() == rest.len() {
+        return None;
+    }
+    let Some(rest) = strip_prefix(after, b"function") else {
+        return None;
+    };
+    let after = skip_space(rest);
+    if after.len() == rest.len() {
+        return None;
+    }
+    let Some(rest) = strip_prefix(after, name) else {
+        return None;
+    };
+    match skip_space(rest) {
+        [b'(', params @ ..] => Some(params),
+        _ => None,
+    }
+}
+
+/// The parameters in `params` (the text after the `(`) up to the closing `)`, less the
+/// context.
+const fn count_arguments(mut params: &[u8]) -> usize {
+    let mut depth = 0_usize;
+    let mut count = 0_usize;
+    let mut filled = false;
+    while let [byte, rest @ ..] = params {
+        params = rest;
+        match *byte {
+            // A comment (Prettier puts one after a trailing comma) is no parameter.
+            b'/' if matches!(params, [b'/', ..]) => {
+                while let [byte, rest @ ..] = params {
+                    params = rest;
+                    if *byte == b'\n' {
+                        break;
+                    }
+                }
+            }
+            b'/' if matches!(params, [b'*', ..]) => {
+                params = params.split_at(1).1;
+                loop {
+                    match params {
+                        [b'*', b'/', rest @ ..] => {
+                            params = rest;
+                            break;
+                        }
+                        [_, rest @ ..] => params = rest,
+                        [] => break,
+                    }
+                }
+            }
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                filled = true;
+            }
+            b')' | b']' | b'}' if depth == 0 => break,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 => {
+                if filled {
+                    count += 1;
+                }
+                filled = false;
+            }
+            b' ' | b'\t' | b'\n' | b'\r' | b'\x0B' | b'\x0C' => {}
+            _ => filled = true,
+        }
+    }
+    if filled {
+        count += 1;
+    }
+    count.saturating_sub(1)
+}
+
+/// `text` without its leading whitespace (other than line breaks).
+const fn skip_space(mut text: &[u8]) -> &[u8] {
+    while let [b' ' | b'\t' | b'\x0B' | b'\x0C', rest @ ..] = text {
+        text = rest;
+    }
+    text
+}
+
+const fn strip_prefix<'a>(text: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
+    if text.len() < prefix.len() {
+        return None;
+    }
+    let mut index = 0;
+    while index < prefix.len() {
+        if text[index] != prefix[index] {
+            return None;
+        }
+        index += 1;
+    }
+    Some(text.split_at(prefix.len()).1)
 }
 
 /// The type of a field of a [`derive(Signals)`](crate::Signals) struct, and its kind.

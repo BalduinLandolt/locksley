@@ -1,0 +1,17 @@
+error[E0080]: evaluation panicked: js_stubs!: no `export function menuLefft(..)` at the start of a line in "../js_actions/menu.js"; an action is a plain function declaration, not `async`, not a generator, not `export const`
+ --> tests/compile_fail_datastar/js-stubs-missing-export.rs:9:12
+  |
+9 |         fn menuLefft(x: Num) -> Str;
+  |            ^^^^^^^^^ evaluation of `action::_` failed here
+
+error[E0080]: evaluation panicked: js_stubs!: no `export function loadMore(..)` at the start of a line in "../js_actions/unusual.js"; an action is a plain function declaration, not `async`, not a generator, not `export const`
+  --> tests/compile_fail_datastar/js-stubs-missing-export.rs:14:12
+   |
+14 |         fn loadMore(page: Num);
+   |            ^^^^^^^^ evaluation of `action::_` failed here
+
+error[E0080]: evaluation panicked: js_stubs!: no `export function hidden(..)` at the start of a line in "../js_actions/unusual.js"; an action is a plain function declaration, not `async`, not a generator, not `export const`
+  --> tests/compile_fail_datastar/js-stubs-missing-export.rs:16:12
+   |
+16 |         fn hidden(a: Any);
+   |            ^^^^^^ evaluation of `action::_` failed here

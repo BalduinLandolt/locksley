@@ -53,7 +53,7 @@ mod signal {
     pub(crate) use super::page_signals::*;
 }
 
-/// Stubs of app JS functions, as `locksley-build` generates them.
+/// Stubs of app JS functions, in the shape `js_stubs!` expands to.
 #[expect(non_snake_case, reason = "the stubs keep the JS functions' names")]
 mod action {
     use locksley::js::{Any, Arg, Call, Num, Stmts, Str};

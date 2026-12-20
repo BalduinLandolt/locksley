@@ -1,0 +1,5 @@
+error: couldn't read `$DIR/tests/compile_fail_datastar/../js_actions/missing.js`: No such file or directory (os error 2)
+ --> tests/compile_fail_datastar/js-stubs-missing-file.rs:5:9
+  |
+5 |         "../js_actions/missing.js":
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^

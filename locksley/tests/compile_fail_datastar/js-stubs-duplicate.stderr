@@ -1,0 +1,10 @@
+error[E0428]: the name `menuLeft` is defined multiple times
+  --> tests/compile_fail_datastar/js-stubs-duplicate.rs:10:12
+   |
+ 6 |         fn menuLeft(x: Num) -> Str;
+   |            -------- previous definition of the value `menuLeft` here
+...
+10 |         fn menuLeft(x: Num) -> Str;
+   |            ^^^^^^^^ `menuLeft` redefined here
+   |
+   = note: `menuLeft` must be defined only once in the value namespace of this module

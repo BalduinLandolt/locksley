@@ -1,0 +1,95 @@
+error: js_stubs!: `Number` is not a kind; an argument is `Bool`, `Num`, `Str` or `Any`
+ --> tests/compile_fail_datastar/js-stubs-syntax.rs:7:24
+  |
+7 |         fn menuLeft(x: Number) -> String;
+  |                        ^^^^^^
+
+error: js_stubs!: `String` is not a kind; a return kind is `Bool`, `Num`, `Str`, `Any` or `Stmts`
+ --> tests/compile_fail_datastar/js-stubs-syntax.rs:7:35
+  |
+7 |         fn menuLeft(x: Number) -> String;
+  |                                   ^^^^^^
+
+error: js_stubs!: `post` is one of Datastar's own actions (`get`, `post`, `put`, `patch`, `delete`, `peek`, `setAll`, `toggleAll`); rename the JS function
+ --> tests/compile_fail_datastar/js-stubs-syntax.rs:9:12
+  |
+9 |         fn post();
+  |            ^^^^
+
+error: js_stubs!: `type` is a Rust keyword, so `js!` cannot call it as `@type(..)`; rename the JS function
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:11:12
+   |
+11 |         fn type();
+   |            ^^^^
+
+error: js_stubs!: `type` is a Rust keyword, so `js!` cannot call it as `@type(..)`; rename the JS function
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:12:12
+   |
+12 |         fn r#type();
+   |            ^^^^^^
+
+error: js_stubs!: `gen` is a Rust keyword, so `js!` cannot call it as `@gen(..)`; rename the JS function
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:13:12
+   |
+13 |         fn gen();
+   |            ^^^
+
+error: js_stubs!: `_` is not a name `js!` can call; rename the JS function
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:15:12
+   |
+15 |         fn _();
+   |            ^
+
+error: js_stubs!: `café` is not an ASCII name; an action's name is ASCII letters, digits and `_`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:17:12
+   |
+17 |         fn café();
+   |            ^^^^
+
+error: js_stubs!: only doc comments go on a stub line
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:19:9
+   |
+19 |         #[expect(dead_code)]
+   |         ^
+
+error: js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:22:9
+   |
+22 |         const anchorLeft: Num;
+   |         ^^^^^
+
+error: js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:24:23
+   |
+24 |         fn early() -> ;
+   |                       ^
+
+error: js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:25:17
+   |
+25 |         fn early;
+   |                 ^
+
+error: js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:26:9
+   |
+26 |         ;
+   |         ^
+
+error: js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:28:9
+   |
+28 |         ;
+   |         ^
+
+error: js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:30:28
+   |
+30 |         fn anchorLeft() -> Num
+   |                            ^^^
+
+error: js_stubs!: expected the JS file's path, a string literal followed by `:`, before the stubs
+  --> tests/compile_fail_datastar/js-stubs-syntax.rs:36:9
+   |
+36 |         fn menuLeft(x: Num) -> Str;
+   |         ^^
