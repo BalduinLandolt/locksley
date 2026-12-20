@@ -202,6 +202,29 @@ pub use locksley_macros::id;
 #[cfg(feature = "datastar")]
 pub use locksley_macros::js;
 
+/// Declares the stubs of an app's JS functions (feature `datastar`), each checked against
+/// its JS file at compile time; [`js!`] calls them as `@name(..)`.
+///
+/// The line grammar, the checks and their limits:
+/// <https://balduinlandolt.github.io/locksley/how-to/js-actions.html>. Not compiled here: it
+/// reads an app's file.
+///
+/// ```ignore
+/// mod action {
+///     locksley::js_stubs! {
+///         "../static/js/actions/menu.js":
+///         /// The left edge of the menu, kept in the viewport.
+///         fn menuLeft(x: Num) -> Str;
+///         fn anchorLeft() -> Num;
+///     }
+/// }
+///
+/// let left = locksley::js! { @menuLeft(@anchorLeft()) };
+/// assert_eq!(left.to_string(), "@menuLeft(@anchorLeft())");
+/// ```
+#[cfg(feature = "datastar")]
+pub use locksley_macros::js_stubs;
+
 /// Declares typed signals (feature `datastar`): `#[derive(Signals)]` on a struct with
 /// named fields.
 ///

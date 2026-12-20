@@ -1,0 +1,11 @@
+error: function `menuLeft` is never used
+ --> tests/compile_fail_datastar/js-stubs-unused-export.rs:8:12
+  |
+8 |         fn menuLeft(x: Num) -> Str;
+  |            ^^^^^^^^
+  |
+note: the lint level is defined here
+ --> tests/compile_fail_datastar/js-stubs-unused-export.rs:1:9
+  |
+1 | #![deny(dead_code)]
+  |         ^^^^^^^^^

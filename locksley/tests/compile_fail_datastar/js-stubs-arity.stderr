@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: js_stubs!: `menuLeft` in "../js_actions/menu.js" does not take 0 arguments after the context parameter
+ --> tests/compile_fail_datastar/js-stubs-arity.rs:6:12
+  |
+6 |         fn menuLeft() -> Str;
+  |            ^^^^^^^^ evaluation of `action::_` failed here
+
+error[E0080]: evaluation panicked: js_stubs!: `anchorLeft` in "../js_actions/menu.js" does not take 1 argument after the context parameter
+ --> tests/compile_fail_datastar/js-stubs-arity.rs:7:12
+  |
+7 |         fn anchorLeft(x: Num) -> Num;
+  |            ^^^^^^^^^^ evaluation of `action::_` failed here

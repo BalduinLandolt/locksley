@@ -1,7 +1,7 @@
 // Derived from maud_macros-0.28.0/src/lib.rs.
 
 //! The procedural macros of Locksley (`html!`, `html_lazy!`, `ids!`, `id!`, `js!`,
-//! `derive(Signals)`), built on `locksley-syntax`.
+//! `js_stubs!`, `derive(Signals)`), built on `locksley-syntax`.
 //!
 //! Use them through the `locksley` crate, which re-exports them and provides the runtime
 //! the expansion refers to (`::locksley`). The expansion is produced also when the
@@ -15,6 +15,7 @@ mod family;
 mod generate;
 mod js_gen;
 mod signals;
+mod stubs;
 
 use locksley_syntax::{
     Parsed,
@@ -55,6 +56,13 @@ pub fn id(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro]
 pub fn js(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     expand_js(input.into()).into()
+}
+
+/// Declares checked stubs of app JS functions. Documented on the re-export,
+/// `locksley::js_stubs`.
+#[proc_macro]
+pub fn js_stubs(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    stubs::expand(input.into()).into()
 }
 
 /// `derive(Signals)`. Documented on the re-export, `locksley::Signals`.
