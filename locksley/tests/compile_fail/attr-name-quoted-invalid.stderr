@@ -1,0 +1,55 @@
+error: `"x onclick"` is not an attribute name: it contains the whitespace character U+0020
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+ --> tests/compile_fail/attr-name-quoted-invalid.rs:5:23
+  |
+5 |     let _ = html! { p "x onclick"="y" {} };
+  |                       ^^^^^^^^^^^^^^^
+
+error: `"a=b"` is not an attribute name: it contains `=`
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+ --> tests/compile_fail/attr-name-quoted-invalid.rs:6:23
+  |
+6 |     let _ = html! { p "a=b"="y" {} };
+  |                       ^^^^^^^^^
+
+error: `""` is not an attribute name: it is empty
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+ --> tests/compile_fail/attr-name-quoted-invalid.rs:7:23
+  |
+7 |     let _ = html! { p ""="y" {} };
+  |                       ^^^^^^
+
+error: `"a\"b"` is not an attribute name: it contains `"`
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+ --> tests/compile_fail/attr-name-quoted-invalid.rs:8:23
+  |
+8 |     let _ = html! { p "a\"b"="y" {} };
+  |                       ^^^^^^^^^^
+
+error: `"a'b"` is not an attribute name: it contains `'`
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+ --> tests/compile_fail/attr-name-quoted-invalid.rs:9:23
+  |
+9 |     let _ = html! { p "a'b"="y" {} };
+  |                       ^^^^^^^^^
+
+error: `"a/b"` is not an attribute name: it contains `/`
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+  --> tests/compile_fail/attr-name-quoted-invalid.rs:10:23
+   |
+10 |     let _ = html! { p "a/b"="y" {} };
+   |                       ^^^^^^^^^
+
+error: `"a\tb"` is not an attribute name: it contains the whitespace character U+0009
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+  --> tests/compile_fail/attr-name-quoted-invalid.rs:11:23
+   |
+11 |     let _ = html! { p "a\tb"="y" {} };
+   |                       ^^^^^^^^^^
+
+error: `"a\nb"` is not an attribute name: it contains the whitespace character U+000A
+       help: an attribute name has no whitespace, control characters, `"`, `'`, `>`, `/` or `=`; write one attribute per name
+  --> tests/compile_fail/attr-name-quoted-invalid.rs:12:23
+   |
+12 |     let _ = html! { p "a\nb"="y" {} };
+   |                       ^^^^^^^^^^

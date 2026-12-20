@@ -273,8 +273,8 @@ impl fmt::Display for Raw {
 
 #[test]
 fn nonce_and_preserve_attr_values_are_escaped_not_to_html() {
-    // In a plain attribute `ToHtml` wins and writes the markup as is; the Datastar
-    // attributes write the `Display` text escaped.
+    // Attribute values are text: a plain attribute writes the `Display` text escaped, as
+    // the Datastar attributes do, never the `ToHtml` markup.
     let markup = html! {
         p title=(Raw) {}
         html data-nonce=(Raw) {}
@@ -283,7 +283,7 @@ fn nonce_and_preserve_attr_values_are_escaped_not_to_html() {
     assert_eq!(
         markup.into_string(),
         concat!(
-            r#"<p title="<b>"x"</b>"></p>"#,
+            r#"<p title="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"></p>"#,
             r#"<html data-nonce="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"></html>"#,
             r#"<details data-preserve-attr="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"></details>"#,
         )

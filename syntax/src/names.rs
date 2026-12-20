@@ -61,6 +61,230 @@ fn contains(table: &[&str], name: &str) -> bool {
         .any(|attribute| attribute.eq_ignore_ascii_case(name))
 }
 
+/// The event handler attributes.
+///
+/// The handler names of the HTML Standard (GlobalEventHandlers, WindowEventHandlers,
+/// DocumentAndElementEventHandlers), SVG animation, Pointer Events, CSS Animations and
+/// Transitions, CSS Scroll Snap, the Fullscreen API, the Selection API, Touch Events and
+/// WebXR DOM Overlays, plus `onmousewheel` and `onsearch`, which browsers still run
+/// without a spec. Lowercase and sorted, as of 2026-12. Names that merely start with `on`
+/// (`only`, `onboarding-step`) are not in it. Update by hand when a spec adds one: a
+/// missing name only leaves that attribute unchecked.
+pub const EVENT_HANDLER_ATTRIBUTES: &[&str] = &[
+    "onabort",
+    "onafterprint",
+    "onanimationcancel",
+    "onanimationend",
+    "onanimationiteration",
+    "onanimationstart",
+    "onauxclick",
+    "onbeforeinput",
+    "onbeforematch",
+    "onbeforeprint",
+    "onbeforetoggle",
+    "onbeforeunload",
+    "onbeforexrselect",
+    "onbegin",
+    "onblur",
+    "oncancel",
+    "oncanplay",
+    "oncanplaythrough",
+    "onchange",
+    "onclick",
+    "onclose",
+    "oncommand",
+    "oncontextlost",
+    "oncontextmenu",
+    "oncontextrestored",
+    "oncopy",
+    "oncuechange",
+    "oncut",
+    "ondblclick",
+    "ondrag",
+    "ondragend",
+    "ondragenter",
+    "ondragleave",
+    "ondragover",
+    "ondragstart",
+    "ondrop",
+    "ondurationchange",
+    "onemptied",
+    "onend",
+    "onended",
+    "onerror",
+    "onfocus",
+    "onformdata",
+    "onfullscreenchange",
+    "onfullscreenerror",
+    "ongotpointercapture",
+    "onhashchange",
+    "oninput",
+    "oninvalid",
+    "onkeydown",
+    "onkeypress",
+    "onkeyup",
+    "onlanguagechange",
+    "onload",
+    "onloadeddata",
+    "onloadedmetadata",
+    "onloadstart",
+    "onlostpointercapture",
+    "onmessage",
+    "onmessageerror",
+    "onmousedown",
+    "onmouseenter",
+    "onmouseleave",
+    "onmousemove",
+    "onmouseout",
+    "onmouseover",
+    "onmouseup",
+    "onmousewheel",
+    "onoffline",
+    "ononline",
+    "onpagehide",
+    "onpagereveal",
+    "onpageshow",
+    "onpageswap",
+    "onpaste",
+    "onpause",
+    "onplay",
+    "onplaying",
+    "onpointercancel",
+    "onpointerdown",
+    "onpointerenter",
+    "onpointerleave",
+    "onpointermove",
+    "onpointerout",
+    "onpointerover",
+    "onpointerrawupdate",
+    "onpointerup",
+    "onpopstate",
+    "onprogress",
+    "onratechange",
+    "onrejectionhandled",
+    "onrepeat",
+    "onreset",
+    "onresize",
+    "onscroll",
+    "onscrollend",
+    "onscrollsnapchange",
+    "onscrollsnapchanging",
+    "onsearch",
+    "onsecuritypolicyviolation",
+    "onseeked",
+    "onseeking",
+    "onselect",
+    "onselectionchange",
+    "onselectstart",
+    "onslotchange",
+    "onstalled",
+    "onstorage",
+    "onsubmit",
+    "onsuspend",
+    "ontimeupdate",
+    "ontoggle",
+    "ontouchcancel",
+    "ontouchend",
+    "ontouchmove",
+    "ontouchstart",
+    "ontransitioncancel",
+    "ontransitionend",
+    "ontransitionrun",
+    "ontransitionstart",
+    "onunhandledrejection",
+    "onunload",
+    "onvolumechange",
+    "onwaiting",
+    "onwebkitanimationend",
+    "onwebkitanimationiteration",
+    "onwebkitanimationstart",
+    "onwebkittransitionend",
+    "onwheel",
+];
+
+/// Whether `name` is an event handler attribute, compared ASCII-case-insensitively.
+pub fn is_event_handler_attribute(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    EVENT_HANDLER_ATTRIBUTES
+        .binary_search(&lower.as_str())
+        .is_ok()
+}
+
+/// The event of an event handler attribute (`onClick` -> `click`), `None` for other names.
+pub fn handler_event(name: &str) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    let event = lower.strip_prefix("on")?;
+    EVENT_HANDLER_ATTRIBUTES
+        .binary_search(&lower.as_str())
+        .is_ok()
+        .then(|| event.to_owned())
+}
+
+/// How the value of an unquoted attribute name is checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueRule {
+    /// Any text.
+    Plain,
+    /// One id (`for`, `aria-activedescendant`, ...): [`SINGLE_ID_REF_ATTRIBUTES`].
+    IdRef,
+    /// One or more ids ([`ID_LIST_ATTRIBUTES`]).
+    IdList,
+    /// An event handler ([`EVENT_HANDLER_ATTRIBUTES`]): a literal or nothing, never a
+    /// splice.
+    EventHandler,
+}
+
+/// The rule for the value of the attribute `name`, an unquoted name (a quoted name is the
+/// unchecked escape hatch).
+pub fn value_rule(name: &str) -> ValueRule {
+    if is_id_list_attribute(name) {
+        ValueRule::IdList
+    } else if contains(SINGLE_ID_REF_ATTRIBUTES, name) {
+        ValueRule::IdRef
+    } else if is_event_handler_attribute(name) {
+        ValueRule::EventHandler
+    } else {
+        ValueRule::Plain
+    }
+}
+
+/// The characters an attribute name cannot hold besides ASCII whitespace and control
+/// characters: where the HTML tokenizer ends or rejects a name.
+const NAME_DELIMITERS: &[char] = &['"', '\'', '>', '/', '='];
+
+/// [`invalid_attribute_name`]'s rule in words, for diagnostics. Keep in sync with
+/// `NAME_DELIMITERS`.
+pub const ATTRIBUTE_NAME_RULE: &str =
+    "an attribute name has no whitespace, control characters, `\"`, `'`, `>`, `/` or `=`";
+
+/// What is wrong with the quoted attribute name `name`, if anything: it is empty or breaks
+/// [`ATTRIBUTE_NAME_RULE`].
+pub fn invalid_attribute_name(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("it is empty".to_owned());
+    }
+    let bad = name
+        .chars()
+        .find(|c| c.is_ascii_whitespace() || c.is_control() || NAME_DELIMITERS.contains(c))?;
+    Some(format!("it contains {}", describe_char(bad)))
+}
+
+fn describe_char(c: char) -> String {
+    if c.is_ascii_whitespace() || c.is_control() {
+        format!(
+            "the {} character U+{:04X}",
+            if c.is_ascii_whitespace() {
+                "whitespace"
+            } else {
+                "control"
+            },
+            c as u32
+        )
+    } else {
+        format!("`{c}`")
+    }
+}
+
 /// The help line that states the rule, for diagnostics.
 pub const RULE_HELP: &str = "checked names use a-z, 0-9 and `-` and start with a letter \
                              (`.list-pane` -> `class::LIST_PANE`)";
@@ -371,6 +595,42 @@ pub fn first_span(name: &HtmlName) -> Span {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn event_handler_table_is_sorted_and_lowercase() {
+        assert!(
+            EVENT_HANDLER_ATTRIBUTES
+                .windows(2)
+                .all(|pair| pair[0] < pair[1])
+        );
+        assert!(EVENT_HANDLER_ATTRIBUTES.iter().all(|name| {
+            name.starts_with("on") && name.bytes().all(|byte| byte.is_ascii_lowercase())
+        }));
+    }
+
+    #[test]
+    fn value_rule_by_name() {
+        assert_eq!(value_rule("onclick"), ValueRule::EventHandler);
+        assert_eq!(value_rule("OnClick"), ValueRule::EventHandler);
+        assert_eq!(value_rule("onbegin"), ValueRule::EventHandler);
+        assert_eq!(value_rule("only"), ValueRule::Plain);
+        assert_eq!(value_rule("onboarding-step"), ValueRule::Plain);
+        assert_eq!(value_rule("for"), ValueRule::IdRef);
+        assert_eq!(value_rule("Aria-LabelledBy"), ValueRule::IdList);
+        assert_eq!(value_rule("title"), ValueRule::Plain);
+    }
+
+    #[test]
+    fn attribute_names_are_validated() {
+        for valid in ["data-theme", "data-on:click", "x", "@click", "[a]", "a.b"] {
+            assert_eq!(invalid_attribute_name(valid), None, "{valid}");
+        }
+        for invalid in [
+            "", "a b", "a=b", "a\"b", "a'b", "a/b", "a>b", "a\tb", "a\nb", "a\u{1}b",
+        ] {
+            assert!(invalid_attribute_name(invalid).is_some(), "{invalid:?}");
+        }
+    }
 
     #[test]
     fn const_name_follows_the_rule() {

@@ -1136,6 +1136,24 @@ pub mod macro_private {
         output.push_already_escaped("\"");
     }
 
+    /// The values a named attribute's splice accepts: anything with a `Display`, written
+    /// as escaped text. Markup (`Html`) has none, so it cannot end the attribute.
+    #[diagnostic::on_unimplemented(
+        message = "attribute values are text: `{Self}` is markup or has no `Display`",
+        label = "not text",
+        note = "an attribute value is escaped text; splice a `String`, a number or an `Id`, or implement `Display` for the type. Markup (`Html`) cannot go into an attribute value"
+    )]
+    pub trait AttributeValue: Display {}
+
+    impl<T: Display + ?Sized> AttributeValue for T {}
+
+    /// A spliced attribute value, written escaped through `Display`.
+    ///
+    /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).
+    pub fn attr_text<T: AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+        display(value).append_html_to(output);
+    }
+
     /// The value of a Datastar expression attribute (`data-on:click=(..)`, ...), escaped.
     ///
     /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).

@@ -26,7 +26,8 @@ use crate::{
     },
     datastar::{
         AttributeSpec, AttributeTable, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole,
-        NameParts, Part, TagRule, ValueKind, ValueRule, did_you_mean, find, is_time, split_name,
+        NameParts, Part, TagRule, ValueKind, ValueRule, code_key_help, did_you_mean, find, is_time,
+        sets_attribute, split_name,
     },
     diagnostic::Diagnostic,
 };
@@ -271,6 +272,25 @@ impl Checker {
                 self.push(diagnostic);
             }
             _ => {}
+        }
+
+        if sets_attribute(spec)
+            && let Some(key) = &parts.key
+            && let Some(help) = code_key_help(key.text)
+        {
+            let lower = key.text.to_ascii_lowercase();
+            let diagnostic = self
+                .name_diagnostic(
+                    &name_text,
+                    &key.range,
+                    format!("`{attribute}:{lower}` would set code from a client-side expression"),
+                )
+                .map(|diagnostic| {
+                    diagnostic.help(help).help(format!(
+                        "a value you trust: quote the name, `\"{text}\"=..` (unchecked)"
+                    ))
+                });
+            self.push(diagnostic);
         }
 
         self.table_modifiers(table, spec, &name_text, &parts);

@@ -1,0 +1,23 @@
+error: `data-attr:onclick` would set code from a client-side expression
+       help: handle the event with `data-on:click=js!{ .. }`
+       help: a value you trust: quote the name, `"data-attr:onclick"=..` (unchecked)
+ --> tests/compile_fail_datastar/datastar-attr-key-unsafe.rs:5:38
+  |
+5 |     let _ = html! { button data-attr:onclick=js!{ 1 } {} };
+  |                                      ^^^^^^^
+
+error: `data-attr:onpointerdown` would set code from a client-side expression
+       help: handle the event with `data-on:pointerdown=js!{ .. }`
+       help: a value you trust: quote the name, `"data-attr:onpointerdown"=..` (unchecked)
+ --> tests/compile_fail_datastar/datastar-attr-key-unsafe.rs:6:38
+  |
+6 |     let _ = html! { button data-attr:onpointerdown=js!{ 1 } {} };
+  |                                      ^^^^^^^^^^^^^
+
+error: `data-attr:srcdoc` would set code from a client-side expression
+       help: render `srcdoc` on the server
+       help: a value you trust: quote the name, `"data-attr:srcdoc"=..` (unchecked)
+ --> tests/compile_fail_datastar/datastar-attr-key-unsafe.rs:7:38
+  |
+7 |     let _ = html! { iframe data-attr:srcdoc=js!{ "x" } {} };
+  |                                      ^^^^^^

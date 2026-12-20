@@ -1,0 +1,29 @@
+error[E0277]: attribute values are text: `Html` is markup or has no `Display`
+ --> tests/compile_fail_permissive/attr-markup-block-id.rs:8:27
+  |
+8 |     let _ = html! { p #{ (markup.clone()) } {} };
+  |                           ^^^^^^ not text
+  |
+  = help: the trait `std::fmt::Display` is not implemented for `Html`
+  = note: an attribute value is escaped text; splice a `String`, a number or an `Id`, or implement `Display` for the type. Markup (`Html`) cannot go into an attribute value
+  = note: required for `Html` to implement `locksley::macro_private::AttributeValue`
+note: required by a bound in `locksley::macro_private::attr_text`
+ --> src/lib.rs
+  |
+  |     pub fn attr_text<T: AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+  |                         ^^^^^^^^^^^^^^ required by this bound in `attr_text`
+
+error[E0277]: attribute values are text: `Html` is markup or has no `Display`
+ --> tests/compile_fail_permissive/attr-markup-block-id.rs:9:34
+  |
+9 |     let _ = html! { p #{ "row-" (markup.clone()) } {} };
+  |                                  ^^^^^^ not text
+  |
+  = help: the trait `std::fmt::Display` is not implemented for `Html`
+  = note: an attribute value is escaped text; splice a `String`, a number or an `Id`, or implement `Display` for the type. Markup (`Html`) cannot go into an attribute value
+  = note: required for `Html` to implement `locksley::macro_private::AttributeValue`
+note: required by a bound in `locksley::macro_private::attr_text`
+ --> src/lib.rs
+  |
+  |     pub fn attr_text<T: AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+  |                         ^^^^^^^^^^^^^^ required by this bound in `attr_text`

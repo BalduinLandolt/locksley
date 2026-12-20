@@ -17,6 +17,10 @@ rules on this page. In short:
   (`.(class::X)`) are errors with the literal form as the fix.
 - Id-reference attributes (`for`, `aria-labelledby`, ...) take ids, never strings: `#x`
   for one, `(#a #b)` for a list.
+- Attribute values are text: a splice in a value renders through `Display`, so `Html`
+  (and a type with only `ToHtml`) does not compile there. A quoted name must be a valid
+  attribute name. Event handler attributes (`onclick`, ...) take a literal, never a
+  splice.
 - With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
   (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
   expressions, never strings. Non-Datastar data attributes are quoted:
@@ -44,6 +48,15 @@ feature `datastar`.
 | `p #(Id::new("legacy"))` | `p #legacy` | convention (a constant id belongs in `ids!`) |
 | `p #(format!("book-{id}"))` | `p #book-(id)` | convention (a planned lint); an error under `strict-values` |
 | `p #(id::book__(id))` | `p #book-(id)` | **enforced**: "write `#book-(1)` instead of `#(id::book__(1))`" (`compile_fail/id-family-splice-of-call.rs`) |
+
+## Attribute values
+
+| Wrong | Right | Check |
+|---|---|---|
+| `p title=(markup)` with an `Html` or another markup value | `p title=(text)` | **enforced**: "attribute values are text" (`compile_fail/attr-markup-value.rs`) |
+| `button onclick=(handler)` | `button data-on:click=(save)` | **enforced**: "event handler attributes take only a literal" (`compile_fail/attr-event-handler-splice.rs`) |
+| `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; a planned lint `inline_handler`) |
+| `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
 
 ## Id references
 
@@ -88,6 +101,7 @@ that is not Datastar's.
 | `div data-ignore__self .card` | `div.card data-ignore__self` | **enforced**: "`__self` takes no tags" (`compile_fail_datastar/datastar-order.rs`) |
 | `button data-on:click__throttle.1.5s=(save)` | `button data-on:click__throttle.1500ms=(save)` | **enforced**: "`1.5s` cannot be a modifier tag" (`compile_fail_datastar/datastar-float-tag.rs`) |
 | `input data-on:input__debounse.300ms=(search)` | `input data-on:input__debounce.300ms=(search)` | **enforced**: "`__debounse` is not a modifier of `data-on`" (`compile_fail_datastar/datastar-modifiers.rs`) |
+| `button data-attr:onclick=js!{ $handler }` | `button data-on:click=(save)` | **enforced**: "would set code from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
 | `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
 | `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | convention: compiles, but listens to a DOM event named `interval` that never fires |
 | `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | convention: same mistake |

@@ -1,0 +1,55 @@
+error: event handler attributes take only a literal: `onclick=(..)` would run text as script
+       help: write `data-on:click=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"onclick"=(..)` (unchecked)
+ --> tests/compile_fail/attr-event-handler-splice.rs:8:28
+  |
+8 |     let _ = html! { button onclick=(s) {} };
+  |                            ^^^^^^^^^^^
+
+error: event handler attributes take only a literal: `OnClick=(..)` would run text as script
+       help: write `data-on:click=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"OnClick"=(..)` (unchecked)
+ --> tests/compile_fail/attr-event-handler-splice.rs:9:28
+  |
+9 |     let _ = html! { button OnClick=(s) {} };
+  |                            ^^^^^^^^^^^
+
+error: event handler attributes take only a literal: `onload=[..]` would run text as script
+       help: write `data-on:load=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"onload"=(..)` (unchecked)
+  --> tests/compile_fail/attr-event-handler-splice.rs:10:26
+   |
+10 |     let _ = html! { body onload=[Some(s)] {} };
+   |                          ^^^^^^^^^^^^^^^^
+
+error: event handler attributes take only a literal: `onclick={ .. }` would run text as script
+       help: write `data-on:click=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"onclick"=(..)` (unchecked)
+  --> tests/compile_fail/attr-event-handler-splice.rs:11:28
+   |
+11 |     let _ = html! { button onclick={ "go(" (id) ")" } {} };
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: event handler attributes take only a literal: `onbegin=(..)` would run text as script
+       help: write `data-on:begin=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"onbegin"=(..)` (unchecked)
+  --> tests/compile_fail/attr-event-handler-splice.rs:12:35
+   |
+12 |     let _ = html! { svg { animate onbegin=(s); } };
+   |                                   ^^^^^^^^^^^
+
+error: event handler attributes take only a literal: `onanimationend=(..)` would run text as script
+       help: write `data-on:animationend=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"onanimationend"=(..)` (unchecked)
+  --> tests/compile_fail/attr-event-handler-splice.rs:13:25
+   |
+13 |     let _ = html! { div onanimationend=(s) {} };
+   |                         ^^^^^^^^^^^^^^^^^^
+
+error: event handler attributes take only a literal: `onscrollsnapchange=(..)` would run text as script
+       help: write `data-on:scrollsnapchange=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+       help: a value you trust: quote the name, `"onscrollsnapchange"=(..)` (unchecked)
+  --> tests/compile_fail/attr-event-handler-splice.rs:14:25
+   |
+14 |     let _ = html! { div onscrollsnapchange=(s) {} };
+   |                         ^^^^^^^^^^^^^^^^^^^^^^

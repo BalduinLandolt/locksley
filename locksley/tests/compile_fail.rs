@@ -22,8 +22,8 @@ fn run_compile_fail() {
     // The value checks of the feature `strict-values`: with it strings and the block form
     // are rejected in element ids (`compile_fail_strict/`) and `js!` ids
     // (`compile_fail_strict_datastar/`); without it they compile (`pass_permissive/`,
-    // `pass_permissive_datastar/`; `compile_fail_permissive/` holds a Maud case that uses
-    // the block form and would get the extra error).
+    // `pass_permissive_datastar/`; `compile_fail_permissive/` holds cases that use the
+    // block form for another error and would get the extra one).
     #[cfg(not(feature = "strict-values"))]
     {
         config.compile_fail("tests/compile_fail_permissive/*.rs");

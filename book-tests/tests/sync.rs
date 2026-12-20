@@ -38,6 +38,7 @@ mod rules {
         let row = format!("book-{number}");
         let row_id = Id::new(&row);
         let theme = "dark";
+        let text = "Note";
         let id = number;
         html! {
             p #book-(id) {}
@@ -64,6 +65,8 @@ mod rules {
             div."md:flex" {}
             p # "Legacy-Note" {}
             html "data-theme"=(theme) {}
+            p "data-theme"=(theme) {}
+            p title=(text) {}
         }
     }
 
@@ -74,6 +77,7 @@ mod rules {
             div."panel" {}
             p # "books" {}
             button "data-on:click"="save()" {}
+            button onclick="history.back()" {}
         }
     }
 

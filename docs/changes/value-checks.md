@@ -1,6 +1,6 @@
 # Value checks: checked attribute values
 
-Status: answered
+Status: implementing
 
 Issues: value checks part a (text values, name rules) and part b (URL attributes,
 `srcdoc`); links added when the issues exist.
@@ -466,5 +466,46 @@ recommendation, the reason is the library principle above.
 
 ## Decision log
 
-Decisions made during implementation, one line each with the reason. Empty until work
-starts.
+Decisions made during implementation, one line each with the reason.
+
+- Process: the part a implementer ran as a background subagent, not in the foreground as
+  implement.md says; the orchestrator did not touch the tree until it reported.
+- 3.1 risk note: rustc prints the `AttributeValue` message (the `Display` bound shows
+  only as a help line), so the trait is kept.
+- `AttributeValue: Display` is a supertrait: `attr_text` needs `Display` from the bound.
+- `ValueRule` has no `Url` or `Srcdoc` variants yet: they come with part b.
+- `value_rule` takes the unquoted name; quoted names skip it. `is_id_ref_attribute` and
+  `is_id_list_attribute` stay for the help paths in `check.rs`.
+- An invalid quoted name is reported once and ends checking of that attribute: later
+  diagnostics on a malformed name add noise.
+- Class splices `.(expr)` are attribute text; `#(expr)` and id-reference values keep
+  their own traits (3.1 "Not affected").
+- Event handlers accept only a bare string literal; `onclick={ "a" }` is an error: a
+  block is a value form the plan rejects.
+- A type with both `ToHtml` and `Display` renders through `Display` in attributes
+  (`attr_text` bypasses autoref specialization); pinned in `tests/attributes.rs`.
+- The option form `[x]` on plain attributes takes its span from the condition, as the
+  id-reference path does.
+- `data-attr:` key helpers live in `syntax/src/datastar.rs`: the checker must hold no
+  Datastar names (`the_checker_holds_no_datastar_names`).
+- No ported Maud test splices markup into an attribute; none changed.
+- Review round 1, fixed: the block id `#{ .. }` rendered splices through `ToHtml`
+  (`p #{ (raw) }` could add an attribute); it is attribute text now. `#(expr)` stays as
+  section 3.1 decided (to raise at the decisions stop).
+- Review round 1, fixed: the handler table also covers CSS Animations and Transitions,
+  Selection API and Touch Events handlers (`onanimationend=(s)` compiled and runs as
+  script); the Pointer Events names stay for the same reason.
+- Review round 1, fixed nits: `Js` and `Signal` render tests (under `datastar`, where
+  they exist); quoted-name whitespace is ASCII only, as in the tokenizer; the handler
+  help writes `"onclick"=(..)` as in 3.3.
+- Block-id compile-fail cases live in `compile_fail_permissive/attr-markup-block-id.rs`:
+  under `strict-values` `id_block` adds its own error and the shared `.stderr` differs.
+- Accepted nit: Datastar helps keep the existing `"name"=..` spelling (house style in
+  every Datastar help); only the new handler help follows 3.3's `=(..)`.
+- Review round 2 (no criticals), fixed: the handler table adds CSS Scroll Snap
+  (`onscrollsnapchange`, `onscrollsnapchanging`), Fullscreen (`onfullscreenchange`,
+  `onfullscreenerror`), WebXR (`onbeforexrselect`) and the unspecified `onmousewheel` and
+  `onsearch`, which browsers still run; interest invokers wait until they ship.
+- Review round 2, fixed nits: the quoted-name help text comes from
+  `names::ATTRIBUTE_NAME_RULE` next to the predicate (one place); the doc comment is
+  wrapped; the `compile_fail_permissive/` comment names its second use.
