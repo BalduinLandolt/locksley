@@ -16,7 +16,7 @@ against the draft's recommendations.
 The library rule: **strict about the syntax and names it can check, permissive about
 values adopters need; projects opt into strictness through lint levels.** That makes the
 lint system of this plan central: several checks decided with id families (0009) and the
-value checks ([value-checks.md](value-checks.md)) are lints in this registry, not
+value checks ([0011](../decisions/0011-value-checks.md)) are lints in this registry, not
 compile errors.
 
 ## Summary
@@ -220,7 +220,7 @@ needs rustc, which the CLI does not have.
 | `suppression_without_reason` | `// locksley: allow(x)` with nothing after it | comment | warn | no |
 
 **Lints decided with id families and the value checks** (their detection rules are in
-[0009](../decisions/0009-id-families.md) and [value-checks.md](value-checks.md), the
+[0009](../decisions/0009-id-families.md) and [0011](../decisions/0011-value-checks.md), the
 names and levels here). This plan provides the registry, the config, the levels and the
 output; each of these is implemented in whichever lands later, part b or the owning
 change, and listed in the registry from then on.

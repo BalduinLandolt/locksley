@@ -1,6 +1,7 @@
 # 0009. Id families
 
-Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created;
+revised 2026-12-20 by [0011](0011-value-checks.md))
 
 ## Context
 
@@ -21,7 +22,8 @@ and id references target them.
 - Generated function names join segments with `_` and write a hole as `_` (`book__`,
   `user___access`), injective under the family shape rules; the scheme lives in
   `locksley_syntax::names`.
-- `#(expr)` stays permissive (strings compile, escaped), per 0002. The `strict-values`
+- A family's function must return an `Id` (sealed `FamilyId`, [0011](0011-value-checks.md)).
+- `#(expr)` stays permissive (strings compile, escaped; markup does not, 0011), per 0002. The `strict-values`
   feature makes it, the block form `#{ .. }` and `js!`'s `#(expr)` take only an `Id`.
 - No compile-time overlap error between families: overlap is a lint
   (`id_family_overlap`), and so is a string id (`id_from_string`).
