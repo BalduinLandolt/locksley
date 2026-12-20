@@ -57,6 +57,7 @@ feature `datastar`.
 | Wrong | Right | Check |
 |---|---|---|
 | `p title=(markup)` with an `Html` or another markup value | `p title=(text)` | **enforced**: "attribute values are text" (`compile_fail/attr-markup-value.rs`) |
+| `p #(markup)` with an `Html` or another markup value | `p #(row_id)` | **enforced**: "attribute values are text" (`compile_fail_permissive/attr-markup-element-id.rs`) |
 | `button onclick=(handler)` | `button data-on:click=(save)` | **enforced**: "event handler attributes take only a literal" (`compile_fail/attr-event-handler-splice.rs`) |
 | `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; a planned lint `inline_handler`) |
 | `a href="javascript:void(0)"` | `a href="/books"` | **enforced**: "takes a URL with the scheme" (`compile_fail/url-literal-scheme.rs`) |

@@ -76,8 +76,7 @@ struct Generator {
     checks: RefCell<TokenStream>,
     /// Datastar values render through the value trait helpers.
     datastar: bool,
-    /// Inside an attribute value or a class splice: splices are text (`attr_text`), never
-    /// markup.
+    /// Inside an attribute value or a class splice: splices are text, never markup.
     in_attr_value: Cell<bool>,
 }
 
@@ -91,7 +90,6 @@ impl Generator {
         }
     }
 
-    /// Runs `generate` with splices written as attribute text.
     fn in_attr_value<R>(&self, generate: impl FnOnce() -> R) -> R {
         let outer = self.in_attr_value.replace(true);
         let result = generate();
@@ -267,15 +265,14 @@ impl Generator {
         );
     }
 
-    /// An element's `#(expr)`: any value that renders (a string is escaped), through
-    /// `id_value`, whose bound is where a project's stricter build can require an `Id`.
+    /// An element's `#(expr)`, through `id_value`, whose bound `strict-values` tightens.
     fn id_splice(&self, expr: Expr, build: &mut Builder) {
         let span = expr.span();
         let output_ident = &self.output_ident;
         build.push_tokens(quote_spanned! {span=>
-            ::locksley::macro_private::render_to!(
-                ::locksley::macro_private::id_value(&(#expr)),
-                &mut #output_ident
+            ::locksley::macro_private::attr_text(
+                &mut #output_ident,
+                ::locksley::macro_private::id_value(&(#expr))
             );
         });
     }
@@ -531,7 +528,6 @@ impl Generator {
                 value: Markup::Lit(lit),
                 ..
             } if rule == ValueRule::Srcdoc => {
-                // Text as in a body, escaped for the attribute: twice, known at compile time.
                 let mut body = String::new();
                 escape::escape_to_string(&lit.value(), &mut body);
                 build.push_str(" ");
@@ -630,8 +626,7 @@ impl Generator {
         }
     }
 
-    /// The value of `srcdoc`: what `body` writes goes in as an element body would, then
-    /// is escaped once more for the attribute (`srcdoc_end`).
+    /// The value of `srcdoc`: written as an element body, then escaped once more.
     fn srcdoc_body(&self, body: impl FnOnce(&mut Builder), build: &mut Builder) {
         let output_ident = &self.output_ident;
         let start = Ident::new("__locksley_srcdoc_start", Span::mixed_site());

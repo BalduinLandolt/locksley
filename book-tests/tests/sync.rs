@@ -79,6 +79,7 @@ mod rules {
             html "data-theme"=(theme) {}
             p "data-theme"=(theme) {}
             p title=(text) {}
+            p #(row_id) {}
             a href="/books" {}
             a href=(page) {}
             iframe srcdoc=(html! { p { "Hi" } }) {}

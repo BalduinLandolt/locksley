@@ -3,15 +3,14 @@
 //! A family `user-(i64)-access` is declared by `ids!` as the function `id::user___access`
 //! ([`locksley_syntax::names::family_fn_name`]). A use in a template, in `js!` or in `id!`
 //! expands to a call of it, with the expression of each hole as an argument. The call is
-//! spanned at the first token of the name, so rustc's errors (an unknown shape, the wrong
-//! number of holes, a value of the wrong type) point into the template.
+//! spanned at the first token of the name, so rustc's errors point into the template.
 
 use locksley_syntax::{ast::IdName, names};
 use proc_macro2::{Ident, TokenStream};
 use quote::quote_spanned;
 
-/// `id::function(holes..)` for an id family written as `name`, or `None` when the name has
-/// no hole or breaks a rule of a shape (the check reports that).
+/// `family_id(id::function(holes..))` for an id family written as `name`, or `None` when
+/// the name has no hole or breaks a rule of a shape (the check reports that).
 pub(crate) fn call(name: &IdName) -> Option<TokenStream> {
     let segments = names::family_segments(name).ok()?;
     let holes = names::hole_count(&segments);
@@ -24,5 +23,7 @@ pub(crate) fn call(name: &IdName) -> Option<TokenStream> {
     let args = name
         .holes()
         .filter_map(|hole| hole.expr.as_ref().map(|expr| &expr.node));
-    Some(quote_spanned! {span=> #module::#function(#(#args),*)})
+    Some(quote_spanned! {span=>
+        ::locksley::macro_private::family_id(#module::#function(#(#args),*))
+    })
 }

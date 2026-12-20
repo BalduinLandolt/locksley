@@ -61,8 +61,7 @@ fn contains(table: &[&str], name: &str) -> bool {
         .any(|attribute| attribute.eq_ignore_ascii_case(name))
 }
 
-/// The URL attributes: a literal value is scheme-checked at compile time, any other value
-/// when rendered.
+/// The URL attributes.
 pub const URL_ATTRIBUTES: &[&str] = &["href", "src", "action", "formaction", "xlink:href"];
 
 /// Whether `name` is a URL attribute, compared ASCII-case-insensitively.
@@ -72,13 +71,10 @@ pub fn is_url_attribute(name: &str) -> bool {
 
 /// The event handler attributes.
 ///
-/// The handler names of the HTML Standard (GlobalEventHandlers, WindowEventHandlers,
-/// DocumentAndElementEventHandlers), SVG animation, Pointer Events, CSS Animations and
-/// Transitions, CSS Scroll Snap, the Fullscreen API, the Selection API, Touch Events and
-/// WebXR DOM Overlays, plus `onmousewheel` and `onsearch`, which browsers still run
-/// without a spec. Lowercase and sorted, as of 2026-12. Names that merely start with `on`
-/// (`only`, `onboarding-step`) are not in it. Update by hand when a spec adds one: a
-/// missing name only leaves that attribute unchecked.
+/// Lowercase and sorted, as of 2026-12. Maintained by hand from the HTML Standard and the
+/// specs that add handlers (SVG, Pointer Events, CSS, Fullscreen, Selection, Touch Events,
+/// WebXR), plus `onmousewheel` and `onsearch`, which browsers still run. A missing name
+/// only leaves that attribute unchecked.
 pub const EVENT_HANDLER_ATTRIBUTES: &[&str] = &[
     "onabort",
     "onafterprint",
@@ -234,22 +230,19 @@ pub fn handler_event(name: &str) -> Option<String> {
 pub enum ValueRule {
     /// Any text.
     Plain,
-    /// One id (`for`, `aria-activedescendant`, ...): [`SINGLE_ID_REF_ATTRIBUTES`].
+    /// [`SINGLE_ID_REF_ATTRIBUTES`].
     IdRef,
-    /// One or more ids ([`ID_LIST_ATTRIBUTES`]).
+    /// [`ID_LIST_ATTRIBUTES`].
     IdList,
-    /// An event handler ([`EVENT_HANDLER_ATTRIBUTES`]): a literal or nothing, never a
-    /// splice.
+    /// [`EVENT_HANDLER_ATTRIBUTES`].
     EventHandler,
-    /// A URL ([`URL_ATTRIBUTES`]): a literal is scheme-checked, other values when
-    /// rendered.
+    /// [`URL_ATTRIBUTES`].
     Url,
-    /// `srcdoc`: rendered like an element body, then escaped for the attribute.
+    /// `srcdoc`.
     Srcdoc,
 }
 
-/// The rule for the value of the attribute `name`, an unquoted name (a quoted name is the
-/// unchecked escape hatch).
+/// The rule for the value of the unquoted attribute name `name`.
 pub fn value_rule(name: &str) -> ValueRule {
     if is_id_list_attribute(name) {
         ValueRule::IdList
@@ -266,8 +259,8 @@ pub fn value_rule(name: &str) -> ValueRule {
     }
 }
 
-/// The characters an attribute name cannot hold besides ASCII whitespace and control
-/// characters: where the HTML tokenizer ends or rejects a name.
+/// Where the HTML tokenizer ends or rejects an attribute name, besides whitespace and
+/// control characters.
 const NAME_DELIMITERS: &[char] = &['"', '\'', '>', '/', '='];
 
 /// [`invalid_attribute_name`]'s rule in words, for diagnostics. Keep in sync with

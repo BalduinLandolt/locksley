@@ -249,7 +249,7 @@ fn family_fn(span: Span, family: &ids::Family) -> TokenStream {
     }
 }
 
-/// `id!{task-(x)}`: the call of the family's function, `id::task__(x)`. A name without a
+/// `id!{task-(x)}`: the call of the family's function. A name without a
 /// hole, or one that breaks a rule of a shape, is reported and expands to a placeholder
 /// id, so the error is the only one.
 fn expand_id(input: TokenStream) -> TokenStream {
@@ -614,7 +614,9 @@ mod test {
         ))
         .to_string();
         assert!(
-            expanded.contains("render_to ! (& (id :: task__ (task)) , & mut __locksley_output)"),
+            expanded.contains(
+                "render_to ! (& (:: locksley :: macro_private :: family_id (id :: task__ (task)))"
+            ),
             "{expanded}"
         );
         assert!(
@@ -641,7 +643,7 @@ mod test {
         ))
         .to_string();
         assert!(
-            expanded.contains("render_to ! (& (id :: row_link__ (task))"),
+            expanded.contains("render_to ! (& (:: locksley :: macro_private :: family_id (id :: row_link__ (task)))"),
             "{expanded}"
         );
         assert!(expanded.contains("id :: theme_desc__ (key)"), "{expanded}");
@@ -666,7 +668,7 @@ mod test {
         let expanded = expand_html(toks("div #(some_id) { }")).to_string();
         assert!(
             expanded
-                .contains("render_to ! (:: locksley :: macro_private :: id_value (& (some_id))"),
+                .contains("attr_text (& mut __locksley_output , :: locksley :: macro_private :: id_value (& (some_id))"),
             "{expanded}"
         );
         // The block form is unchanged.
@@ -688,7 +690,7 @@ mod test {
     fn js_families() {
         let expanded = js("#user-(u)-access");
         assert!(
-            expanded.contains(":: locksley :: js :: id (& (id :: user___access (u)))"),
+            expanded.contains(":: locksley :: js :: id (& (:: locksley :: macro_private :: family_id (id :: user___access (u))))"),
             "{expanded}"
         );
         assert_eq!(count(&expanded, "check_id"), 0, "{expanded}");
@@ -748,9 +750,15 @@ mod test {
     #[test]
     fn id_macro() {
         let expanded = expand_id(toks("row-link-(row)")).to_string();
-        assert_eq!(expanded, "id :: row_link__ (row)");
+        assert_eq!(
+            expanded,
+            ":: locksley :: macro_private :: family_id (id :: row_link__ (row))"
+        );
         let expanded = expand_id(toks("row-(level.key())-(task)")).to_string();
-        assert_eq!(expanded, "id :: row____ (level . key () , task)");
+        assert_eq!(
+            expanded,
+            ":: locksley :: macro_private :: family_id (id :: row____ (level . key () , task))"
+        );
     }
 
     #[test]

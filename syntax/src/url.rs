@@ -7,8 +7,7 @@
 
 use crate::ast::{Markup, NoElement};
 
-/// The text of a URL attribute's value when it is known at compile time: a literal, or
-/// a block of only literals (concatenated).
+/// The compile-time text of a URL attribute's value: a literal, or a block of only literals.
 pub fn literal_text(value: &Markup<NoElement>) -> Option<String> {
     match value {
         Markup::Lit(lit) => Some(lit.value()),

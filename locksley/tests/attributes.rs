@@ -240,3 +240,27 @@ mod datastar {
         );
     }
 }
+
+#[cfg(not(feature = "strict-values"))]
+#[test]
+fn element_id_splices_are_text() {
+    let string = String::from("a&b");
+    let number = 7;
+    assert_eq!(
+        html! { p #(string) {} p #(number) {} p #(&string) {} }.into_string(),
+        r#"<p id="a&amp;b"></p><p id="7"></p><p id="a&amp;b"></p>"#
+    );
+    assert_eq!(
+        html! { p #(Both) {} }.into_string(),
+        r#"<p id="&lt;text&gt;"></p>"#
+    );
+}
+
+#[test]
+fn element_id_splices_render_ids() {
+    let id = Id::new("row-1");
+    assert_eq!(
+        html! { p #(id) {} p #(&id) {} }.into_string(),
+        r#"<p id="row-1"></p><p id="row-1"></p>"#
+    );
+}
