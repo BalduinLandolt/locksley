@@ -1,7 +1,7 @@
 //! Formats the ported runtime tests (`locksley/tests/*.rs` and
-//! `locksley/tests/compile_fail/*.rs`) in memory: idempotent, no internal formatter
-//! errors, and every template with a syntax error is reported and left byte for byte
-//! unchanged. Nothing is written.
+//! `locksley/tests/compile_fail/*.rs`) and the book's Rust blocks in memory: idempotent,
+//! no internal formatter errors, and every template with a syntax error is reported and
+//! left byte for byte unchanged. Nothing is written.
 
 use std::{
     fs,
@@ -10,6 +10,10 @@ use std::{
 
 use locksley_fmt::{Options, format_file};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
+
+#[expect(dead_code, reason = "only the book's blocks are used here")]
+#[path = "../../syntax/tests/support/bodies.rs"]
+mod bodies;
 
 fn rust_files(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
@@ -103,4 +107,13 @@ fn ported_tests_format_safely() {
         broken_templates >= 10,
         "only {broken_templates} broken templates"
     );
+}
+
+#[test]
+fn book_blocks_format_safely() {
+    let mut count = 0;
+    for (name, source) in bodies::book_rust_blocks() {
+        count += check_formatting(&name, &source).0;
+    }
+    assert!(count >= 25, "only {count} templates in the book");
 }

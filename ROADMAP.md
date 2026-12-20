@@ -1,0 +1,47 @@
+# Roadmap
+
+Direction only. Concrete work is in
+[GitHub issues](https://github.com/BalduinLandolt/locksley/issues), grouped in
+milestones; a piece of work gets a plan in `docs/changes/` when it starts.
+
+## What 0.1 means
+
+Locksley 0.1 is the first release meant for use:
+
+- the syntax is stable enough to publish (0.x still allows breaking changes, with a
+  changelog);
+- attribute values are checked (markup, URLs, event handlers, `srcdoc`);
+- the `locksley` CLI checks templates and reports lints with levels;
+- one web framework feature with typed routes;
+- `locksley migrate` converts Maud templates, best effort;
+- the book covers every rule, and each crate has docs.rs docs.
+
+## Order
+
+1. **Value checks**: attribute values are text, checked names, URL attributes at
+   render time, `srcdoc` as a body.
+   Plan: [docs/changes/value-checks.md](docs/changes/value-checks.md).
+2. **CLI and lints**: `locksley check` with lint levels, `locksley.toml`, suppressions,
+   `--fix`; `locksley list`; `--strict-html`.
+   Plan: [docs/changes/cli-check.md](docs/changes/cli-check.md).
+3. **Context escaping** in `script` and `style` (escape `</`, so JSON in
+   `script type="application/json"` stays valid).
+4. **Framework features**: `axum` with typed routes, then others by demand.
+5. **`locksley migrate`**: Maud to Locksley, best effort.
+6. **Security review** of escaping, `js!` codegen, the render-time checks and the build
+   step, before the release.
+7. **Release 0.1**: metadata, MSRV policy, Datastar version policy, docs.rs, example
+   apps, release automation.
+
+All of this is milestone `0.1` ([milestones](https://github.com/BalduinLandolt/locksley/milestones)).
+
+## After 0.1
+
+- **Components** (optional): a capitalised name in element position as sugar for a
+  struct and a trait call. Dropped if it needs workarounds or gives confusing errors.
+  Milestone `components`.
+- **htmx**: a second attribute feature built like `datastar`. Milestone `htmx`.
+- **More frameworks and servers** beyond the 0.1 framework step. Milestone
+  `more frameworks`.
+
+Ideas without a decision carry the `idea` label and no milestone.

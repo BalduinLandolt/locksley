@@ -1,7 +1,11 @@
 # Run inside the dev shell (`nix develop`) or with the toolchain of rust-toolchain.toml.
+# CI (.github/workflows/ci.yml) runs the same commands without Nix.
 
-# The features of `locksley`; `lint-features` runs clippy on the library once per feature.
+# The features of `locksley`; `lint` runs clippy on the library once per feature.
 locksley_features := "axum datastar typed-routing strict-values maud"
+
+# Features docs.rs builds `locksley` with (not `strict-values`).
+doc_features := "locksley/axum,locksley/datastar,locksley/typed-routing,locksley/maud"
 
 default:
     @just --list
@@ -19,6 +23,9 @@ lint: && lint-features
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy --workspace --all-targets --all-features -- -D warnings
 
+# The self dev-dependency turns `datastar`, `maud` and `typed-routing` on in every
+# workspace test build, so the library without them is only built here.
+
 # The `locksley` library without features and once per single feature.
 lint-features:
     cargo check -p locksley --lib --no-default-features
@@ -26,15 +33,58 @@ lint-features:
         cargo clippy -p locksley --lib --no-default-features --features "$feature" -- -D warnings || exit 1; \
     done
 
-# Tests and doctests, without and with all features.
+# The permissive default and all features (`strict-values`); then the doctests: the
+# crates with all features, the README and the book without (they show the permissive
+# defaults), and the book's `strict-values` chapter with that feature.
+
+# Tests and doctests.
 test:
     cargo nextest run --workspace
     cargo nextest run --workspace --all-features
-    cargo test --doc --workspace --all-features
+    cargo test --doc --workspace --exclude locksley-book-tests --all-features
+    cargo test --doc -p locksley-book-tests
+    cargo test --doc -p locksley-book-tests --features strict-values
+
+# API docs as docs.rs builds them, warnings as errors.
+doc:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --exclude locksley-book-tests --features {{ doc_features }}
+
+# Build the book and llms.txt into book/book/html (mdbook 0.5, mdbook-llms).
+book:
+    @command -v mdbook-llms >/dev/null || { echo "just book needs mdbook-llms: cargo install --locked mdbook-llms@0.4.1" >&2; exit 1; }
+    mdbook build book
+    test -f book/book/html/llms.txt
+    test -f book/book/html/llms-full.txt
 
 # Licenses, sources and advisories of the dependencies.
 deny:
     cargo deny check
 
-# Everything the commit checks.
-check-all: fmt-check lint test deny
+# Rewrite snapshots and trybuild .stderr files; review the diff before committing.
+bless:
+    LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt -p locksley-build
+    TRYBUILD=overwrite cargo nextest run --workspace
+    TRYBUILD=overwrite cargo nextest run --workspace --all-features
+
+# Download the Datastar release bundle of <version> (network) and regenerate
+# syntax/tests/data/datastar.facts from it; the bundle is not kept.
+datastar-extract version:
+    #!/usr/bin/env sh
+    set -eu
+    dir=$(mktemp -d)
+    trap 'rm -r "$dir"' EXIT
+    curl -fsSL -o "$dir/datastar.js" \
+        "https://cdn.jsdelivr.net/gh/starfederation/datastar@v{{ version }}/bundles/datastar.js"
+    DATASTAR_BUNDLE="$dir/datastar.js" cargo test -p locksley-syntax --test datastar_table \
+        -- --ignored --exact extract_facts
+
+# TODO/FIXME, commented-out code and change history in comments.
+check-comments:
+    scripts/check-comments.sh
+
+# Conventional Commits on a range (CI passes the PR's base and head).
+check-commits base="origin/main" head="HEAD":
+    scripts/check-commits.sh {{ base }} {{ head }}
+
+# Everything CI's check and test jobs run.
+check-all: fmt-check lint test doc deny check-comments

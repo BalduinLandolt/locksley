@@ -1,0 +1,45 @@
+# release-plz (.github/workflows/release-plz.yml): one release PR for all six crates,
+# one shared CHANGELOG.md written through `locksley`.
+
+[workspace]
+# Publish only from a merged release PR.
+release_always = false
+# Only `locksley` writes the changelog (below); the others are included in it.
+changelog_update = false
+# Dependencies are bumped deliberately, never by the release PR.
+dependencies_update = false
+# Semver checks start with 0.1, when the API is meant to hold.
+semver_check = false
+
+[[package]]
+name = "locksley"
+version_group = "locksley"
+changelog_update = true
+changelog_path = "./CHANGELOG.md"
+changelog_include = [
+    "locksley-syntax",
+    "locksley-macros",
+    "locksley-fmt",
+    "locksley-cli",
+    "locksley-build",
+]
+
+[[package]]
+name = "locksley-syntax"
+version_group = "locksley"
+
+[[package]]
+name = "locksley-macros"
+version_group = "locksley"
+
+[[package]]
+name = "locksley-fmt"
+version_group = "locksley"
+
+[[package]]
+name = "locksley-cli"
+version_group = "locksley"
+
+[[package]]
+name = "locksley-build"
+version_group = "locksley"

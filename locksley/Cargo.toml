@@ -31,7 +31,8 @@ maud = ["dep:maud"]
 # `js!`'s `#(expr)` accept only an `Id` (a declared id, a family member or `Id::new`),
 # no strings, and the block form `#{ .. }` of an element id is an error. A library built on
 # Locksley must not enable it: Cargo unifies features, so it would bind every user of the
-# library. Without it these values stay permissive.
+# library. Without it these values stay permissive. (The planned value checks reuse it for
+# URL attributes; see docs/changes/value-checks.md.)
 strict-values = []
 
 [dependencies]

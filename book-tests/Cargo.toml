@@ -1,0 +1,26 @@
+[package]
+name = "locksley-book-tests"
+description = "The book's examples as doctests, and the checks that keep the book in sync."
+version = "0.0.0"
+license.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+# `just test` runs the doctests once with it: then only the `strict-values` chapter is a
+# doctest (the README and the other chapters show the permissive default).
+strict-values = ["locksley/strict-values"]
+
+[dependencies]
+locksley = { path = "../locksley", features = ["axum", "datastar", "typed-routing"] }
+locksley-build = { path = "../build" }
+
+[dev-dependencies]
+# The axum how-to's handlers and typed routes (the `TypedPath` derive names `axum`).
+axum = { version = "0.8.9", default-features = false }
+axum-extra = { version = "0.12.6", default-features = false, features = ["typed-routing"] }
+serde = { version = "1.0.230", features = ["derive"] }
+
+[lints]
+workspace = true

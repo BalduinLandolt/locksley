@@ -414,6 +414,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "locksley-book-tests"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "axum-extra",
+ "locksley",
+ "locksley-build",
+ "serde",
+]
+
+[[package]]
 name = "locksley-build"
 version = "0.0.1"
 dependencies = [

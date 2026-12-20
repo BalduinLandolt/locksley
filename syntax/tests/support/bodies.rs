@@ -1,6 +1,6 @@
-//! Template sources shared by the round-trip, check and trivia tests: the hand-written
-//! corpus, every `html!` / `html_lazy!` body in the ported runtime tests, and the
-//! formatter corpus's examples.
+//! Template sources shared by the round-trip, check, trivia and formatter tests: the
+//! hand-written corpus, every `html!` / `html_lazy!` body in the ported runtime tests and
+//! the book, and the formatter corpus's examples.
 
 use std::{
     fs,
@@ -65,8 +65,9 @@ fn collect_bodies(tokens: TokenStream, source: &str, bodies: &mut Vec<String>) {
     }
 }
 
-/// Every template body in `locksley/tests/*.rs`, `locksley/tests/compile_fail/*.rs`
-/// and `locksley/tests/compile_fail_datastar/*.rs`, as `(name, body)`.
+/// Every template body in `locksley/tests/*.rs`, `locksley/tests/compile_fail/*.rs`,
+/// `locksley/tests/compile_fail_datastar/*.rs` and the book's Rust blocks, as
+/// `(name, body)`.
 pub fn ported_test_bodies() -> Vec<(String, String)> {
     let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../locksley/tests");
     let mut files = rust_files(&tests);
@@ -74,9 +75,88 @@ pub fn ported_test_bodies() -> Vec<(String, String)> {
     files.extend(rust_files(&tests.join("compile_fail_datastar")));
     assert!(files.len() >= 15, "ported tests missing: {files:?}");
 
-    let all = bodies_of(files);
+    let mut all = bodies_of(files);
     assert!(all.len() >= 100, "only {} template bodies found", all.len());
+
+    let mut book = Vec::new();
+    for (name, source) in book_rust_blocks() {
+        let tokens: TokenStream = source
+            .parse()
+            .unwrap_or_else(|error| panic!("{name}: lex error {error}"));
+        let mut bodies = Vec::new();
+        collect_bodies(tokens, &source, &mut bodies);
+        for (index, body) in bodies.into_iter().enumerate() {
+            book.push((format!("{name} body {index}"), body));
+        }
+    }
+    assert!(
+        book.len() >= 25,
+        "only {} template bodies in the book",
+        book.len()
+    );
+    all.extend(book);
     all
+}
+
+/// The Rust blocks of the book's chapters (`book/src/**/*.md`: every ```` ```rust ````
+/// fence, also with `compile_fail`, `no_run` or `ignore`), with the lines rustdoc hides
+/// shown (`# x` is `x`, `## x` is `# x`), as `(name, source)`.
+pub fn book_rust_blocks() -> Vec<(String, String)> {
+    fn markdown_files(dir: &Path, files: &mut Vec<PathBuf>) {
+        let entries =
+            fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
+        for entry in entries {
+            let path = entry.expect("directory entries are readable").path();
+            if path.is_dir() {
+                markdown_files(&path, files);
+            } else if path.extension().is_some_and(|extension| extension == "md") {
+                files.push(path);
+            }
+        }
+    }
+
+    let mut files = Vec::new();
+    let book = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../book/src");
+    markdown_files(&book, &mut files);
+    files.sort();
+    assert!(files.len() >= 20, "book chapters missing: {files:?}");
+
+    let mut blocks = Vec::new();
+    for path in files {
+        let text = fs::read_to_string(&path).expect("chapters are UTF-8");
+        // The open block: whether it is Rust, and its lines.
+        let mut current: Option<(bool, Vec<&str>)> = None;
+        for line in text.lines() {
+            if let Some(info) = line.trim().strip_prefix("```") {
+                match current.take() {
+                    Some((true, lines)) => {
+                        let name = format!("{} block {}", path.display(), blocks.len());
+                        blocks.push((name, lines.join("\n")));
+                    }
+                    Some((false, _)) => {}
+                    None => current = Some((info.split(',').next() == Some("rust"), Vec::new())),
+                }
+            } else if let Some((_, lines)) = current.as_mut() {
+                let trimmed = line.trim_start();
+                let shown = if trimmed == "#" {
+                    ""
+                } else if trimmed.starts_with("##") {
+                    &trimmed[1..]
+                } else if let Some(hidden) = trimmed.strip_prefix("# ") {
+                    hidden
+                } else {
+                    line
+                };
+                lines.push(shown);
+            }
+        }
+    }
+    assert!(
+        blocks.len() >= 35,
+        "only {} Rust blocks in the book",
+        blocks.len()
+    );
+    blocks
 }
 
 /// Every template body in the formatter corpus's examples

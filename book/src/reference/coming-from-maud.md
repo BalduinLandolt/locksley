@@ -1,0 +1,147 @@
+# Coming from Maud
+
+Locksley's template syntax is Maud 0.28's, and the runtime keeps Maud's names (`html!`,
+`Html`, `ToHtml`). Moving from Maud is a path change (`maud::` to `locksley::`) plus the
+rules on this page. In short:
+
+- Literal classes and ids are checked constants: `.book-list` is `class::BOOK_LIST`,
+  `#page-title` is `id::PAGE_TITLE`, from the `class` and `id` modules in scope. The app
+  generates `class` (for example in `build.rs` from its CSS); ids are declared with
+  `locksley::ids! { page-title, .. }` in a module named `id`.
+- Ids can be families with typed holes (`ids! { book-(i64) }`), written `#book-(id)` in
+  templates and `id!{book-(id)}` in Rust code (braces: rustfmt rewrites `id!(..)`).
+- Names follow `[a-z][a-z0-9-]*`; anything else is quoted and unchecked (`."md:flex"`,
+  `# "X"`; Rust 2024 needs the space after `#`).
+- An element's `#id` and `.class`es come before its named attributes (Maud allows any
+  order). `id` and `class` attributes take no string literals, and splices of constants
+  (`.(class::X)`) are errors with the literal form as the fix.
+- Id-reference attributes (`for`, `aria-labelledby`, ...) take ids, never strings: `#x`
+  for one, `(#a #b)` for a list.
+- With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
+  (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
+  expressions, never strings. Non-Datastar data attributes are quoted:
+  `"data-theme"="dark"`.
+- The feature `strict-values` (applications only) makes `#(expr)`, `#{ .. }` and `js!`'s
+  `#(expr)` take an `Id` only. Without it they accept strings, as Maud does.
+
+Each row below is either **enforced** (the macro or rustc rejects the wrong form; the
+row quotes the start of the error and names the trybuild case under `locksley/tests/`
+that pins it) or a **convention** (nothing checks it yet). The Datastar rows assume the
+feature `datastar`.
+
+## Maud and HTML habits
+
+| Wrong | Right | Check |
+|---|---|---|
+| `div.(class::BOOK_LIST)` | `div.book-list` | **enforced**: "write `.book-list` instead of `.(class::BOOK_LIST)`" (`compile_fail/splice-of-constant.rs`) |
+| `input #(id::NEW_TITLE);` | `input #new-title;` | **enforced**: "write `#new-title` instead of `#(id::NEW_TITLE)`" (`compile_fail/splice-of-constant.rs`) |
+| `label for=(id::NEW_TITLE)` | `label for=#new-title` | **enforced**: "write `for=#new-title` instead of `for=(id::NEW_TITLE)`" (`compile_fail/splice-of-constant.rs`) |
+| `p id="legacy"`, `p class="panel lead"` | `p #legacy`, `p.panel.lead` | **enforced**: "write ids with `#name`", "write classes with `.name`" (`compile_fail/id-attribute-literal.rs`) |
+| `p title="Note" .lead` | `p.lead title="Note"` | **enforced**: "`.lead` comes after the attribute `title`" (`compile_fail/order-class-after-attribute.rs`) |
+| `br /` | `br;` | **enforced**: "void elements must use `;`, not `/`" (`compile_fail/void-element-slash.rs`) |
+| `if late { .. }` | `@if late { p { "Delayed" } }` | **enforced**: "found keyword `if`" (`compile_fail/keyword-without-at.rs`) |
+| `div.(if open { class::OPEN } else { class::CLOSED })` | `div.open[open].closed[!open]` | convention (only a bare constant path is caught) |
+| `p #(Id::new("legacy"))` | `p #legacy` | convention (a constant id belongs in `ids!`) |
+| `p #(format!("book-{id}"))` | `p #book-(id)` | convention (a planned lint); an error under `strict-values` |
+| `p #(id::book__(id))` | `p #book-(id)` | **enforced**: "write `#book-(1)` instead of `#(id::book__(1))`" (`compile_fail/id-family-splice-of-call.rs`) |
+
+## Id references
+
+| Wrong | Right | Check |
+|---|---|---|
+| `label for="new-title"` | `label for=#new-title` | **enforced**: "`for` takes an id, not a string" (`compile_fail/id-ref-string-literal.rs`) |
+| `section aria-labelledby=#books-title #books-hint` | `section aria-labelledby=(#books-title #books-hint)` | **enforced**: "comes after the attribute `aria-labelledby`", "a list of ids is written in parentheses" (`compile_fail/order-id-after-attribute.rs`) |
+| `p aria-describedby=(#title-hint)` | `p aria-describedby=#title-hint` | **enforced**: "a single id is written without parentheses" (`compile_fail/id-list-single-item.rs`) |
+| `label for=#(row_id)` | `label for=(row_id)` | **enforced**: "write `for=(x)` for a single spliced id" (`compile_fail/id-list-single-splice.rs`) |
+| `label for=(#new-title #title-hint)` | `label for=#new-title` | **enforced**: "`for` takes one id, not a list" (`compile_fail/id-list-on-single-id-attribute.rs`) |
+| `p title=#title-hint` | `p title=(hint)` | **enforced**: "are only for id-reference attributes" (`compile_fail/id-ref-wrong-attribute.rs`) |
+| `label for=(row.as_str())` | `label for=(Id::new(&row))` | **enforced**: "id-reference attributes take an `Id`, not `&str`" (`compile_fail/id-ref-not-id.rs`) |
+
+## Quoted escape hatches only when needed
+
+A quoted name is unchecked. Use it only for a name the naming rule cannot express (a
+utility class with `:`, an id from elsewhere with upper case) or for a data attribute
+that is not Datastar's.
+
+| Wrong | Right | Check |
+|---|---|---|
+| `div."panel"`, `p # "books"` | `div.panel`, `p #books` | convention (works, but skips the check) |
+| `div.md:flex` | `div."md:flex"` | **enforced**: "mixes bare and quoted parts or contains `:`" (`compile_fail/class-name-unchecked.rs`) |
+| `p #"Legacy-Note"` | `p # "Legacy-Note"` | **enforced** by rustc: "invalid string literal" (Rust 2024 reserves `#"`) (`compile_fail/id-quoted-without-space.rs`) |
+| `html data-theme=(theme)` | `html "data-theme"=(theme)` | **enforced**: "unknown Datastar attribute `data-theme`" (`compile_fail_datastar/datastar-unknown-name.rs`) |
+| `button "data-on:click"="save()"` | `button data-on:click=(save)` | convention (a quoted Datastar name skips name and type checks) |
+
+## Datastar names and values
+
+| Wrong | Right | Check |
+|---|---|---|
+| `p data-show="$open"` | `p style="display: none" data-show=js!{ $open }` | **enforced**: "Datastar values are typed: `data-show` takes `js!{ .. }`, not a string literal" (`compile_fail_datastar/datastar-string-literal.rs`) |
+| `p data-show=("$open")`, `p data-text=(format!(..))` | `p data-text=js!{ $title }` | **enforced**: "`data-show` and `data-class:*` take a condition", "`data-text` and `data-style:*` take text or a number" (`compile_fail_datastar/datastar-value-type.rs`) |
+| `html data-nonce="abc"` | `html data-nonce=(nonce)` | **enforced**: "`data-nonce` takes the request's nonce, not a string literal" (`compile_fail_datastar/datastar-string-literal.rs`) |
+| `button data-on-click=(save)` | `button data-on:click=(save)` | **enforced**: "unknown Datastar attribute `data-on-click`", "did you mean `data-on:click`?" (`compile_fail_datastar/datastar-unknown-name.rs`) |
+| `div data-on:keyDown=(close)` | `div data-on:keydown=(close)` | **enforced**: "attribute names are lowercase in the browser (`data-on:keyDown` defines `data-on:keydown`)" (`compile_fail_datastar/datastar-uppercase.rs`) |
+| `div data-on:myEvent=(picked)` | `div data-on:my-event__case.camel=(picked)` | **enforced**: "(`data-on:myEvent` defines `data-on:myevent`)", "`data-on:my-event__case.camel`" (`compile_fail_datastar/datastar-uppercase.rs`) |
+| `input data-bind:newTitle` | `input data-bind:new-title` | **enforced**: "(`data-bind:newTitle` defines `data-bind:newtitle`)", "write the key in kebab-case: `data-bind:new-title`"; a kebab-case key defines `newTitle` (`compile_fail_datastar/datastar-uppercase.rs`) |
+| `input data-bind:title=$title` | `input data-bind=$title` | **enforced**: "`data-bind` takes a key or a value, not both" (`compile_fail_datastar/datastar-value-presence.rs`) |
+| `p data-show {}` | `p style="display: none" data-show=js!{ $open }` | **enforced**: "`data-show` needs a value" (`compile_fail_datastar/datastar-value-presence.rs`) |
+| `div data-ignore=(x)` | `div data-ignore` | **enforced**: "`data-ignore` takes no value" (`compile_fail_datastar/datastar-value-presence.rs`) |
+| `div data-ignore__self .card` | `div.card data-ignore__self` | **enforced**: "`__self` takes no tags" (`compile_fail_datastar/datastar-order.rs`) |
+| `button data-on:click__throttle.1.5s=(save)` | `button data-on:click__throttle.1500ms=(save)` | **enforced**: "`1.5s` cannot be a modifier tag" (`compile_fail_datastar/datastar-float-tag.rs`) |
+| `input data-on:input__debounse.300ms=(search)` | `input data-on:input__debounce.300ms=(search)` | **enforced**: "`__debounse` is not a modifier of `data-on`" (`compile_fail_datastar/datastar-modifiers.rs`) |
+| `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
+| `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | convention: compiles, but listens to a DOM event named `interval` that never fires |
+| `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | convention: same mistake |
+| `p data-show=js!{ $open }` alone | `p style="display: none" data-show=js!{ $open }` | convention: avoids a flash before Datastar runs ([attributes](https://data-star.dev/reference/attributes#data-show)) |
+
+`data-on-interval`, `data-on-intersect` and `data-on-signal-patch` are plugins of their
+own in 1.0.5. The bundle splits a name at the first `__`, then at the first `:`, so
+`data-on:interval` is the plugin `on` with the event `interval`, and `data-on-interval`
+is the plugin `on-interval`. Locksley does not check `data-on` keys against event names.
+
+## `js!` values and signals
+
+| Wrong | Right | Check |
+|---|---|---|
+| `p data-show=js!{ $pop === "x" }` | `p data-show=js!{ $pop == "x" }` | **enforced**: "write `==`: `js!` always renders `===`" (`compile_fail_datastar/js-triple-equals.rs`) |
+| `p data-show=js!{ $count == "3" }` | `p data-show=js!{ $count == 3 }` | **enforced**: "js!: cannot compare `Num` with" (`compile_fail_datastar/js-kinds.rs`) |
+| `button data-on:click=js!{ if $pop { $pop = "" } }` | `button data-on:click=js!{ if $pop != "" { $pop = "" } }` | **enforced**: "js!: a condition is a `Bool`" (`compile_fail_datastar/js-kinds.rs`) |
+| `p data-show=js!{ $pop }` | `p data-show=js!{ $pop != "" }` | **enforced**: "`data-show` and `data-class:*` take a condition" (`compile_fail_datastar/js-attribute-kinds.rs`) |
+| `p data-show=js!{ if $open { $pop = "" } }` | `p data-show=js!{ $open }` | **enforced**: "takes one value, not statements" (`compile_fail_datastar/js-block-in-value.rs`) |
+| `div data-style:left=js!{ $menu_x + 8 }` | `data-style:left=js!{ @menuLeft($menu_x) }` | **enforced**: "`+` is not part of `js!`" (`compile_fail_datastar/js-operators.rs`) |
+| `button data-on:click=js!{ document.getElementById(trigger).focus() }` | `button data-on:click=js!{ @focusId(trigger) }` | **enforced**: "is JavaScript's global, not available in `js!`" (`compile_fail_datastar/js-global.rs`) |
+| `input data-on:keydown=js!{ evt.target.blur() }` | `input data-on:keydown=js!{ if evt.key == "Enter" { el.blur() } }` | **enforced**: "is not in `js!`'s table for evt" (`compile_fail_datastar/js-members.rs`) |
+| `button data-on:click=js!{ (format!("$title = '{name}'")) }` | `button data-on:click=js!{ $title = name }` | **enforced**: "is a value, not a statement" (`compile_fail_datastar/js-value-as-statement.rs`) |
+| `div data-on-intersect=js!{ @get(Route::Search) }` | `div data-on-intersect=js!{ @get(Route::Search, signals = none) }` | **enforced**: "`@get` states which signals it sends" (`compile_fail_datastar/js-actions.rs`) |
+| `input data-bind=$titel` | `input data-bind=$title` | **enforced** by rustc: "cannot find value `titel` in module `signal`" (`compile_fail_datastar/js-data-bind.rs`) |
+| `#[serde(rename_all = "camelCase")]` on a signals struct | `#[derive(Default, Signals)]` with the field names as signal names | **enforced**: "would make the signal name differ from the field name" (`compile_fail_datastar/signals-serde-rename.rs`) |
+| an `Option<String>` signal field | a String field, empty for none | **enforced**: "`derive(Signals)` does not support `Option<String>`" (`compile_fail_datastar/signals-unsupported-type.rs`) |
+| a signal that no `js!` uses | `#[signals(server)]` on a field only the server reads | **enforced** under `-D warnings`: "is never used" (`compile_fail_datastar/signals-unused.rs`) |
+| a patch struct with a field no signal declares, or of another kind | `#[signals(patch)]` | **enforced**: "cannot find value `popp` in module `signal`", "this patch field is a" (`compile_fail_datastar/signals-patch.rs`) |
+
+`$name` is `signal::name` and `#name` is `id::NAME`, resolved where the template is
+written; an identifier starts a Rust value, never a JavaScript variable. The
+[js! reference](js.md) has the whole grammar.
+
+## User text in an expression
+
+Never splice user text into an expression. Wrapped in an app `Expression` type (an
+object form) it compiles, and it is still script injection:
+
+```rust
+# use std::fmt;
+# use locksley::html;
+# struct Classes(String);
+# impl fmt::Display for Classes {
+#     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+#         f.write_str(&self.0)
+#     }
+# }
+# impl locksley::datastar::Expression for Classes {}
+# let user_input = "x";
+// wrong: compiles, and the user's text runs as JavaScript
+let classes = Classes(format!("{{done: $query === '{}'}}", user_input));
+let markup = html! { li data-class=(classes) {} };
+```
+
+Keep the expression's text fixed and carry the value in a signal, patched by the server
+or bound with `data-bind`.

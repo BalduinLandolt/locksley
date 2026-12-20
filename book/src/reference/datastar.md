@@ -1,0 +1,151 @@
+# Datastar attributes
+
+With the feature `datastar`, `html!` knows [Datastar](https://data-star.dev/) 1.0.5
+([attribute reference](https://data-star.dev/reference/attributes)):
+
+```rust
+# use locksley::{Signals, html, js};
+# #[derive(Default, Signals)]
+# pub(crate) struct PageSignals { pub pop: String, pub title: String }
+# mod signal { pub(crate) use super::page_signals::*; }
+# fn main() {
+# let toggle = js! { $pop = $pop == "menu" ? "" : "menu" };
+# let close = js! { $pop = "" };
+# let theme = "dark";
+let markup = html! {
+    button data-on:click__debounce.500ms=(toggle) { "Menu" }
+    div data-on:keydown__window=(close) {}
+    input data-bind=$title;
+    html "data-theme"=(theme) {}
+};
+# assert!(markup.into_string().ends_with(r#"<html data-theme="dark"></html>"#));
+# }
+```
+
+The table follows Datastar 1.0.5; a bump to a newer release goes through
+`just datastar-extract <version>` (see `CONTRIBUTING.md`).
+
+## Names
+
+- **Every `data-*` name is Datastar's.** A name that starts with `data-` (any case) is
+  checked against the table: unknown names are errors with a did-you-mean
+  (`data-txt` -> `data-text`, `data-on-click` -> `data-on:click`). A data attribute
+  that is not Datastar's is written with a quoted name and is not checked:
+  `"data-theme"="dark"`.
+- **Names keep Datastar's spelling, unquoted.** Keys follow `:` (`data-on:click`,
+  `data-style:--menu-x`); modifiers follow `__` and their tags `.`, without quotes:
+  `data-on:input__debounce.300ms.leading`. Quoting a part (`data-on:"click"`) is an
+  error. The macro checks required and forbidden keys (`data-on` needs one, `data-show`
+  takes none), the modifiers of each attribute and their tags (a time such as `300ms`,
+  `1s` or `500` first, then flags; `__threshold.25`; `__case.camel`; one name for
+  `__prop.value`, one or more for `__event.change.input`), that no modifier repeats, and
+  whether a value is needed (`data-show`), forbidden (`data-ignore`) or exclusive with a
+  key (`data-bind:title` or `data-bind=(name)`).
+- **Lowercase only.** Browsers lowercase attribute names, so `data-on:keyDown` would
+  listen to `keydown` and `data-signals:myKey` define `mykey`. Upper case is an error,
+  and the fix depends on how the attribute converts its key:
+  - `data-bind`, `data-computed`, `data-indicator`, `data-ref` and `data-signals`
+    convert the key to camelCase by default, so the kebab-case key is enough:
+    `data-signals:my-key` defines `myKey` (`__case.pascal` for `MyKey`).
+  - `data-on` leaves the key as is, and DOM event names are case-sensitive: write the
+    lowercase event, `data-on:keydown`. Only a custom camelCase event needs
+    `data-on:my-event__case.camel`.
+  - `data-class` leaves the key as is: `data-class:is-open__case.camel` for the class
+    `isOpen`.
+  - `data-style` and `data-attr` use the key as written: CSS properties and attribute
+    names are kebab-case (`data-style:background-color`, `data-attr:aria-label`). A
+    case-sensitive attribute name (an SVG attribute `viewBox`) cannot be a key; use the
+    object form, `data-attr=(expr)`. Custom properties are case-sensitive too, and
+    Datastar 1.0.5 cannot set one with upper case in either form (the `data-style`
+    object form lowercases its keys): name them in kebab-case (`--menu-x`).
+  - `__prop` names are kebab-case too: Datastar converts `__prop.value-as-number` to
+    `valueAsNumber`.
+- **A `.` after a modifier or a key continues a `data-` name.** In a name that starts
+  with a bare `data-`, once a `:` or a `__` has appeared, a `.` continues the name:
+  modifier tags (`__debounce.300ms.leading`) and signal paths in keys
+  (`data-bind:form.title`, `data-signals:form.user.name=(e)`; Datastar keeps the dots
+  and sets nested signals). Classes come before attributes, so write them first:
+  `div.card data-ignore__self`. Written after, `.card` is part of the name, with or
+  without the feature: with `datastar`, `div data-ignore__self .card` is an error
+  ("`__self` takes no tags", with a help that states the rule), and so is a `.` in a
+  key that is not a signal (`data-on:click .card`); without the feature nothing reports
+  it and the attribute renders as `data-ignore__self.card`. On a signal key it is a
+  valid path (`data-indicator:busy .card` is the signal `busy.card`), and after
+  `__event`, which takes a list of event names, it is one more event. A float tag such
+  as `__throttle.1.5s` is a syntax error (Rust lexes `1.5s` as one number); write
+  `1500ms`.
+- **Fully quoted or not at all.** Only a name that is one quoted literal
+  (`"data-on:click"`) is unchecked; a partly quoted one (`"data"-on:click`,
+  `"data-on":click`, `data-on:"click"`) is an error.
+- `data-on-interval`, `data-on-intersect` and `data-on-signal-patch` are plugins of their
+  own: `data-on:interval` compiles but listens to a DOM event named `interval`, which
+  never fires. Keys are not checked against anything (event names, classes in
+  `data-class:x`, signal names in `data-bind:x`).
+
+## Values
+
+A value is `js!{ .. }` (parsed by `html!` itself; see [js! reference](js.md)), a signal
+`$name` (`data-bind`, `data-indicator`, `data-ref`), a splice `(expr)` or an option
+`[option]` (rendered only for `Some`); string literals and blocks are errors. The value
+goes through the trait of the attribute's kind, in `locksley::datastar`:
+
+| Attribute | Value trait |
+|---|---|
+| `data-on:*`, `data-on-*`, `data-init`, `data-effect` | `StatementValue`: a `js!` value of any kind |
+| `data-show`, `data-class:*` | `ConditionValue`: a `Bool` |
+| `data-text`, `data-style:*` | `TextValue`: a `Str` or a `Num` |
+| `data-attr:*`, `data-computed:*`, `data-signals:*` | `AttrValue`: any value kind; on a boolean ARIA state such as `data-attr:aria-expanded`, `AriaValue`, which renders a `Bool` as `String(..)` |
+| `data-attr`, `data-class`, `data-style`, `data-computed` (the object forms without a key), `data-json-signals`, `data-on-signal-patch-filter` | `Expression`: the app's own type (`js!` has no grammar for an object) |
+| `data-bind`, `data-indicator`, `data-ref` (without a key) | `SignalName`: `$name`, or a `js::Signal` |
+| `data-signals` (without a key) | `Signals`: a struct with `derive(Signals)` |
+| `data-nonce`, `data-preserve-attr` | any `Display` value, escaped (not `Html`) |
+
+- The value traits other than `Expression`, `SignalName` and `Signals` take only `js!`
+  values.
+- `Expression`, `SignalName` and `Signals` are markers with `Display` as supertrait,
+  implemented by the app for its own types (`impl Expression for Expr {}`; references to
+  them work too). Locksley renders the text escaped, so a value cannot break out of the
+  attribute. Nothing is implemented for strings, so `data-show=("$open")` does not
+  compile; the error points at the value.
+- `data-signals` needs a value in both forms: without one, `data-signals:open` deletes
+  the signal and `data-signals` does nothing.
+- `data-nonce` does not take a string literal (a fixed nonce defeats the CSP);
+  `data-preserve-attr` takes one (attribute names, no code). Both render the `Display`
+  text escaped, never through `ToHtml`, so an `Html` value does not compile there.
+  Datastar reads `data-nonce` only on `<html>`; Locksley does not check the element.
+
+```rust
+use std::fmt;
+
+use locksley::{datastar::Expression, html};
+
+/// The classes of a row, as Datastar's object form.
+struct RowClasses;
+
+impl fmt::Display for RowClasses {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("{done: $done, late: $late}")
+    }
+}
+
+impl Expression for RowClasses {}
+
+# fn main() {
+let markup = html! { li data-class=(RowClasses) { "Row" } };
+assert_eq!(
+    markup.into_string(),
+    r#"<li data-class="{done: $done, late: $late}">Row</li>"#,
+);
+# }
+```
+
+Keep an `Expression`'s text fixed: Locksley escapes it for HTML only, so text built with
+`format!` from user input is still script ([Datastar with Locksley](../explanation/datastar-with-locksley.md#security)).
+
+## The feature is per build
+
+A Cargo feature enabled by any crate in a build is on for every crate in that build, so
+once one crate enables `locksley/datastar`, every `html!` in the build checks `data-*`
+names. That is the intended model (one app, one Datastar version); a crate that must
+stay unchecked writes quoted names. The table lives in `locksley_syntax::datastar`;
+tools turn the rules on with `CheckOptions { datastar: true }`.

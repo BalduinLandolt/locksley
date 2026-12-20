@@ -1,0 +1,23 @@
+[book]
+title = "Locksley"
+description = "HTML templates for Rust with compile-time checks, derived from Maud."
+language = "en"
+src = "src"
+
+[rust]
+edition = "2024"
+
+[output.html]
+site-url = "/locksley/"
+git-repository-url = "https://github.com/BalduinLandolt/locksley"
+edit-url-template = "https://github.com/BalduinLandolt/locksley/edit/main/book/{path}"
+
+# The examples need Locksley, which the Rust playground does not have. They are
+# doctests of `book-tests` instead.
+[output.html.playground]
+runnable = false
+
+# llms.txt, llms-full.txt and one .md per chapter, written next to the HTML.
+[output.llms]
+merge-into-html = true
+preamble = "llms-preamble.md"

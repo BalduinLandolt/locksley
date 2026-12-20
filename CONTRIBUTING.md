@@ -1,0 +1,97 @@
+# Contributing
+
+Locksley is pre-release; the syntax still changes. Issues and PRs are welcome. For
+anything larger than a fix, open an issue first.
+
+## Setup
+
+- Rust: rustup reads `rust-toolchain.toml` (the exact version matters: trybuild's
+  `.stderr` files depend on it). With Nix, `nix develop` gives the same toolchain and
+  the tools.
+- Tools: `just`, `cargo-nextest`, `cargo-deny`; for the book `mdbook` 0.5 and
+  `mdbook-llms`. The dev shell has all but `mdbook-llms` (not in nixpkgs); install it
+  with `cargo install --locked mdbook-llms@0.4.1`.
+- `just check-all` runs CI's check and test jobs (CI also builds the book, checks the
+  MSRV and packages the crates). [AGENTS.md](AGENTS.md) lists the other commands.
+
+## Snapshots
+
+- Formatter corpus and stub fixtures: `just bless` (or
+  `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt`, `-p locksley-build`).
+- trybuild `.stderr` files: `just bless` (it runs `TRYBUILD=overwrite` over the workspace,
+  `locksley` and the `build` fixture crate, also with `--all-features` for the
+  `strict-values` cases).
+
+Review the diff of every rewritten file before committing it. The corpus inputs are
+hand-written; never run `locksley fmt` over them.
+
+## Bumping Datastar
+
+The `datastar` feature checks against one Datastar release. The repository holds no
+Datastar code, only facts read from the release bundle in
+`syntax/tests/data/datastar.facts`. To move to a new release:
+
+1. `just datastar-extract <version>` downloads the bundle (jsDelivr, tag `v<version>`)
+   and rewrites the facts file.
+2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `label`) until
+   `cargo nextest run -p locksley-syntax --test datastar_table` passes. Modifiers are
+   not in the facts; check them against the bundle by hand.
+3. Re-bless (`just bless`) if messages changed, and update the book's version mentions.
+
+## Git workflow
+
+- One branch per issue or change; no direct pushes to `main`.
+- Rebase merge, linear history: every commit lands on `main`, so each one builds and
+  passes the tests. A PR has a few polished commits; fix review findings with
+  `git commit --fixup=<sha>` and autosquash before merge
+  (`git rebase -i --autosquash main`).
+- [Conventional Commits](https://www.conventionalcommits.org/) are required: release-plz
+  derives the changelog and the version bump from them. A subject is
+  `type(scope): text`, scope optional, at most 72 characters; types `feat`, `fix`,
+  `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. `scripts/check-commits.sh`
+  checks every commit of a PR and the PR title; `fixup!`, `squash!` and `amend!`
+  commits and bare `wip` subjects fail it.
+- Outside contributions with messy commits may be squash-merged instead (the maintainer
+  adds the `squash` label); the PR title then becomes the commit and must be a
+  Conventional Commit subject.
+- CI must be green before merge.
+- GitHub Actions are pinned to a full commit SHA with the release as a comment
+  (`uses: owner/action@<sha> # v1.2.3`). Bump them deliberately, in a `ci:` commit, and
+  resolve the SHA from the release tag.
+
+## Changes and plans
+
+Larger work follows three layers:
+
+1. [ROADMAP.md](ROADMAP.md) gives the direction.
+2. GitHub issues hold the concrete work, in milestones.
+3. When work starts, the issue gets a plan in `docs/changes/<name>.md`, landed as its
+   own small docs PR in which open questions are answered. The implementation PR links
+   and closes the issue; its last commit moves the plan's decisions to
+   `docs/decisions/`, updates the book and ARCHITECTURE.md, and deletes the plan.
+
+Finding an old plan:
+
+```sh
+git log --diff-filter=D --oneline -- docs/changes/   # commits that deleted a plan
+git show <commit>^:docs/changes/<name>.md            # the plan as it was
+```
+
+## Comments and docs
+
+- No `TODO`/`FIXME`, commented-out code or change history in comments
+  (`just check-comments`). A comment states what the code cannot: an external
+  constraint with its link, an invariant, a keep-in-sync note.
+- API docs: one summary sentence plus what callers need (`# Errors`, `# Panics`, an
+  example). Explanations belong in the book.
+- No em-dashes; English, short, factual.
+
+## Releases
+
+release-plz keeps a release PR open; merging it tags `<crate>-vX.Y.Z` and publishes all
+six crates together. Only the maintainer merges release PRs.
+
+## AI use
+
+Locksley is developed with AI coding agents, under review. If you used one for a PR,
+say so in the PR description; you remain responsible for every line.

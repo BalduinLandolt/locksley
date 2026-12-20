@@ -1,0 +1,143 @@
+# Architecture
+
+This document describes the high-level structure of Locksley: where things are and what
+must stay true. User documentation is the book (`book/`); decisions and their reasons
+are in `docs/decisions/`.
+
+## Bird's-eye view
+
+A template is Rust tokens inside `html! { .. }`. The proc macro parses them into an
+AST, runs the check pass, and generates Rust that writes the HTML into a `String`:
+
+```
+tokens -> parse (locksley-syntax) -> check (locksley-syntax) -> codegen (locksley-macros)
+       -> Rust that calls the runtime (locksley)
+```
+
+Most checks are not done by the macro itself. A literal class `.book-list` becomes a
+reference to `class::BOOK_LIST`, `#page-title` to `id::PAGE_TITLE`, a Datastar value to
+a call bounded by a value trait, `@name(..)` in `js!` to a generated stub
+`action::name`. rustc then reports a misspelling, a wrong kind or a wrong arity at the
+template's span. The macro reads no files; the app provides the `class` module (from its
+CSS), the `id` module (`ids!`), the `signal` module (`derive(Signals)`) and the `action`
+module (`locksley-build` from its JS files).
+
+The same parser serves the tools: the formatter and the CLI parse source text with
+trivia (comments, whitespace) and print it back losslessly.
+
+## Crates
+
+```
+locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
+locksley-build (standalone, on oxc)
+```
+
+- `locksley-syntax` (`syntax/`): AST, parser with error recovery, diagnostics, printer,
+  the check pass and every table. A plain library on `proc-macro2`, `syn` and `quote`,
+  never on the compiler's `proc_macro`, so tools can use it. No features: callers choose
+  the Datastar rules with `CheckOptions::datastar`.
+- `locksley-macros` (`macros/`): the macro entry points and code generation. Not used
+  directly; `locksley` re-exports it.
+- `locksley` (`locksley/`): the runtime (`Html`, `ToHtml`, `Output`, `Id`, escaping,
+  `axum`, the Datastar value traits, `js`). It never depends on `locksley-syntax`.
+  Generated code refers to it as `::locksley`.
+- `locksley-fmt` (`fmt/`): the formatter as a library.
+- `locksley-cli` (`cli/`): the `locksley` binary.
+- `locksley-build` (`build/`): a library for an app's `build.rs` that reads the app's JS
+  action files with oxc and writes one Rust stub per export. The only crate on oxc.
+- `locksley-book-tests` (`book-tests/`, unpublished): includes the README and each book
+  chapter as a doctest, so `cargo package` never needs `book/`.
+
+## Code map
+
+- `syntax/src/parse.rs`, `ast.rs`, `print.rs`, `trivia.rs`: grammar, tree, lossless
+  printing. Two modes: macro mode (compiler tokens, no trivia) and tools mode (text
+  lexed by `proc-macro2` with span locations, trivia attached).
+- `syntax/src/check.rs`, `check/table.rs`: every compile error that is not rustc's
+  (naming, ordering, id references, Datastar names, keys and modifiers).
+- `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
+  function names, the id-reference attribute tables.
+- `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
+  `ARIA_BOOLEAN_STATES`.
+- `syntax/src/js.rs`: the `js!` grammar, member tables (`EVT_MEMBERS`, ...), reserved
+  globals, mode rules.
+- `macros/src/generate.rs`: `html!` codegen; `js_gen.rs`: `js!` codegen (shared by the
+  standalone macro and `attr=js!{ .. }`); `signals.rs`: `derive(Signals)`;
+  `family.rs`: id families.
+- `locksley/src/lib.rs`: runtime and `macro_private` (the functions generated code
+  calls); `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, `Signal`, `Call`,
+  `Route`.
+- `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check.
+- `build/src/analyze.rs`, `jsdoc.rs`: accepted JS forms and JSDoc kinds; `lib.rs`: the
+  stub text.
+
+Where to change X:
+
+- **A Datastar attribute or modifier:** `DATASTAR` in `syntax/src/datastar.rs`, then
+  `syntax/tests/datastar_table.rs` compares it with the facts of the pinned release
+  (`syntax/tests/data/datastar.facts`, from `just datastar-extract <version>`).
+- **A `js!` member** (`evt.*`, `el.*`, string method): the tables in `syntax/src/js.rs`;
+  codegen in `macros/src/js_gen.rs` and the runtime enum in `locksley/src/js.rs`.
+- **A formatter rule:** `fmt/src/layout.rs`, a case in `fmt/tests/rules.rs`, re-bless
+  the corpus, and the book's "Formatting" chapter.
+- **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
+  `locksley/tests/compile_fail*/`, a case in `syntax/tests/check.rs`.
+- **An id-reference attribute:** the tables in `syntax/src/names.rs`.
+
+## Invariants
+
+- `locksley-syntax` never depends on `proc_macro`. Inside the proc macro, parse with
+  `parse_tokens`, never `parse_str`.
+- Lossless printing: every token the parser consumes stays in the AST and leaves keep
+  their trivia, so `print(parse_str(s)) == s` (`syntax/tests/round_trip.rs`).
+- Semantic checks live in `check`, never in the parser: the formatter must parse and
+  format templates that do not compile. The parser accepts ids, classes and attributes
+  in any order and an id list on any attribute; `check` rejects what is wrong.
+- One place per rule: the naming rule, the family function-name scheme and the
+  id-reference tables in `names`; the Datastar table in `datastar`; the `js!` grammar,
+  member tables and modes in `js`; the JS action rules in `build/src/analyze.rs` and
+  `jsdoc.rs`; the stub text in `build/src/lib.rs`. Nothing else duplicates them.
+- No raw text reaches a `Js`: its constructor is private and every hidden constructor
+  the macro calls takes a typed value. The traits that hand text to a `Js`
+  (`AsSignal`, `SignalType`) are sealed. `Js` text comes only from `js!`'s grammar,
+  JSON of Rust values (`;` written as `\u003b`), checked signal names, routes and
+  stubs. `compile_fail_datastar/js-sealed.rs` pins this.
+- Where the check reported an error, codegen emits `::locksley::js::error` of a kind
+  that satisfies every rule, so the check's message stays the only one.
+- Literal classes and ids generate one `const _: () = check_class(class::X, "x");` item
+  each, first in the expansion; the rendered text stays the literal, so static templates
+  stay constants.
+- The two escape functions (`locksley/src/escape.rs`, `macros/src/escape.rs`) are kept
+  in sync.
+- The stub `locksley-build` writes must match what `js!` expands `@name(..)` to and stay
+  rustfmt-clean. JSDoc becomes one line of plain doc text, never Rust doc structure.
+- The formatter changes only whitespace between template tokens and where comments sit.
+  It never adds, removes or reorders a token, never touches bytes outside the replaced
+  `{ .. }` groups, keeps every comment and prints Rust inside templates verbatim. Every
+  result is checked (it parses, has the same tokens and comments, formats to itself);
+  when the check fails the template is left unchanged.
+- `strict-values` only removes impls. With it the same templates compile or fail; it
+  never changes what renders. Libraries built on Locksley must not enable it.
+
+## Testing
+
+- **trybuild** (`locksley/tests/compile_fail*/`, `pass_*/`, the fixture crate's cases):
+  every error message, pinned as `.stderr`. `compile_fail_permissive/` and
+  `pass_permissive/` run without `strict-values`, `compile_fail_strict/` and
+  `pass_strict/` with it, `compile_fail_datastar/` and `pass_datastar/` with `datastar`; the `js!` cases of
+  `strict-values` are in `compile_fail_strict_datastar/` and `pass_permissive_datastar/`.
+- **Render tests** (`locksley/tests/*.rs`): rendered output per rule. Files headed
+  `// Derived from maud-0.28.0` are Maud's suite, edited mechanically only.
+- **Round trip** (`syntax/tests/round_trip.rs`): the template bodies of the test
+  suites, the corpus and the book parse and print back unchanged.
+- **Formatter corpus** (`fmt/tests/corpus/`): hand-written inputs and their expected
+  output, plus idempotence and rustfmt-cleanliness; `fmt/tests/rules.rs` pins single
+  rules.
+- **Stub fixtures** (`build/tests/fixtures/`): JS inputs and expected stubs and errors;
+  `build/fixture-crate/` compiles against real stubs.
+- **Book** (`book-tests/`): the README and each chapter are doctests (the
+  `strict-values` chapter with that feature); sync tests check that enforced
+  rules quote their trybuild output.
+- `locksley` has a self dev-dependency with `datastar`, `maud` and `typed-routing`, so
+  its tests always build with them; the library without features is checked by clippy
+  per feature and `cargo check --no-default-features`.
