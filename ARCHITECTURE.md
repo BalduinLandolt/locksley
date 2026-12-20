@@ -56,7 +56,8 @@ locksley-build (standalone, on oxc)
 - `syntax/src/check.rs`, `check/table.rs`: every compile error that is not rustc's
   (naming, ordering, id references, Datastar names, keys and modifiers).
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
-  function names, the id-reference attribute tables.
+  function names, the id-reference and event handler attribute tables, `value_rule`
+  (how an attribute's value is checked), the quoted attribute name rule.
 - `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
   `ARIA_BOOLEAN_STATES`.
 - `syntax/src/js.rs`: the `js!` grammar, member tables (`EVT_MEMBERS`, ...), reserved
@@ -82,7 +83,7 @@ Where to change X:
   the corpus, and the book's "Formatting" chapter.
 - **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
   `locksley/tests/compile_fail*/`, a case in `syntax/tests/check.rs`.
-- **An id-reference attribute:** the tables in `syntax/src/names.rs`.
+- **An id-reference or event handler attribute:** the tables in `syntax/src/names.rs`.
 
 ## Invariants
 
@@ -93,8 +94,9 @@ Where to change X:
 - Semantic checks live in `check`, never in the parser: the formatter must parse and
   format templates that do not compile. The parser accepts ids, classes and attributes
   in any order and an id list on any attribute; `check` rejects what is wrong.
-- One place per rule: the naming rule, the family function-name scheme and the
-  id-reference tables in `names`; the Datastar table in `datastar`; the `js!` grammar,
+- One place per rule: the naming rule, the family function-name scheme, the
+  id-reference and event handler tables, `value_rule` and the quoted attribute name rule
+  in `names`; the Datastar table in `datastar`; the `js!` grammar,
   member tables and modes in `js`; the JS action rules in `build/src/analyze.rs` and
   `jsdoc.rs`; the stub text in `build/src/lib.rs`. Nothing else duplicates them.
 - No raw text reaches a `Js`: its constructor is private and every hidden constructor
@@ -116,6 +118,13 @@ Where to change X:
   `{ .. }` groups, keeps every comment and prints Rust inside templates verbatim. Every
   result is checked (it parses, has the same tokens and comments, formats to itself);
   when the check fails the template is left unchanged.
+- Attribute values are text: every splice inside a named attribute's value or a class
+  splice goes through `macro_private::attr_text` (bound `AttributeValue`, `Display`),
+  never `render_to!`. This includes the block form of an element id, `#{ .. }`, which is
+  text like any other block value. The exceptions are the typed values (id references,
+  Datastar value traits) and an element's `#(expr)`, which takes its own path
+  (`id_value`: an `Id` under `strict-values`). `compile_fail/attr-markup-value.rs` pins
+  it.
 - `strict-values` only removes impls. With it the same templates compile or fail; it
   never changes what renders. Libraries built on Locksley must not enable it.
 

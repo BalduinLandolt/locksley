@@ -61,13 +61,69 @@ attributes. A nameless element (`.x { .. }`, `#y { .. }`) is a `div`.
   `name` alone (an empty attribute), `name[cond]` (an empty attribute when `cond` holds).
 - `.class[cond]` is a toggled class.
 - Names may contain `-` and `:` (`aria-label`, `xml:lang`). A quoted name
-  (`"data-theme"=(theme)`) is written as is and is not checked.
+  (`"data-theme"=(theme)`) is written as is and is not checked against Locksley's
+  tables, but it must be a valid attribute name ([Attribute values](#attribute-values)).
 - In a name that starts with a bare `data-`, once a `:` or a `__` has appeared, a `.`
   continues the name (`data-on:input__debounce.300ms`, `data-bind:form.title`). In other
   names a `.` ends the name: `xml:lang .x` is an attribute and a misplaced class.
 - `id` and `class` take only `(expr)` or `[option]`; write `#x` and `.x.y` for
   literals ([Classes, ids and id references](classes-and-ids.md)). Attribute names
   compare ASCII-case-insensitively for these rules (`ID`, `Class`).
+
+## Attribute values
+
+An attribute value is text. Every splice in it (`name=(expr)`, `name=[option]`, a splice in
+a block value `name={ "a" (b) }` or in control flow inside one, a class splice `.(expr)`,
+a block element id `#{ "row-" (n) }`)
+renders through `Display` and is escaped. Strings, numbers, `bool`, `Id` and typed routes
+render as they do in text. Markup does not compile: `Html`, `HtmlLazy` and an app type
+that implements only `ToHtml` have no `Display`, and markup written into an attribute could
+end the value and add attributes of its own.
+
+An element's `#(expr)` is the exception: it takes its own path and, with the feature
+`strict-values`, only an `Id` ([Classes, ids and id references](classes-and-ids.md)).
+
+```rust
+# use locksley::html;
+# let title = "Dune & \"Arrakis\"";
+# let count = 3;
+let markup = html! { p title=(title) tabindex=[Some(count)] aria-label={ "Books: " (count) } {} };
+# assert_eq!(
+#     markup.into_string(),
+#     r#"<p title="Dune &amp; &quot;Arrakis&quot;" tabindex="3" aria-label="Books: 3"></p>"#,
+# );
+```
+
+```rust,compile_fail
+# use locksley::html;
+let note = html! { b { "Note" } };
+// error: attribute values are text: `Html` is markup or has no `Display`
+let markup = html! { p title=(note) {} };
+```
+
+A type with both `ToHtml` and `Display` renders its `Display` text in an attribute and its
+`ToHtml` markup in text. An app type that implements only `ToHtml` gets a `Display` impl to
+be used as a value.
+
+**Quoted names** (`"data-theme"=(theme)`) must be attribute names: not empty, and without
+whitespace, control characters, `"`, `'`, `>`, `/` or `=` (`"x onclick"="y"` is an error).
+A quoted name is otherwise unchecked, and it is the way past the rules below.
+
+**Event handlers.** The attributes that the HTML Standard and related specifications list
+as event handler content attributes (`onclick`, `onload`, `onpointerdown`, `ontouchstart`,
+`onanimationend`, ..., and SVG's `onbegin`, `onend`, `onrepeat`;
+compared ASCII-case-insensitively) take a string literal or nothing: `onclick="history.back()"`
+is the author's own code and compiles, while `onclick=(x)`, `onclick=[x]` and
+`onclick={ .. }` do not. Names that only start with `on` (`only`, `onboarding-step`) are
+plain attributes. Write `data-on:click=js!{ .. }` instead; a handler built from text, which
+you have reviewed, goes in a quoted name, `"onclick"=(x)`.
+
+```rust,compile_fail
+# use locksley::html;
+# let handler = "go()";
+// error: event handler attributes take only a literal
+let markup = html! { button onclick=(handler) {} };
+```
 
 ## Splices and text
 

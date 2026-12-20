@@ -544,7 +544,10 @@ mod test {
         let off = expand_html_with(toks(template), &CheckOptions::default()).to_string();
         assert_eq!(count(&off, "datastar_"), 0, "{off}");
         assert_eq!(count(&off, "compile_error"), 0, "{off}");
-        assert!(off.contains("render_to ! (& (go)"), "{off}");
+        assert!(
+            off.contains("attr_text (& mut __locksley_output , & (go)"),
+            "{off}"
+        );
     }
 
     #[test]

@@ -1278,3 +1278,21 @@ fn signals_need_a_value() {
     // `data-json-signals` takes no key: alone it is fine.
     assert_ok("pre data-json-signals { }");
 }
+
+#[test]
+fn data_attr_keys_that_set_code_are_errors() {
+    assert_ok("a data-attr:href=(x) data-attr:aria-label=(x) { }");
+    assert_ok(r#"button "data-attr:onclick"=(x) { }"#);
+    assert_one(
+        "button data-attr:onclick=(x) { }",
+        "`data-attr:onclick` would set code from a client-side expression",
+    );
+    assert_one(
+        "button data-attr:onpointerdown=(x) { }",
+        "`data-attr:onpointerdown` would set code from a client-side expression",
+    );
+    assert_one(
+        "iframe data-attr:srcdoc=(x) { }",
+        "`data-attr:srcdoc` would set code from a client-side expression",
+    );
+}

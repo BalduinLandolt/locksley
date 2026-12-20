@@ -58,6 +58,8 @@
 
 use std::ops::Range;
 
+use crate::names;
+
 /// A family of attributes the check pass knows.
 #[derive(Debug)]
 pub struct AttributeTable {
@@ -282,12 +284,31 @@ pub const ARIA_BOOLEAN_STATES: &[&str] = &[
     "aria-selected",
 ];
 
+/// Whether the attribute sets an HTML attribute named by its key (`data-attr:title`).
+pub fn sets_attribute(spec: &AttributeSpec) -> bool {
+    spec.name == "attr"
+}
+
+/// For a `data-attr:` key that sets code (an event handler attribute or `srcdoc`), the help
+/// that points to the right tool; `None` for any other key.
+pub fn code_key_help(key: &str) -> Option<String> {
+    if let Some(event) = names::handler_event(key) {
+        Some(format!(
+            "handle the event with `data-on:{event}=js!{{ .. }}`"
+        ))
+    } else if key.eq_ignore_ascii_case("srcdoc") {
+        Some("render `srcdoc` on the server".to_owned())
+    } else {
+        None
+    }
+}
+
 /// Whether `name` is `data-attr:` with one of the [`ARIA_BOOLEAN_STATES`] as its key.
 pub fn is_aria_state(table: &AttributeTable, name: &str) -> bool {
     let Some(Lookup { parts, spec }) = lookup(table, name) else {
         return false;
     };
-    spec.is_some_and(|spec| spec.name == "attr")
+    spec.is_some_and(sets_attribute)
         && parts
             .key
             .is_some_and(|key| ARIA_BOOLEAN_STATES.contains(&key.text))

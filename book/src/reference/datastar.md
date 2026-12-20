@@ -142,6 +142,29 @@ assert_eq!(
 Keep an `Expression`'s text fixed: Locksley escapes it for HTML only, so text built with
 `format!` from user input is still script ([Datastar with Locksley](../explanation/datastar-with-locksley.md#security)).
 
+## Keys that set code
+
+`data-attr:<key>` sets an HTML attribute from a client-side expression. A key that is an
+event handler attribute (`data-attr:onclick`, `data-attr:onpointerdown`) or `srcdoc` is an
+error: use `data-on:click=js!{ .. }` for a handler and render `srcdoc` on the server. A
+URL key (`data-attr:href`) compiles. The keyless object form `data-attr=(expr)` can set any
+attribute, since the keys are in the expression, not in the name.
+
+## Text that reaches Datastar code
+
+`js!` builds Datastar expressions from checked parts. Text reaches an expression only
+through these reviewed escape hatches, and none of them checks what the text does:
+
+- `Expression`, implemented by the app for a type rendered through `Display`: the keyless
+  object forms (`data-attr`, `data-class`, `data-style`, `data-computed`),
+  `data-json-signals` and `data-on-signal-patch-filter`.
+- `SignalName`, implemented by `js::Signal` and by an app type.
+- A quoted Datastar name (`"data-on:click"=(x)`), unchecked by design: Datastar Pro
+  attributes, an app's own plugins and a newer Datastar than the table's.
+- `Html::from_already_escaped` around a whole element.
+
+Keep the text of these fixed, or build it from values the server controls.
+
 ## The feature is per build
 
 A Cargo feature enabled by any crate in a build is on for every crate in that build, so

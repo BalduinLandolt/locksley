@@ -30,7 +30,7 @@ use crate::{
     datastar::{self, DATASTAR, ValueKind},
     diagnostic::Diagnostic,
     js::{self, JsMode},
-    names::{self, FamilyProblem, NameKind},
+    names::{self, FamilyProblem, NameKind, ValueRule},
     walk::{Walk, span_range},
 };
 
@@ -1086,6 +1086,22 @@ impl Checker {
     }
 
     fn named(&mut self, attr: &Attribute, name: &HtmlName, attr_type: &AttributeType) {
+        if names::has_quoted_fragment(name)
+            && let Some(reason) = names::invalid_attribute_name(&name.to_string())
+        {
+            let diagnostic = on(
+                attr,
+                format!("`{}` is not an attribute name: {reason}", name_text(name)),
+            )
+            .map(|diagnostic| {
+                diagnostic.help(format!(
+                    "{}; write one attribute per name",
+                    names::ATTRIBUTE_NAME_RULE
+                ))
+            });
+            self.push(diagnostic);
+            return;
+        }
         if matches!(
             attr_type,
             AttributeType::Js { .. } | AttributeType::Signal { .. }
@@ -1108,8 +1124,12 @@ impl Checker {
             return;
         }
         let text = name.to_string();
-        if names::is_id_ref_attribute(&text) {
+        let rule = names::value_rule(&text);
+        if matches!(rule, ValueRule::IdRef | ValueRule::IdList) {
             self.id_ref_attribute(attr, &text, attr_type);
+            return;
+        }
+        if rule == ValueRule::EventHandler && self.event_handler_value(attr, &text, attr_type) {
             return;
         }
         let kind = if text.eq_ignore_ascii_case("id") {
@@ -1129,6 +1149,49 @@ impl Checker {
         } else if let Some(kind) = kind {
             self.id_or_class_attribute(attr, &text, kind, attr_type);
         }
+    }
+
+    /// An event handler attribute takes a string literal or nothing. Reports a splice,
+    /// an option or a block value and returns whether it did.
+    fn event_handler_value(
+        &mut self,
+        attr: &Attribute,
+        text: &str,
+        attr_type: &AttributeType,
+    ) -> bool {
+        let form = match attr_type {
+            AttributeType::Normal {
+                value: Markup::Lit(_),
+                ..
+            } => return false,
+            AttributeType::Normal {
+                value: Markup::Splice { .. },
+                ..
+            } => "(..)",
+            AttributeType::Normal { .. } => "{ .. }",
+            AttributeType::Optional { .. } => "[..]",
+            _ => return false,
+        };
+        let diagnostic = on(
+            attr,
+            format!(
+                "event handler attributes take only a literal: `{text}={form}` would run text \
+                 as script"
+            ),
+        )
+        .map(|diagnostic| {
+            let event = names::handler_event(text).unwrap_or_default();
+            diagnostic
+                .help(format!(
+                    "write `data-on:{event}=js!{{ .. }}`; code that does not fit `js!` goes in a \
+                     JS action file"
+                ))
+                .help(format!(
+                    "a value you trust: quote the name, `\"{text}\"=(..)` (unchecked)"
+                ))
+        });
+        self.push(diagnostic);
+        true
     }
 
     fn id_ref_attribute(&mut self, attr: &Attribute, text: &str, attr_type: &AttributeType) {

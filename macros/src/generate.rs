@@ -7,7 +7,7 @@
 //! parser could not parse ([`Markup::Error`]) generate nothing; their diagnostics are
 //! emitted separately.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use locksley_syntax::{
     ast::{
@@ -18,7 +18,7 @@ use locksley_syntax::{
     check::CheckOptions,
     datastar::{self, DATASTAR, ValueKind},
     js::JsMode,
-    names::{self, NameKind},
+    names::{self, NameKind, ValueRule},
 };
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{ToTokens, quote, quote_spanned};
@@ -75,6 +75,9 @@ struct Generator {
     checks: RefCell<TokenStream>,
     /// Datastar values render through the value trait helpers.
     datastar: bool,
+    /// Inside an attribute value or a class splice: splices are text (`attr_text`), never
+    /// markup.
+    in_attr_value: Cell<bool>,
 }
 
 impl Generator {
@@ -83,7 +86,16 @@ impl Generator {
             output_ident,
             checks: RefCell::new(TokenStream::new()),
             datastar: options.datastar,
+            in_attr_value: Cell::new(false),
         }
+    }
+
+    /// Runs `generate` with splices written as attribute text.
+    fn in_attr_value<R>(&self, generate: impl FnOnce() -> R) -> R {
+        let outer = self.in_attr_value.replace(true);
+        let result = generate();
+        self.in_attr_value.set(outer);
+        result
     }
 
     /// The `macro_private` helper a spliced value of the attribute `name` goes through:
@@ -223,6 +235,11 @@ impl Generator {
                 }
             }
             Markup::Lit(lit) => build.push_escaped(&lit.value()),
+            Markup::Splice { expr, .. } if self.in_attr_value.get() => {
+                let expr = expr.node;
+                let span = expr.span();
+                build.push_tokens(self.helper_call("attr_text", &expr, span));
+            }
             Markup::Splice { expr, .. } => self.splice(expr.node, build),
             Markup::Element(element) => self.element(element.into(), build),
             Markup::ControlFlow(control_flow) => self.control_flow(control_flow, build),
@@ -289,7 +306,9 @@ impl Generator {
                 self.check_name(&name, checked);
                 self.name(&name.to_string(), build);
             }
-            HtmlNameOrMarkup::Markup(markup) => self.markup(markup, build),
+            HtmlNameOrMarkup::Markup(markup) => {
+                self.in_attr_value(|| self.markup(markup, build));
+            }
         }
     }
 
@@ -309,7 +328,7 @@ impl Generator {
                 build.push_tokens(quote_spanned! {span=>
                     ::locksley::macro_private::id_block(());
                 });
-                self.markup(markup, build);
+                self.in_attr_value(|| self.markup(markup, build));
             }
         }
     }
@@ -377,9 +396,13 @@ impl Generator {
         // Id-reference attributes render their values through `id_ref` (one id) or
         // `id_ref_list` (list-valued); a quoted name is not one (the unchecked escape
         // hatch).
-        let id_ref =
-            !names::has_quoted_fragment(&name) && names::is_id_ref_attribute(&name.to_string());
-        let list = id_ref && names::is_id_list_attribute(&name.to_string());
+        let rule = if names::has_quoted_fragment(&name) {
+            ValueRule::Plain
+        } else {
+            names::value_rule(&name.to_string())
+        };
+        let id_ref = matches!(rule, ValueRule::IdRef | ValueRule::IdList);
+        let list = rule == ValueRule::IdList;
         match &value {
             AttributeType::Js { js, .. } => {
                 self.js_attr(&name, js, build);
@@ -461,7 +484,7 @@ impl Generator {
                 build.push_str(" ");
                 self.name(&name, build);
                 build.push_str("=\"");
-                self.markup(value, build);
+                self.in_attr_value(|| self.markup(value, build));
                 build.push_str("\"");
             }
             AttributeType::IdRef { item, .. } => {
@@ -492,23 +515,22 @@ impl Generator {
                 // (with call-site hygiene on both sides, so it also works when the option
                 // comes from a `macro_rules!` fragment), so a value that is not an `Id` is
                 // reported there rather than at the whole template.
-                let (inner_value, rendered): (Expr, Expr) = if id_ref {
-                    let span = Span::call_site().located_at(cond.span());
-                    let located = Ident::new("inner_value", span);
-                    (
-                        parse_quote!(#located),
-                        Self::id_ref(parse_quote!(#located), span),
-                    )
-                } else {
-                    (parse_quote!(inner_value), parse_quote!(inner_value))
-                };
-
+                let span = Span::call_site().located_at(cond.span());
+                let inner_value = Ident::new("inner_value", span);
                 let body = {
                     let mut build = self.builder();
                     build.push_str(" ");
                     self.name(&name, &mut build);
                     build.push_str("=\"");
-                    self.splice(rendered, &mut build);
+                    if id_ref {
+                        self.splice(Self::id_ref(parse_quote!(#inner_value), span), &mut build);
+                    } else {
+                        build.push_tokens(self.helper_call(
+                            "attr_text",
+                            &parse_quote!(#inner_value),
+                            span,
+                        ));
+                    }
                     build.push_str("\"");
                     build.finish()
                 };

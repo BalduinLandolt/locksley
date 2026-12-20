@@ -1241,3 +1241,41 @@ fn an_id_after_a_single_family_reference_suggests_the_list() {
         "a list of ids is written in parentheses: `aria-labelledby=(#task-(1) #b)`"
     );
 }
+
+#[test]
+fn quoted_attribute_names_must_be_names() {
+    assert_ok(r#"p "data-theme"="dark" "x:y"=(a) "@click"="b" { }"#);
+    assert_one(
+        r#"p "x onclick"="y" { }"#,
+        "`\"x onclick\"` is not an attribute name: it contains the whitespace character U+0020",
+    );
+    assert_one(
+        r#"p ""="y" { }"#,
+        "`\"\"` is not an attribute name: it is empty",
+    );
+    assert_one(
+        r#"p "a=b"=(x) { }"#,
+        "`\"a=b\"` is not an attribute name: it contains `=`",
+    );
+}
+
+#[test]
+fn event_handlers_take_a_literal_or_nothing() {
+    assert_ok(r#"button onclick="history.back()" { }"#);
+    assert_ok("button onclick { }");
+    assert_ok("button onclick[on] { }");
+    assert_ok(r#"button "onclick"=(x) only=(x) onboarding-step=[y] { }"#);
+    let diagnostic = assert_one(
+        "button OnClick=(x) { }",
+        "event handler attributes take only a literal: `OnClick=(..)` would run text as script",
+    );
+    assert_eq!(diagnostic.help.len(), 2);
+    assert_one(
+        "button onclick=[x] { }",
+        "event handler attributes take only a literal: `onclick=[..]` would run text as script",
+    );
+    assert_one(
+        r#"button onclick={ "go(" (x) ")" } { }"#,
+        "event handler attributes take only a literal: `onclick={ .. }` would run text as script",
+    );
+}
