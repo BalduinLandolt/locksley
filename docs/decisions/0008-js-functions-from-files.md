@@ -1,6 +1,7 @@
 # 0008. JS functions from files, checked through generated stubs
 
-Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created)
+Status: superseded by [0012](0012-js-stubs.md) (2026-12-20); accepted 2026-12-20, recorded when
+the repository was created
 
 ## Context
 
