@@ -1,35 +1,30 @@
-# Phase: implement
+# Phase: implement (owner)
 
-Goal: the plan's commits, each built by an implementer subagent and checked by an
-independent reviewer.
+Goal: the plan's commits, each checked by an independent reviewer.
 
-Set `Status: implementing` when you start. On resume, `git log --oneline main..HEAD`
-shows which commits exist; continue with the first missing one.
+On resume, `git log --oneline origin/main..HEAD` shows which commits exist; continue with
+the first missing one.
 
 ## Per commit
 
-1. **Implementer subagent, in the foreground.** One per commit. Its prompt holds:
-   - the plan file path and the commit (sub-step) it implements, with its "done when";
-   - the files and tests the plan names;
-   - AGENTS.md's rules, and: no em-dashes, no `TODO` or `FIXME` comments, no change-history
-     comments, API docs short;
-   - the waiting rule: never `sleep` or poll; long cargo commands run in the
-     foreground with a generous timeout;
-   - that unrecognised edits or commits in the tree are a blocker to report, never
-     something to revert;
-   - to run `just check-all` (or the narrower commands it needs, then `just check-all`
-     once at the end) and report what passed, what it decided that the plan left open,
-     and what is doubtful.
-   The implementer does not commit.
-2. Read its report. Every decision it took goes into the plan's decision log (one line
-   with the reason).
-3. **Reviewer subagent.** It gets the diff (`git diff`) and the plan file, never the
-   implementer's report or conclusions. Ask for findings ranked critical, warning, nit,
-   each with file, line and a concrete failure.
-4. Go to review.md with the findings.
-5. When the commit is clean: commit with the plan's subject (Conventional Commits, at
-   most 72 characters). Review fixes for an earlier commit are
-   `git commit --fixup=<sha>`.
+1. Implement it yourself, or hand it to an implementer subagent (owner.md) when the
+   plan specifies it fully. Either way, read the diff against the plan before review.
+2. Every call made that the plan left open goes into the decision log (one line with
+   the reason).
+3. Review it (review.md) until no critical findings are left.
+4. Commit with the plan's subject (Conventional Commits, at most 72 characters). Fixes
+   to an earlier commit are `git commit --fixup=<sha>`. Push.
 
-After the last commit set `Status: review` once more for a final review over the whole
-branch (`git diff main...HEAD`), then decisions.md.
+## After the last commit
+
+1. A final review over the whole branch (`git diff origin/main...HEAD`), as in
+   review.md.
+2. Tidy the decision log: one numbered line per decision, what was decided and why,
+   grouped by commit, including rejected review findings and accepted nits. Mark the
+   ones that change what a template author sees (an error message, a rendered form, an
+   accepted or rejected template).
+3. Set `Status: decisions`, commit (fixup to the plan commit), push, and return to the
+   orchestrator with the log, the marked items first. A veto resumes you: implement the
+   alternative (this file and review.md for that change), update the log line with
+   "(vetoed, <date>)" and the new decision, and return again. "Accepted" resumes you
+   with cleanup.md.

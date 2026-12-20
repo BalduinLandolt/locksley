@@ -65,10 +65,10 @@ Larger work follows three layers:
 
 1. [ROADMAP.md](ROADMAP.md) gives the direction.
 2. GitHub issues hold the concrete work, in milestones.
-3. When work starts, the issue gets a plan in `docs/changes/<name>.md`, landed as its
-   own small docs PR in which open questions are answered. The implementation PR links
-   and closes the issue; its last commit moves the plan's decisions to
-   `docs/decisions/`, updates the book and ARCHITECTURE.md, and deletes the plan.
+3. When work starts, the issue gets a plan in `docs/changes/<name>.md`, the first commit
+   of the change's branch. One PR per change links and closes the issue; its last
+   commit moves the plan's decisions to `docs/decisions/`, updates the book and
+   ARCHITECTURE.md, and deletes the plan.
 
 Finding an old plan:
 

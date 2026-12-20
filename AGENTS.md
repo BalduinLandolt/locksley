@@ -81,9 +81,10 @@ Every rule with its error: [Coming from Maud](book/src/reference/coming-from-mau
 
 1. ROADMAP.md gives the direction; GitHub issues hold everything concrete, in milestones.
 2. The next step comes from the current milestone: `gh issue list --milestone 0.1`.
-3. When work starts, an issue becomes a plan in `docs/changes/<name>.md`, its own small
-   docs PR; the user answers its open questions there.
-4. The implementation PR closes the issue; its last commit moves the decisions to
+3. When work starts, an issue gets a branch and a plan in `docs/changes/<name>.md` as the
+   branch's first commit. Open questions are decided in the plan's decision log; the
+   user vetoes before the PR opens.
+4. One PR per change closes the issue; its last commit moves the decisions to
    `docs/decisions/`, updates the book and ARCHITECTURE.md and deletes the plan.
 5. The project skill `change` (`.claude/skills/change/`) runs this flow.
 
