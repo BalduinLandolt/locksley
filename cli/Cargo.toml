@@ -1,0 +1,27 @@
+[package]
+name = "locksley-cli"
+description = "The locksley command line tool (formatter; check, list and migrate planned)."
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["html", "template", "formatter", "locksley", "cli"]
+categories = ["command-line-utilities", "template-engine", "development-tools"]
+include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[[bin]]
+name = "locksley"
+path = "src/main.rs"
+# The lib `locksley` has the same name; documenting both would collide (cargo#6313).
+doc = false
+
+[dependencies]
+locksley-fmt = { path = "../fmt", version = "0.0.1" }
+# Temporary files for atomic writes (also used by the tests).
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

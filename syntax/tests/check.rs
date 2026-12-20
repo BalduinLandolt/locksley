@@ -1,5 +1,10 @@
 //! The semantic pass (`locksley_syntax::check`): classes, ids and id references.
 
+#[expect(dead_code, reason = "this test uses only `corpus_views`")]
+#[path = "support/bodies.rs"]
+mod bodies;
+
+use bodies::corpus_views;
 use locksley_syntax::{
     Diagnostic,
     check::{CheckOptions, check},
@@ -845,6 +850,26 @@ fn an_id_after_other_attributes_gets_only_the_reordered_element() {
         diagnostics[1].help,
         [r#"write `p #b "aria-labelledby"=#a {}`"#]
     );
+}
+
+/// The formatter corpus's examples (`fmt/tests/corpus/examples/`) parse and write every
+/// element's id and classes before its named attributes.
+#[test]
+fn corpus_examples_need_no_reordering() {
+    let order = "an element's `#id` and `.class`es come before its named attributes";
+    let views = corpus_views();
+    for options in [CheckOptions::default(), CheckOptions { datastar: true }] {
+        for (name, body) in &views {
+            let parsed = parse_str(body).unwrap_or_else(|error| panic!("{name}: {error}"));
+            for diagnostic in check(&parsed.template, &options) {
+                assert!(
+                    !diagnostic.message.contains(order),
+                    "{name}: {}",
+                    diagnostic.message
+                );
+            }
+        }
+    }
 }
 
 #[test]

@@ -1,0 +1,21 @@
+[package]
+name = "locksley-fmt"
+description = "Formatter for Locksley templates."
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["html", "template", "formatter", "locksley"]
+categories = ["template-engine", "development-tools"]
+include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE", "/NOTICE"]
+
+[dependencies]
+locksley-syntax = { path = "../syntax", version = "0.0.1" }
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+quote = "1.0.47"
+
+[lints]
+workspace = true

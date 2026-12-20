@@ -1,5 +1,6 @@
-//! Template sources shared by the round-trip and trivia tests: the hand-written corpus
-//! and every `html!` / `html_lazy!` body in the ported runtime tests.
+//! Template sources shared by the round-trip, check and trivia tests: the hand-written
+//! corpus, every `html!` / `html_lazy!` body in the ported runtime tests, and the
+//! formatter corpus's examples.
 
 use std::{
     fs,
@@ -74,6 +75,22 @@ pub fn ported_test_bodies() -> Vec<(String, String)> {
 
     let all = bodies_of(files);
     assert!(all.len() >= 100, "only {} template bodies found", all.len());
+    all
+}
+
+/// Every template body in the formatter corpus's examples
+/// (`fmt/tests/corpus/examples/*.rs`), as `(name, body)`.
+#[allow(
+    dead_code,
+    reason = "only `tests/check.rs` of the including crates uses it"
+)]
+pub fn corpus_views() -> Vec<(String, String)> {
+    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fmt/tests/corpus/examples");
+    let files = rust_files(&examples);
+    assert!(files.len() >= 10, "corpus examples missing: {files:?}");
+
+    let all = bodies_of(files);
+    assert!(all.len() >= 100, "only {} example bodies found", all.len());
     all
 }
 

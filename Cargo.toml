@@ -4,6 +4,8 @@ members = [
     "syntax",
     "macros",
     "locksley",
+    "fmt",
+    "cli",
 ]
 
 [workspace.package]
