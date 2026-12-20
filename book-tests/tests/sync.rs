@@ -34,8 +34,20 @@ mod rules {
         pub(crate) const CLOSED: &str = "closed";
     }
 
+    /// A typed route, as an app's `TypedPath` is.
+    pub struct Page;
+
+    impl std::fmt::Display for Page {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("/books")
+        }
+    }
+
+    impl locksley::js::Route for Page {}
+
     pub fn right_forms(late: bool, open: bool, hint: &str, number: u32) -> Html {
         let row = format!("book-{number}");
+        let page = Page;
         let row_id = Id::new(&row);
         let theme = "dark";
         let text = "Note";
@@ -67,6 +79,9 @@ mod rules {
             html "data-theme"=(theme) {}
             p "data-theme"=(theme) {}
             p title=(text) {}
+            a href="/books" {}
+            a href=(page) {}
+            iframe srcdoc=(html! { p { "Hi" } }) {}
         }
     }
 
@@ -78,14 +93,16 @@ mod rules {
             p # "books" {}
             button "data-on:click"="save()" {}
             button onclick="history.back()" {}
+            iframe srcdoc="<p>Hi</p>" {}
         }
     }
 
     /// Wrong forms that `strict-values` turns into errors, so they compile only without it.
     #[cfg(not(feature = "strict-values"))]
-    pub fn permissive_conventions(id: u32) -> Html {
+    pub fn permissive_conventions(id: u32, user_string: &str) -> Html {
         html! {
             p #(format!("book-{id}")) {}
+            a href=(user_string) {}
         }
     }
 }
@@ -220,6 +237,9 @@ fn forms_render() {
     assert!(html.contains(r#"<section aria-labelledby="books-title books-hint">"#));
     assert!(html.contains(r#"<div class="closed"></div>"#));
     assert!(html.contains(r#"<label for="book-7"></label><p title="Note"></p>"#));
+    assert!(html.contains(
+        r#"<a href="/books"></a><a href="/books"></a><iframe srcdoc="&lt;p&gt;Hi&lt;/p&gt;"></iframe>"#
+    ));
     assert!(html.contains(r#"<div class="md:flex"></div><p id="Legacy-Note"></p>"#));
     assert!(html.contains(r#"<html data-theme="dark"></html>"#));
     let conventions = rules::conventions(true).into_string();
@@ -249,8 +269,8 @@ fn forms_render() {
 #[test]
 fn permissive_conventions_render() {
     assert_eq!(
-        rules::permissive_conventions(7).into_string(),
-        r#"<p id="book-7"></p>"#
+        rules::permissive_conventions(7, "javascript:x").into_string(),
+        r#"<p id="book-7"></p><a href="about:invalid#locksley"></a>"#
     );
 }
 

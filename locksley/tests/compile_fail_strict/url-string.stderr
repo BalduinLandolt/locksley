@@ -1,0 +1,175 @@
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+ --> tests/compile_fail_strict/url-string.rs:6:29
+  |
+6 |     let _ = html! { a href=(url) {} };
+  |                             ^^^ not a typed route
+  |
+  = help: the trait `Route` is not implemented for `String`
+  = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+  = note: required for `String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+ --> src/lib.rs
+  |
+  |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+  |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+ --> tests/compile_fail_strict/url-string.rs:7:29
+  |
+7 |     let _ = html! { a href=[Some(url.clone())] {} };
+  |                             ^^^^ not a typed route
+  |
+  = help: the trait `Route` is not implemented for `String`
+  = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+  = note: required for `String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+ --> src/lib.rs
+  |
+  |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+  |                         ^^^^^^^^ required by this bound in `url_value`
+  = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: with the feature `strict-values`, a URL attribute is not written as a block `{ .. }`
+ --> tests/compile_fail_strict/url-string.rs:8:28
+  |
+8 |     let _ = html! { a href={ "/books/" (url) } {} };
+  |                            ^^^^^^^^^^^^^^^^^^^ not allowed with `strict-values`
+  |
+  = help: the trait `locksley::macro_private::UrlBlock` is not implemented for `()`
+  = note: write a string literal or a typed route; a value you trust: quote the name, `"href"={ .. }` (unchecked)
+note: required by a bound in `locksley::macro_private::url_block`
+ --> src/lib.rs
+  |
+  |     pub fn url_block<T: UrlBlock>(_marker: T) {}
+  |                         ^^^^^^^^ required by this bound in `url_block`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+ --> tests/compile_fail_strict/url-string.rs:9:33
+  |
+9 |     let _ = html! { iframe src=(url) {} };
+  |                                 ^^^ not a typed route
+  |
+  = help: the trait `Route` is not implemented for `String`
+  = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+  = note: required for `String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+ --> src/lib.rs
+  |
+  |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+  |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+  --> tests/compile_fail_strict/url-string.rs:10:34
+   |
+10 |     let _ = html! { form action=(url) {} };
+   |                                  ^^^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `String`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: required for `String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+  --> tests/compile_fail_strict/url-string.rs:11:40
+   |
+11 |     let _ = html! { button formaction=(url) {} };
+   |                                        ^^^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `String`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: required for `String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+  --> tests/compile_fail_strict/url-string.rs:12:41
+   |
+12 |     let _ = html! { svg { a xlink:href=(url) {} } };
+   |                                         ^^^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `String`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: required for `String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute is not written as a block `{ .. }`
+  --> tests/compile_fail_strict/url-string.rs:13:32
+   |
+13 |     let _ = html! { iframe src={ "/b/" (url) } {} };
+   |                                ^^^^^^^^^^^^^^^ not allowed with `strict-values`
+   |
+   = help: the trait `locksley::macro_private::UrlBlock` is not implemented for `()`
+   = note: write a string literal or a typed route; a value you trust: quote the name, `"href"={ .. }` (unchecked)
+note: required by a bound in `locksley::macro_private::url_block`
+  --> src/lib.rs
+   |
+   |     pub fn url_block<T: UrlBlock>(_marker: T) {}
+   |                         ^^^^^^^^ required by this bound in `url_block`
+
+error[E0277]: with the feature `strict-values`, a URL attribute is not written as a block `{ .. }`
+  --> tests/compile_fail_strict/url-string.rs:14:33
+   |
+14 |     let _ = html! { form action={ "/b/" (url) } {} };
+   |                                 ^^^^^^^^^^^^^^^ not allowed with `strict-values`
+   |
+   = help: the trait `locksley::macro_private::UrlBlock` is not implemented for `()`
+   = note: write a string literal or a typed route; a value you trust: quote the name, `"href"={ .. }` (unchecked)
+note: required by a bound in `locksley::macro_private::url_block`
+  --> src/lib.rs
+   |
+   |     pub fn url_block<T: UrlBlock>(_marker: T) {}
+   |                         ^^^^^^^^ required by this bound in `url_block`
+
+error[E0277]: with the feature `strict-values`, a URL attribute is not written as a block `{ .. }`
+  --> tests/compile_fail_strict/url-string.rs:15:39
+   |
+15 |     let _ = html! { button formaction={ "/b/" (url) } {} };
+   |                                       ^^^^^^^^^^^^^^^ not allowed with `strict-values`
+   |
+   = help: the trait `locksley::macro_private::UrlBlock` is not implemented for `()`
+   = note: write a string literal or a typed route; a value you trust: quote the name, `"href"={ .. }` (unchecked)
+note: required by a bound in `locksley::macro_private::url_block`
+  --> src/lib.rs
+   |
+   |     pub fn url_block<T: UrlBlock>(_marker: T) {}
+   |                         ^^^^^^^^ required by this bound in `url_block`
+
+error[E0277]: with the feature `strict-values`, a URL attribute is not written as a block `{ .. }`
+  --> tests/compile_fail_strict/url-string.rs:16:40
+   |
+16 |     let _ = html! { svg { a xlink:href={ "/b/" (url) } {} } };
+   |                                        ^^^^^^^^^^^^^^^ not allowed with `strict-values`
+   |
+   = help: the trait `locksley::macro_private::UrlBlock` is not implemented for `()`
+   = note: write a string literal or a typed route; a value you trust: quote the name, `"href"={ .. }` (unchecked)
+note: required by a bound in `locksley::macro_private::url_block`
+  --> src/lib.rs
+   |
+   |     pub fn url_block<T: UrlBlock>(_marker: T) {}
+   |                         ^^^^^^^^ required by this bound in `url_block`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `&String`
+  --> tests/compile_fail_strict/url-string.rs:17:29
+   |
+17 |     let _ = html! { a href=(&url) {} };
+   |                             ^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `&String`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: required for `&String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`

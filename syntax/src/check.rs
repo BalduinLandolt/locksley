@@ -31,6 +31,7 @@ use crate::{
     diagnostic::Diagnostic,
     js::{self, JsMode},
     names::{self, FamilyProblem, NameKind, ValueRule},
+    url,
     walk::{Walk, span_range},
 };
 
@@ -1132,6 +1133,9 @@ impl Checker {
         if rule == ValueRule::EventHandler && self.event_handler_value(attr, &text, attr_type) {
             return;
         }
+        if rule == ValueRule::Url && self.url_literal(attr, &text, attr_type) {
+            return;
+        }
         let kind = if text.eq_ignore_ascii_case("id") {
             Some(Kind::Id)
         } else if text.eq_ignore_ascii_case("class") {
@@ -1188,6 +1192,41 @@ impl Checker {
                 ))
                 .help(format!(
                     "a value you trust: quote the name, `\"{text}\"=(..)` (unchecked)"
+                ))
+        });
+        self.push(diagnostic);
+        true
+    }
+
+    /// A URL attribute's string literal must pass the scheme rule. Reports a literal that
+    /// does not and returns whether it did; other values are checked when rendered.
+    fn url_literal(&mut self, attr: &Attribute, text: &str, attr_type: &AttributeType) -> bool {
+        let AttributeType::Normal { value, .. } = attr_type else {
+            return false;
+        };
+        let Some(value) = url::literal_text(value) else {
+            return false;
+        };
+        if url::is_allowed_url(&value) {
+            return false;
+        }
+        let diagnostic = on(
+            attr,
+            format!(
+                "`{text}` takes a URL with the scheme {}, or a relative URL: {value:?} is not \
+                 allowed",
+                url::ALLOWED_SCHEMES
+            ),
+        )
+        .map(|diagnostic| {
+            diagnostic
+                .help(
+                    "for an action write `data-on:click=js!{ .. }` on a `button`; for a page, \
+                     link to its route: `href=(BookPage { id })`",
+                )
+                .help(format!(
+                    "a `data:` or other URL you trust: quote the name, `\"{text}\"=\"data:...\"` \
+                     (unchecked)"
                 ))
         });
         self.push(diagnostic);

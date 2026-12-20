@@ -687,7 +687,7 @@ impl fmt::Write for Output {
 /// impl ToHtml for Stylesheet {
 ///     fn append_html_to(&self, output: &mut Output) {
 ///         output.push(html! {
-///             link rel="stylesheet" type="text/css" href=(self.0);
+///             link rel="stylesheet" type="text/css" "href"=(self.0);
 ///         });
 ///     }
 /// }
@@ -1152,6 +1152,116 @@ pub mod macro_private {
     /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).
     pub fn attr_text<T: AttributeValue + ?Sized>(output: &mut Output, value: &T) {
         display(value).append_html_to(output);
+    }
+
+    /// What a rendered URL attribute is replaced with when its scheme is rejected.
+    pub const URL_REJECTED: &str = "about:invalid#locksley";
+
+    /// Whether `text` is a URL a URL attribute accepts.
+    ///
+    /// Relative, or with the scheme `http`, `https`, `mailto` or `tel`. Leading
+    /// whitespace or control characters are rejected, and so are whitespace or control
+    /// characters before the first `:` when no `/`, `?` or `#` comes first.
+    ///
+    /// Checking the escaped text gives the verdict of the raw text: escaping only touches
+    /// `&`, `<`, `>` and `"`, none of which is a scheme character or a delimiter.
+    // KEEP IN SYNC with `locksley_syntax::url::is_allowed_url` (the compile-time copy for
+    // literals; this crate never depends on `locksley-syntax`). Both run the cases of
+    // `syntax/tests/data/url_cases.rs`.
+    pub fn url_allowed(text: &str) -> bool {
+        let bytes = text.as_bytes();
+        if bytes
+            .first()
+            .is_some_and(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+        {
+            return false;
+        }
+        let end = bytes
+            .iter()
+            .position(|byte| matches!(byte, b':' | b'/' | b'?' | b'#'))
+            .unwrap_or(bytes.len());
+        if bytes.get(end) != Some(&b':') {
+            return true;
+        }
+        let scheme = &bytes[..end];
+        if scheme
+            .iter()
+            .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+        {
+            return false;
+        }
+        let is_scheme = scheme.first().is_some_and(u8::is_ascii_alphabetic)
+            && scheme
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'));
+        !is_scheme
+            || [&b"http"[..], b"https", b"mailto", b"tel"]
+                .iter()
+                .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    }
+
+    /// The values a URL attribute's splice accepts.
+    ///
+    /// Without the feature `strict-values` any `Display` (checked when rendered); with it
+    /// only a typed route (a `Route`, feature `datastar`; every `TypedPath` is one with
+    /// the feature `typed-routing`).
+    #[diagnostic::on_unimplemented(
+        message = "with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `{Self}`",
+        label = "not a typed route",
+        note = "write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `\"href\"=(..)` (unchecked)"
+    )]
+    pub trait UrlValue {}
+
+    #[cfg(not(feature = "strict-values"))]
+    impl<T: ?Sized> UrlValue for T {}
+
+    #[cfg(all(feature = "strict-values", feature = "datastar"))]
+    impl<T: crate::js::Route + ?Sized> UrlValue for T {}
+
+    /// Implemented for `()` without the feature `strict-values`: a block value of a URL
+    /// attribute is not allowed with it.
+    #[diagnostic::on_unimplemented(
+        message = "with the feature `strict-values`, a URL attribute is not written as a block `{{ .. }}`",
+        label = "not allowed with `strict-values`",
+        note = "write a string literal or a typed route; a value you trust: quote the name, `\"href\"={{ .. }}` (unchecked)"
+    )]
+    pub trait UrlBlock {}
+
+    #[cfg(not(feature = "strict-values"))]
+    impl UrlBlock for () {}
+
+    /// Marks the block value of a URL attribute; the bound is [`UrlBlock`].
+    pub fn url_block<T: UrlBlock>(_marker: T) {}
+
+    /// A spliced URL attribute value, written escaped; a rejected scheme is replaced with
+    /// [`URL_REJECTED`].
+    ///
+    /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).
+    pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+        let start = url_start(output);
+        display(value).append_html_to(output);
+        url_end(output, start);
+    }
+
+    /// The position where a URL attribute's value starts, for [`url_end`].
+    pub fn url_start(output: &Output) -> usize {
+        output.buffer.len()
+    }
+
+    /// Checks what was written since `start` (the value of a URL attribute) and replaces
+    /// it with [`URL_REJECTED`] when its scheme is rejected.
+    pub fn url_end(output: &mut Output, start: usize) {
+        if !url_allowed(&output.buffer[start..]) {
+            output.buffer.truncate(start);
+            output.buffer.push_str(URL_REJECTED);
+        }
+    }
+
+    /// Escapes what was written since `start` once more: the value of `srcdoc`, rendered
+    /// as an element body, goes into the attribute escaped.
+    pub fn srcdoc_end(output: &mut Output, start: usize) {
+        let body = output.buffer.split_off(start);
+        crate::escape::escape_to_string(&body, &mut output.buffer);
     }
 
     /// The value of a Datastar expression attribute (`data-on:click=(..)`, ...), escaped.

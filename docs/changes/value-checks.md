@@ -509,3 +509,38 @@ Decisions made during implementation, one line each with the reason.
 - Review round 2, fixed nits: the quoted-name help text comes from
   `names::ATTRIBUTE_NAME_RULE` next to the predicate (one place); the doc comment is
   wrapped; the `compile_fail_permissive/` comment names its second use.
+- Part b, `strict-values` "typed route": the bound is `js::Route` (every `TypedPath` is
+  one under `typed-routing`, which implies `datastar`); without `datastar` URL attributes
+  take literals only. `&route` is not accepted (a `&T` impl overlaps the blanket impl).
+- Part b, block URL values: checked as a whole (mark, `attr_text` splices, `url_end`);
+  under `strict-values` the `url_block(())` bound rejects them, as `id_block` does.
+- Part b, `srcdoc`: the body renders into the output and `srcdoc_end` re-escapes the
+  tail (same bytes as a temporary buffer); a literal is escaped twice at compile time so
+  a literal-only template stays `const`.
+- Part b, `href=(html)` moved to `compile_fail_permissive/attr-markup-url.rs`: under
+  `strict-values` the `UrlValue` message appears instead.
+- Part b, the `ToHtml` doctest in `locksley/src/lib.rs` writes `"href"=(self.0)`: a
+  `&'static str` on `href` does not compile under `strict-values` (`--all-features`).
+- Part b, the compile-time scheme error quotes the literal with `{:?}` so control
+  characters are visible.
+- Part b, scheme table: `1a:x` and `a_b:x` are not schemes, so relative; `/\host` is
+  accepted (4.3).
+- Part b review round 1 (no criticals), fixed: inner whitespace or control characters
+  are rejected only when the first of `:/?#` is `:` (only then can a browser see a
+  scheme); `href="my file.html"` is relative. Narrower than 4.3's wording, same verdict
+  on every scheme. Leading whitespace stays rejected.
+- Part b review round 1, fixed: a URL block of only literals is checked at compile time
+  (`url::literal_text`, the single-literal error at the attribute span) and stays
+  `const`; it also compiles under `strict-values`, being static text like a literal.
+- Part b review round 1, fixed: the `strict-values` chapter's claims, the
+  without-`datastar` case (literals only) in the book and the `UrlValue` note, a
+  backwards comment on entity decoding, block cases on every URL attribute under
+  `strict-values`.
+- Part b review round 2 (no criticals, no warnings), fixed nits: a `strict-values` test
+  pins that a block of literals compiles and stays const; the entity-decoding comment
+  says the check reads escaped text and the browser the raw text; long doc lines wrapped.
+- Accepted nit: under `strict-values`, `href=@if ..` reports the block error at the
+  macro call site, as `element_id` does for the same case.
+- For the decisions stop: 4.1 leaves out SVG `animate` `values`/`to`/`from` as "written
+  by authors only", but a splice can feed them (`animate attributeName="href"
+  values=(url)`).

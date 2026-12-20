@@ -31,6 +31,7 @@ pub mod names;
 mod parse;
 mod print;
 mod trivia;
+pub mod url;
 mod walk;
 
 #[cfg(test)]

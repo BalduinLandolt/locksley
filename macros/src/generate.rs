@@ -19,6 +19,7 @@ use locksley_syntax::{
     datastar::{self, DATASTAR, ValueKind},
     js::JsMode,
     names::{self, NameKind, ValueRule},
+    url,
 };
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::{ToTokens, quote, quote_spanned};
@@ -480,6 +481,72 @@ impl Generator {
                 self.splice(Self::id_ref(expr, span), build);
                 build.push_str("\"");
             }
+            AttributeType::Normal {
+                value: Markup::Splice { expr, .. },
+                ..
+            } if rule == ValueRule::Url => {
+                let expr = expr.node;
+                let span = expr.span();
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                build.push_tokens(self.helper_call("url_value", &expr, span));
+                build.push_str("\"");
+            }
+            AttributeType::Normal { value, .. }
+                if rule == ValueRule::Url
+                    && matches!(value, Markup::Block(_))
+                    && url::literal_text(&value).is_some() =>
+            {
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                build.push_escaped(&url::literal_text(&value).unwrap_or_default());
+                build.push_str("\"");
+            }
+            AttributeType::Normal {
+                value: value @ (Markup::Block(_) | Markup::ControlFlow(_) | Markup::Element(_)),
+                ..
+            } if rule == ValueRule::Url => {
+                let span = match &value {
+                    Markup::Block(block) => block.brace.token.span.join(),
+                    _ => Span::call_site(),
+                };
+                let output_ident = &self.output_ident;
+                let start = Ident::new("__locksley_url_start", Span::mixed_site());
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                build.push_tokens(quote_spanned! {span=>
+                    ::locksley::macro_private::url_block(());
+                    let #start = ::locksley::macro_private::url_start(&#output_ident);
+                });
+                self.in_attr_value(|| self.markup(value, build));
+                build.push_tokens(quote!(
+                    ::locksley::macro_private::url_end(&mut #output_ident, #start);
+                ));
+                build.push_str("\"");
+            }
+            AttributeType::Normal {
+                value: Markup::Lit(lit),
+                ..
+            } if rule == ValueRule::Srcdoc => {
+                // Text as in a body, escaped for the attribute: twice, known at compile time.
+                let mut body = String::new();
+                escape::escape_to_string(&lit.value(), &mut body);
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                build.push_escaped(&body);
+                build.push_str("\"");
+            }
+            AttributeType::Normal { value, .. } if rule == ValueRule::Srcdoc => {
+                build.push_str(" ");
+                self.name(&name, build);
+                build.push_str("=\"");
+                self.srcdoc_body(|build| self.markup(value, build), build);
+                build.push_str("\"");
+            }
             AttributeType::Normal { value, .. } => {
                 build.push_str(" ");
                 self.name(&name, build);
@@ -524,6 +591,14 @@ impl Generator {
                     build.push_str("=\"");
                     if id_ref {
                         self.splice(Self::id_ref(parse_quote!(#inner_value), span), &mut build);
+                    } else if rule == ValueRule::Url {
+                        build.push_tokens(self.helper_call(
+                            "url_value",
+                            &parse_quote!(#inner_value),
+                            span,
+                        ));
+                    } else if rule == ValueRule::Srcdoc {
+                        self.srcdoc_body(|build| self.splice(&inner_value, build), &mut build);
                     } else {
                         build.push_tokens(self.helper_call(
                             "attr_text",
@@ -553,6 +628,20 @@ impl Generator {
                 build.push_tokens(quote!(if (#cond) { #body }));
             }
         }
+    }
+
+    /// The value of `srcdoc`: what `body` writes goes in as an element body would, then
+    /// is escaped once more for the attribute (`srcdoc_end`).
+    fn srcdoc_body(&self, body: impl FnOnce(&mut Builder), build: &mut Builder) {
+        let output_ident = &self.output_ident;
+        let start = Ident::new("__locksley_srcdoc_start", Span::mixed_site());
+        build.push_tokens(quote!(
+            let #start = ::locksley::macro_private::url_start(&#output_ident);
+        ));
+        body(build);
+        build.push_tokens(quote!(
+            ::locksley::macro_private::srcdoc_end(&mut #output_ident, #start);
+        ));
     }
 
     fn attrs(&self, attrs: Vec<Attribute>, build: &mut Builder) {

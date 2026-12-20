@@ -20,13 +20,16 @@ rules on this page. In short:
 - Attribute values are text: a splice in a value renders through `Display`, so `Html`
   (and a type with only `ToHtml`) does not compile there. A quoted name must be a valid
   attribute name. Event handler attributes (`onclick`, ...) take a literal, never a
-  splice.
+  splice. URL attributes (`href`, `src`, `action`, `formaction`, `xlink:href`) are
+  scheme-checked: literals when compiling, other values when rendering. `srcdoc` renders
+  like an element body (Maud writes its string as markup).
 - With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
   (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
   expressions, never strings. Non-Datastar data attributes are quoted:
   `"data-theme"="dark"`.
 - The feature `strict-values` (applications only) makes `#(expr)`, `#{ .. }` and `js!`'s
-  `#(expr)` take an `Id` only. Without it they accept strings, as Maud does.
+  `#(expr)` take an `Id` only, and URL attributes take only literals and typed routes.
+  Without it they accept strings, as Maud does.
 
 Each row below is either **enforced** (the macro or rustc rejects the wrong form; the
 row quotes the start of the error and names the trybuild case under `locksley/tests/`
@@ -56,6 +59,9 @@ feature `datastar`.
 | `p title=(markup)` with an `Html` or another markup value | `p title=(text)` | **enforced**: "attribute values are text" (`compile_fail/attr-markup-value.rs`) |
 | `button onclick=(handler)` | `button data-on:click=(save)` | **enforced**: "event handler attributes take only a literal" (`compile_fail/attr-event-handler-splice.rs`) |
 | `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; a planned lint `inline_handler`) |
+| `a href="javascript:void(0)"` | `a href="/books"` | **enforced**: "takes a URL with the scheme" (`compile_fail/url-literal-scheme.rs`) |
+| `a href=(user_string)` | `a href=(page)` with a typed route | convention (checked when rendered: a rejected scheme renders `about:invalid#locksley`; a planned lint `url_from_string`); an error under `strict-values` |
+| `iframe srcdoc="<p>Hi</p>"` | `iframe srcdoc=(html! { p { "Hi" } })` | convention (compiles; unlike Maud, `srcdoc` renders like an element body, so a string or literal is text and the frame shows `<p>Hi</p>`) |
 | `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
 
 ## Id references
