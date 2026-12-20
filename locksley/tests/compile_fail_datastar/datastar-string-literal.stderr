@@ -1,0 +1,46 @@
+error: Datastar values are typed: `data-show` takes `js!{ .. }`, not a string literal
+       help: write the value with `js!`: `data-show=js!{ .. }`, or pass a value of a type that implements `locksley::datastar::ConditionValue`
+       help: for a non-Datastar attribute, quote the name: `"data-show"=..`
+ --> tests/compile_fail_datastar/datastar-string-literal.rs:6:21
+  |
+6 |         p data-show="$open" {}
+  |                     ^^^^^^^
+
+error: Datastar values are typed: `data-bind` takes `SignalName`, not a string literal
+       help: pass a value of a type that implements `locksley::datastar::SignalName`: `data-bind=$name`
+       help: for a non-Datastar attribute, quote the name: `"data-bind"=..`
+ --> tests/compile_fail_datastar/datastar-string-literal.rs:7:25
+  |
+7 |         input data-bind="title";
+  |                         ^^^^^^^
+
+error: Datastar values are typed: `data-signals` takes `Signals`, not a string literal
+       help: pass a value of a type that implements `locksley::datastar::Signals`: `data-signals=(signals)`
+       help: for a non-Datastar attribute, quote the name: `"data-signals"=..`
+ --> tests/compile_fail_datastar/datastar-string-literal.rs:8:26
+  |
+8 |         div data-signals="{}" {}
+  |                          ^^^^
+
+error: `data-nonce` takes the request's nonce, not a string literal
+       help: a fixed nonce defeats the CSP; pass it: `data-nonce=(nonce)`
+ --> tests/compile_fail_datastar/datastar-string-literal.rs:9:25
+  |
+9 |         html data-nonce="abc" {}
+  |                         ^^^^^
+
+error: Datastar values are typed: `data-on` takes `js!{ .. }`, not a string literal
+       help: write the value with `js!`: `data-on:click=js!{ .. }`, or pass a value of a type that implements `locksley::datastar::StatementValue`
+       help: for a non-Datastar attribute, quote the name: `"data-on:click"=..`
+  --> tests/compile_fail_datastar/datastar-string-literal.rs:10:30
+   |
+10 |         button data-on:click="x" {}
+   |                              ^^^
+
+error: Datastar values are typed: `data-signals` takes `js!{ .. }`, not a string literal
+       help: write the value with `js!`: `data-signals:open=js!{ .. }`, or pass a value of a type that implements `locksley::datastar::AttrValue`
+       help: for a non-Datastar attribute, quote the name: `"data-signals:open"=..`
+  --> tests/compile_fail_datastar/datastar-string-literal.rs:11:31
+   |
+11 |         div data-signals:open="x" {}
+   |                               ^^^

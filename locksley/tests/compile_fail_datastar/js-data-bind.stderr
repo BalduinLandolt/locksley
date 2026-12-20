@@ -1,0 +1,21 @@
+error: `data-show=$open`: only `data-bind`, `data-indicator` and `data-ref` take a signal name
+       help: write the signal in `js!`: `data-show=js!{ $open }`
+  --> tests/compile_fail_datastar/js-data-bind.rs:18:13
+   |
+18 |         div data-show=$open {}
+   |             ^^^^^^^^^^^^^^^
+
+error[E0425]: cannot find value `titel` in module `signal`
+  --> tests/compile_fail_datastar/js-data-bind.rs:17:26
+   |
+ 5 | #[derive(Signals)]
+   |          ------- similarly named constant `title` defined here
+...
+17 |         input data-bind=$titel;
+   |                          ^^^^^
+   |
+help: a constant with a similar name exists
+   |
+17 -         input data-bind=$titel;
+17 +         input data-bind=$title;
+   |

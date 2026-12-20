@@ -1,0 +1,6 @@
+error: `1.5s` cannot be a modifier tag: times are whole numbers with an optional `ms` or `s` suffix
+       help: write `1500ms`
+ --> tests/compile_fail_datastar/datastar-float-tag.rs:8:40
+  |
+8 |         button data-on:click__throttle.1.5s=(e) {}
+  |                                        ^^^^

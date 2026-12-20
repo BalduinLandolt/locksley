@@ -1,0 +1,14 @@
+error[E0425]: cannot find value `pops` in module `signal`
+  --> tests/compile_fail_datastar/js-unknown-signal.rs:15:20
+   |
+ 5 | #[derive(Signals)]
+   |          ------- similarly named constant `pop` defined here
+...
+15 |     let _ = js! { $pops != "" };
+   |                    ^^^^
+   |
+help: a constant with a similar name exists
+   |
+15 -     let _ = js! { $pops != "" };
+15 +     let _ = js! { $pop != "" };
+   |

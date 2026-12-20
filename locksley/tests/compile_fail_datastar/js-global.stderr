@@ -1,0 +1,15 @@
+error: `document` is JavaScript's global, not available in `js!`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+       help: an identifier in `js!` starts a Rust value; JavaScript globals are reserved
+ --> tests/compile_fail_datastar/js-global.rs:5:19
+  |
+5 |     let _ = js! { document.getElementById(trigger).focus() };
+  |                   ^^^^^^^^
+
+error: `Math` is JavaScript's global, not available in `js!`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+       help: an identifier in `js!` starts a Rust value; JavaScript globals are reserved
+ --> tests/compile_fail_datastar/js-global.rs:6:29
+  |
+6 |     let _ = js! { $menu_x = Math.round(evt.clientX) };
+  |                             ^^^^

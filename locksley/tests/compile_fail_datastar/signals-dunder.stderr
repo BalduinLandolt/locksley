@@ -1,0 +1,12 @@
+error: signal names cannot contain `__`: `menu__x`
+       help: Datastar reads `__` as the start of a modifier
+ --> tests/compile_fail_datastar/signals-dunder.rs:7:5
+  |
+7 |     menu__x: i64,
+  |     ^^^^^^^
+
+error: `derive(Signals)` needs a struct with named fields: the field names are the signal names
+  --> tests/compile_fail_datastar/signals-dunder.rs:11:8
+   |
+11 | struct Tuple(bool);
+   |        ^^^^^

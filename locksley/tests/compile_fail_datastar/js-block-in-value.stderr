@@ -1,0 +1,45 @@
+error: `+` is not part of `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+       help: or compute in Rust and splice the result: `(offset + 8)`; text built in Rust stays a JSON string: `(format!("Kopie: {}", title))`
+  --> tests/compile_fail_datastar/js-block-in-value.rs:23:32
+   |
+23 |         p data-show=js!{ $open + 1 } {}
+   |                                ^
+
+error: `data-show` takes one value, not statements
+       help: statements (`if`, `;`, assignments) belong in `data-on:*`, `data-init` and the other attributes that run code
+       help: choose a value with `cond ? a : b`
+  --> tests/compile_fail_datastar/js-block-in-value.rs:17:28
+   |
+17 |         div data-show=js!{ if $open { $pop = "" } } {}
+   |                            ^^^^^^^^^^^^^^^^^^^^^^
+
+error: `data-text` takes one value, not statements
+       help: statements (`if`, `;`, assignments) belong in `data-on:*`, `data-init` and the other attributes that run code
+       help: choose a value with `cond ? a : b`
+  --> tests/compile_fail_datastar/js-block-in-value.rs:18:26
+   |
+18 |         p data-text=js!{ $pop = "x"; $pop } {}
+   |                          ^^^^^^^^^^^^^^^^
+
+error: `js!{ .. }` is a value of Datastar attributes, not of `title`
+       help: build the value in Rust: `title=(value)`
+  --> tests/compile_fail_datastar/js-block-in-value.rs:19:13
+   |
+19 |         div title=js!{ $pop } {}
+   |             ^^^^^^^^^^^^^^^^^
+
+error: `data-bind` takes `$name`, not `js!{ .. }`
+       help: write `data-bind=$name`
+  --> tests/compile_fail_datastar/js-block-in-value.rs:20:15
+   |
+20 |         input data-bind=js!{ $pop };
+   |               ^^^^^^^^^^^^^^^^^^^^^
+
+error: an empty `js!{}`
+       help: write a value or statements, or drop `data-on:click`
+  --> tests/compile_fail_datastar/js-block-in-value.rs:21:30
+   |
+21 |         div data-on:click=js!{} {}
+   |                              ^^

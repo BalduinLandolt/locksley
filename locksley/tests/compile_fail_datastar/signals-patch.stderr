@@ -1,0 +1,39 @@
+error[E0425]: cannot find value `popp` in module `signal`
+  --> tests/compile_fail_datastar/signals-patch.rs:19:5
+   |
+ 5 | #[derive(Signals)]
+   |          ------- similarly named constant `pop` defined here
+...
+19 |     popp: &'static str,
+   |     ^^^^
+   |
+help: a constant with a similar name exists
+   |
+19 -     popp: &'static str,
+19 +     pop: &'static str,
+   |
+
+error[E0277]: `derive(Signals)`: this patch field is a `locksley::js::Str`, the signal is a `Num`
+  --> tests/compile_fail_datastar/signals-patch.rs:20:19
+   |
+20 |     new_assignee: String,
+   |                   ^^^^^^ a `locksley::js::Str` field
+   |
+   = help: the trait `PatchKind<Num>` is not implemented for `locksley::js::Str`
+   = note: a patch field has the kind of the signal it sets (the field's type in the declaring struct)
+help: `locksley::js::Str` implements trait `PatchKind<K>`
+  --> src/js.rs
+   |
+   | impl PatchKind<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PatchKind<locksley::js::Str>`
+...
+   | impl PatchKind<Any> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PatchKind<locksley::js::Any>`
+note: required by a bound in `locksley::js::patch_field`
+  --> src/js.rs
+   |
+   | pub const fn patch_field<T: SignalType + ?Sized, S: AsSignal>(signal: &S)
+   |              ----------- required by a bound in this function
+   | where
+   |     T::Kind: PatchKind<S::Kind>,
+   |              ^^^^^^^^^^^^^^^^^^ required by this bound in `patch_field`

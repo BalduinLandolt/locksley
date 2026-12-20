@@ -14,10 +14,16 @@ include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-A
 
 [package.metadata.docs.rs]
 # Not all-features: that would turn on `strict-values` and document the strict bounds.
-features = ["axum", "maud"]
+features = ["axum", "datastar", "typed-routing", "maud"]
 
 [features]
 axum = ["dep:axum-core", "dep:http"]
+# Datastar 1.0.5 attributes: checked names and typed values (`locksley::datastar`),
+# `js!` and `derive(Signals)` (`locksley::js`).
+datastar = ["locksley-macros/datastar", "dep:serde_json"]
+# Every `axum_extra::routing::TypedPath` is a `locksley::js::Route`, so `js!` takes it in
+# `@post(route)`.
+typed-routing = ["datastar", "dep:axum-extra"]
 # A bridge to Maud 0.28 for an app that converts its views one at a time: either kind of
 # template splices the other with `(x)`, and `From` converts both ways.
 maud = ["dep:maud"]
@@ -34,14 +40,21 @@ itoa = "1.0.19"
 axum-core = { version = "0.5.6", optional = true }
 http = { version = "1.6.0", optional = true }
 maud = { version = "0.28.0", optional = true, default-features = false }
+# JSON for the Rust values in `js!` (feature `datastar`).
+serde_json = { version = "1.0.157", optional = true, default-features = false, features = ["alloc"] }
+axum-extra = { version = "0.12.6", optional = true, default-features = false, features = ["typed-routing"] }
 
 [dev-dependencies]
-# The crate itself with `maud`, so its tests and doctests always build with it
-# (`just test` runs nextest without `--all-features`).
-locksley = { path = ".", features = ["maud"] }
+# The crate itself with `datastar`, `maud` and `typed-routing`, so its tests and doctests
+# always build with them (`just test` runs nextest without `--all-features`).
+locksley = { path = ".", features = ["datastar", "maud", "typed-routing"] }
 trybuild = "1.0.128"
 tokio = { version = "1.54.2", features = ["macros", "rt"] }
 http-body-util = "0.1.5"
+# Typed routes and signal structs in the `js!` tests (the `TypedPath` derive names `axum`).
+axum = { version = "0.8.9", default-features = false }
+axum-extra = { version = "0.12.6", default-features = false, features = ["typed-routing"] }
+serde = { version = "1.0.230", features = ["derive"] }
 
 [[test]]
 name = "axum"

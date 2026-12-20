@@ -1,0 +1,42 @@
+error: `data-on` needs a key: `data-on:click`
+       help: write the key after a colon: `data-on:click=js!{ .. }`
+ --> tests/compile_fail_datastar/datastar-key-rules.rs:9:16
+  |
+9 |         button data-on=(e) {}
+  |                ^^^^^^^
+
+error: `data-show` takes no key
+       help: write `data-show=js!{ .. }`
+  --> tests/compile_fail_datastar/datastar-key-rules.rs:10:20
+   |
+10 |         p data-show:x=(e) {}
+   |                    ^^
+
+error: `data-init` takes no key
+       help: write `data-init=js!{ .. }`
+  --> tests/compile_fail_datastar/datastar-key-rules.rs:11:22
+   |
+11 |         div data-init:x=(e) {}
+   |                      ^^
+
+error: empty key after `:`
+       help: write a key or drop the `:`: `data-init__delay.1s`
+  --> tests/compile_fail_datastar/datastar-key-rules.rs:12:22
+   |
+12 |         div data-init:__delay.1s=(e) {}
+   |                      ^
+
+error: `data-on` keys cannot contain `.`: `click.x`
+       help: write `data-on:click`
+       help: classes come before attributes, so a `.` after a key continues the key; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-key-rules.rs:13:29
+   |
+13 |         button data-on:click.x=(e) {}
+   |                             ^^
+
+error: a key cannot start with `:`
+       help: write one `:`: `data-on:click`
+  --> tests/compile_fail_datastar/datastar-key-rules.rs:14:24
+   |
+14 |         button data-on::click=(e) {}
+   |                        ^

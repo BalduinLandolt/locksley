@@ -1,0 +1,22 @@
+error: an empty `if` body in `js!`
+       help: write at least one statement, or leave out the `if`
+  --> tests/compile_fail_datastar/js-empty-body.rs:17:28
+   |
+17 |     let _ = js! { if $open {} };
+   |                            ^^
+
+error: `+` is not part of `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+       help: or compute in Rust and splice the result: `(offset + 8)`; text built in Rust stays a JSON string: `(format!("Kopie: {}", title))`
+  --> tests/compile_fail_datastar/js-empty-body.rs:21:37
+   |
+21 |         div data-on:click=js!{ $pop + 1; $pop = "" } {}
+   |                                     ^
+
+error: an empty `else` body in `js!`
+       help: write at least one statement, or leave out `else {}`
+  --> tests/compile_fail_datastar/js-empty-body.rs:19:60
+   |
+19 |         div data-on:click=js!{ if $open { $pop = "" } else {} } {}
+   |                                                            ^^

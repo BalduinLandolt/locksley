@@ -1,0 +1,14 @@
+error: `.card` comes after the attribute `data-show`: an element's `#id` and `.class`es come before its named attributes
+       help: write `div .card data-show=(e) {}`
+  --> tests/compile_fail_datastar/datastar-order.rs:13:27
+   |
+13 |         div data-show=(e) .card {}
+   |                           ^^^^^
+
+error: `__self` takes no tags
+       help: write `__self` alone
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-order.rs:14:31
+   |
+14 |         div data-ignore__self .card {}
+   |                               ^^^^^

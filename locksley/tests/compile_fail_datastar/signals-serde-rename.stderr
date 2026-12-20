@@ -1,0 +1,20 @@
+error: `derive(Signals)`: `#[serde(rename_all ..)]` would make the signal name differ from the field name
+       help: signal names are the field names; rename the field instead
+ --> tests/compile_fail_datastar/signals-serde-rename.rs:7:9
+  |
+7 | #[serde(rename_all = "camelCase")]
+  |         ^^^^^^^^^^
+
+error: `derive(Signals)`: `#[serde(rename ..)]` would make the signal name differ from the field name
+       help: signal names are the field names; rename the field instead
+  --> tests/compile_fail_datastar/signals-serde-rename.rs:14:13
+   |
+14 |     #[serde(rename = "title")]
+   |             ^^^^^^
+
+error: `derive(Signals)`: `#[serde(skip_serializing_if ..)]` would make the serialised signals differ from the declared ones (`Display` writes every field as it is)
+       help: keep the signals struct plain: one field per signal, serialised as it is
+  --> tests/compile_fail_datastar/signals-serde-rename.rs:21:13
+   |
+21 |     #[serde(skip_serializing_if = "String::is_empty")]
+   |             ^^^^^^^^^^^^^^^^^^^

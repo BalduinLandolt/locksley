@@ -1,0 +1,98 @@
+error: `__debounse` is not a modifier of `data-on`
+       help: did you mean `__debounce`?
+       help: valid modifiers: once, passive, capture, case, delay, debounce, throttle, viewtransition, window, document, outside, prevent, stop
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:27:24
+   |
+27 |         button data-on:click__debounse.300ms=(e) {}
+   |                        ^^^^^^^^^^^^^^^
+
+error: `data-show` takes no modifiers
+       help: remove them: `data-show`
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:28:16
+   |
+28 |         p data-show__once=(e) {}
+   |                ^^^^^^^^^^
+
+error: `__debounce` needs a time first: `__debounce.300ms`
+       help: a time is digits with an optional `ms` or `s` suffix (`300ms`, `1s`, `500`)
+       help: flags after the time: leading, notrailing
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:29:24
+   |
+29 |         button data-on:click__debounce=(e) {}
+   |                        ^^^^^^^^^^^^^^^
+
+error: `fast` is not a tag of `__debounce`
+       help: flags after the time: leading, notrailing
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:30:46
+   |
+30 |         button data-on:click__debounce.300ms.fast=(e) {}
+   |                                              ^^^^
+
+error: `upper` is not a tag of `__case`
+       help: valid tags: camel, kebab, snake, pascal (`__case.camel`)
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:31:39
+   |
+31 |         div data-signals:my-key__case.upper=(e) {}
+   |                                       ^^^^^
+
+error: `__once` takes no tags
+       help: write `__once` alone
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:32:35
+   |
+32 |         button data-on:click__once.300ms=(e) {}
+   |                                   ^^^^^^
+
+error: `__self` takes no tags
+       help: write `__self` alone
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:33:31
+   |
+33 |         div data-ignore__self .card {}
+   |                               ^^^^^
+
+error: `__once` appears twice
+       help: remove the repeated one
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:34:24
+   |
+34 |         button data-on:click__once__once=(e) {}
+   |                        ^^^^^^^^^^^^^^^^^
+
+error: `__case` converts the key; `data-signals` has none here
+       help: add a key (`data-signals:my-key__case.camel`) or remove `__case`
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:35:18
+   |
+35 |         div data-signals__case.camel=(s) {}
+   |                  ^^^^^^^^^^^^^^^^^^^
+
+error: `leading` appears twice in `__debounce`
+       help: remove the repeated one
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:36:54
+   |
+36 |         button data-on:click__debounce.300ms.leading.leading=(e) {}
+   |                                                      ^^^^^^^
+
+error: empty modifier after `__`
+       help: remove the extra `__`, or name a modifier: once, passive, capture, case, delay, debounce, throttle, viewtransition, window, document, outside, prevent, stop
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:37:24
+   |
+37 |         button data-on:click____once=(e) {}
+   |                        ^^^^^^^^^^^^^
+
+error: empty modifier after `__`
+       help: remove the extra `__`, or name a modifier: once, passive, capture, case, delay, debounce, throttle, viewtransition, window, document, outside, prevent, stop
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:38:24
+   |
+38 |         button data-on:click__=(e) {}
+   |                        ^^^^^^^
+
+error: `__prop` takes exactly one name
+       help: Datastar reads only the first: `__prop.value`
+       help: classes come before attributes, so a `.` after a modifier is one of its tags; write a class before the attribute
+  --> tests/compile_fail_datastar/datastar-modifiers.rs:39:30
+   |
+39 |         input data-bind__prop.value.checked=(s);
+   |                              ^^^^^^^^^^^^^^

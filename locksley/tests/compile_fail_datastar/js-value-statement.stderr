@@ -1,0 +1,31 @@
+error: a value is not a statement in `js!`
+       help: statements are assignments (`$x = ..`), `if`, actions (`@post(..)`, `@name(..)`), the methods of `evt` and `el`, and `Js<Stmts>` values built in Rust
+       help: compute values where they are used, as in `if $a == 1 { .. }`
+  --> tests/compile_fail_datastar/js-value-statement.rs:17:30
+   |
+17 |     let _ = js! { if $open { "x" } };
+   |                              ^^^
+
+error: a value is not a statement in `js!`
+       help: statements are assignments (`$x = ..`), `if`, actions (`@post(..)`, `@name(..)`), the methods of `evt` and `el`, and `Js<Stmts>` values built in Rust
+       help: compute values where they are used, as in `if $a == 1 { .. }`
+  --> tests/compile_fail_datastar/js-value-statement.rs:18:19
+   |
+18 |     let _ = js! { $pop == "x"; $open = true };
+   |                   ^^^^^^^^^^^
+
+error: a value is not a statement in `js!`
+       help: statements are assignments (`$x = ..`), `if`, actions (`@post(..)`, `@name(..)`), the methods of `evt` and `el`, and `Js<Stmts>` values built in Rust
+       help: compute values where they are used, as in `if $a == 1 { .. }`
+  --> tests/compile_fail_datastar/js-value-statement.rs:20:35
+   |
+20 |         button data-on:click=js!{ $pop == "x" } {}
+   |                                   ^^^^^^^^^^^
+
+error: a value is not a statement in `js!`
+       help: statements are assignments (`$x = ..`), `if`, actions (`@post(..)`, `@name(..)`), the methods of `evt` and `el`, and `Js<Stmts>` values built in Rust
+       help: compute values where they are used, as in `if $a == 1 { .. }`
+  --> tests/compile_fail_datastar/js-value-statement.rs:21:47
+   |
+21 |         button data-on:click=js!{ el.focus(); evt.key } {}
+   |                                               ^^^^^^^

@@ -160,7 +160,64 @@ pub use locksley_macros::ids;
 /// ```
 pub use locksley_macros::id;
 
+/// A typed Datastar expression (feature `datastar`): a [`js::Js`] value whose kind
+/// rustc checks.
+///
+/// `$name` is the signal `signal::name`, `#name` the id `id::NAME`, `@post(route)` a
+/// backend action, `@name(args)` the app JS function `action::name`; Rust values are
+/// JSON data. The grammar and the kinds:
+/// <https://balduinlandolt.github.io/locksley/reference/js.html>.
+///
+/// ```
+/// use locksley::{Signals, html, js};
+///
+/// #[derive(Signals)]
+/// struct PageSignals {
+///     pop: String,
+///     count: i64,
+/// }
+///
+/// mod signal {
+///     pub(crate) use super::page_signals::*;
+/// }
+///
+/// const MENU: &str = "menu";
+///
+/// fn main() {
+///     let toggle = js! { $pop = $pop == MENU ? "" : MENU };
+///     let markup = html! {
+///         button data-on:click=(toggle) data-attr:aria-expanded=js!{ $pop == MENU } { "Menu" }
+///         p data-show=js!{ $count > 0 } { "Some" }
+///     };
+///     assert_eq!(
+///         markup.into_string(),
+///         concat!(
+///             r#"<button data-on:click="$pop = $pop === &quot;menu&quot; ? &quot;&quot; : &quot;menu&quot;" "#,
+///             r#"data-attr:aria-expanded="String($pop === &quot;menu&quot;)">Menu</button>"#,
+///             r#"<p data-show="$count &gt; 0">Some</p>"#,
+///         ),
+///     );
+/// }
+/// ```
+#[cfg(feature = "datastar")]
+pub use locksley_macros::js;
+
+/// Declares typed signals (feature `datastar`): `#[derive(Signals)]` on a struct with
+/// named fields.
+///
+/// It generates a module named after the struct in snake case (`PageSignals` ->
+/// `page_signals`) with one [`js::Signal`] constant per field, `Display` as the JSON
+/// object, and [`datastar::Signals`]. `#[signals(patch)]` declares nothing and checks
+/// each field against `signal::<field>` instead. Field types, attributes and rules:
+/// <https://balduinlandolt.github.io/locksley/how-to/signals.html>.
+#[cfg(feature = "datastar")]
+pub use locksley_macros::Signals;
+
+#[cfg(feature = "datastar")]
+pub mod datastar;
 mod escape;
+#[cfg(feature = "datastar")]
+pub mod js;
 
 /// An element id, for `#(..)` splices and the id-reference attributes ([`IdRef`],
 /// [`IdRefList`]).
@@ -293,6 +350,15 @@ impl<'a> Id<'a> {
             Repr::Family { .. } => {
                 panic!("a family id has no single string; write it with `Display`")
             }
+        }
+    }
+
+    /// The text of a fixed id, `None` for a member of an id family.
+    #[cfg(feature = "datastar")]
+    pub(crate) fn name(&self) -> Option<&str> {
+        match &self.0 {
+            Repr::Name(name) => Some(name),
+            Repr::Family { .. } => None,
         }
     }
 
@@ -1068,6 +1134,97 @@ pub mod macro_private {
             id.append_html_to(output);
         }
         output.push_already_escaped("\"");
+    }
+
+    /// The value of a Datastar expression attribute (`data-on:click=(..)`, ...), escaped.
+    ///
+    /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).
+    #[cfg(feature = "datastar")]
+    pub fn datastar_expression<T: crate::datastar::Expression + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        display(value).append_html_to(output);
+    }
+
+    /// The value of `data-bind`, `data-indicator` and `data-ref`, as
+    /// [`datastar_expression`] for a `SignalName`.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_signal_name<T: crate::datastar::SignalName + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        display(value).append_html_to(output);
+    }
+
+    /// The value of `data-signals` without a key, as [`datastar_expression`] for
+    /// `Signals`.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_signals<T: crate::datastar::Signals + ?Sized>(output: &mut Output, value: &T) {
+        display(value).append_html_to(output);
+    }
+
+    /// The value of the attributes that run code (`data-on:*`, `data-init`, ...): a
+    /// `js!` value of any kind, written escaped.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_statement<T: crate::datastar::StatementValue + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        value.write_value(output);
+    }
+
+    /// The value of `data-show` and `data-class:*`: a `Bool`.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        value.write_value(output);
+    }
+
+    /// The value of `data-text` and `data-style:*`: a `Str` or a `Num`.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_text_value<T: crate::datastar::TextValue + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        value.write_value(output);
+    }
+
+    /// The value of `data-attr:*`, `data-computed:*` and `data-signals:*`: any value.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_attr_value<T: crate::datastar::AttrValue + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        value.write_value(output);
+    }
+
+    /// The value of `data-attr:aria-*` for the boolean ARIA states: a `Bool` renders as
+    /// `String(..)`.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_aria<T: crate::datastar::AriaValue + ?Sized>(output: &mut Output, value: &T) {
+        value.write_value(output);
+    }
+
+    /// Checks that a signal constant has the name written in the template
+    /// (`data-bind=$name`). Evaluated in a `const _` item.
+    #[cfg(feature = "datastar")]
+    pub const fn check_signal<K>(signal: &crate::js::Signal<K>, name: &str) {
+        if !str_eq(signal.name(), name) {
+            panic!(
+                "the value of this signal constant differs from its name; declare signals with `derive(Signals)`"
+            );
+        }
+    }
+
+    /// The value of `data-nonce` and `data-preserve-attr`: any `Display` value, written
+    /// escaped. Not `ToHtml`, so an `Html` value cannot write unescaped markup into the
+    /// attribute.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_text<T: Display + ?Sized>(output: &mut Output, value: &T) {
+        display(value).append_html_to(output);
     }
 
     const fn str_eq(a: &str, b: &str) -> bool {

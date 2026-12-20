@@ -1,0 +1,20 @@
+error: `-` is not part of `js!`
+       help: write a negative number in Rust: `(-1)`
+ --> tests/compile_fail_datastar/js-numbers.rs:5:29
+  |
+5 |     let _ = js! { $count == -1 };
+  |                             ^
+
+error: `9007199254740993` is larger than a JavaScript number holds exactly (2^53)
+       help: pass a larger value as a string, or compute it in a JS function
+ --> tests/compile_fail_datastar/js-numbers.rs:7:29
+  |
+7 |     let _ = js! { $count == 9007199254740993 };
+  |                             ^^^^^^^^^^^^^^^^
+
+error: `1e400` is not a finite JavaScript number
+       help: write a number JavaScript can hold, or compute it in a JS function
+ --> tests/compile_fail_datastar/js-numbers.rs:9:29
+  |
+9 |     let _ = js! { $ratio == 1e400 };
+  |                             ^^^^^

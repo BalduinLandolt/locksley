@@ -1,7 +1,7 @@
 # Run inside the dev shell (`nix develop`) or with the toolchain of rust-toolchain.toml.
 
 # The features of `locksley`; `lint-features` runs clippy on the library once per feature.
-locksley_features := "axum strict-values maud"
+locksley_features := "axum datastar typed-routing strict-values maud"
 
 default:
     @just --list

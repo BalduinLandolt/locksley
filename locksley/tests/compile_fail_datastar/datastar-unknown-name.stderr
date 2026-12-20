@@ -1,0 +1,52 @@
+error: unknown Datastar attribute `data-txt`
+       help: did you mean `data-text`?
+       help: a data attribute that is not Datastar's is written quoted: `"data-txt"=(..)`
+ --> tests/compile_fail_datastar/datastar-unknown-name.rs:7:16
+  |
+7 |         p data-txt=(x) {}
+  |                ^^^
+
+error: unknown Datastar attribute `data-on-click`
+       help: did you mean `data-on:click`?
+       help: a data attribute that is not Datastar's is written quoted: `"data-on-click"=(..)`
+ --> tests/compile_fail_datastar/datastar-unknown-name.rs:8:21
+  |
+8 |         button data-on-click=(x) {}
+  |                     ^^^^^^^^
+
+error: unknown Datastar attribute `data-foo`
+       help: a data attribute that is not Datastar's is written quoted: `"data-foo"=(..)`
+ --> tests/compile_fail_datastar/datastar-unknown-name.rs:9:16
+  |
+9 |         p data-foo=(x) {}
+  |                ^^^
+
+error: unknown Datastar attribute `data-on-intersct`
+       help: did you mean `data-on-intersect__once`?
+       help: a data attribute that is not Datastar's is written quoted: `"data-on-intersct__once__window"=(..)`
+  --> tests/compile_fail_datastar/datastar-unknown-name.rs:10:18
+   |
+10 |         div data-on-intersct__once__window=(x) {}
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: unknown Datastar attribute `data-txt`
+       help: did you mean `data-text`?
+       help: a data attribute that is not Datastar's is written quoted: `"data-txt:x__once"=(..)`
+  --> tests/compile_fail_datastar/datastar-unknown-name.rs:11:16
+   |
+11 |         p data-txt:x__once=(x) {}
+   |                ^^^
+
+error: unknown Datastar attribute `data-onn`
+       help: a data attribute that is not Datastar's is written quoted: `"data-onn"=(..)`
+  --> tests/compile_fail_datastar/datastar-unknown-name.rs:12:21
+   |
+12 |         button data-onn=(x) {}
+   |                     ^^^
+
+error: unknown Datastar attribute `data-theme`
+       help: a data attribute that is not Datastar's is written quoted: `"data-theme"=(..)`
+  --> tests/compile_fail_datastar/datastar-unknown-name.rs:13:19
+   |
+13 |         html data-theme=(x) {}
+   |                   ^^^^^

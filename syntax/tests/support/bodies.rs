@@ -65,12 +65,13 @@ fn collect_bodies(tokens: TokenStream, source: &str, bodies: &mut Vec<String>) {
     }
 }
 
-/// Every template body in `locksley/tests/*.rs` and `locksley/tests/compile_fail/*.rs`,
-/// as `(name, body)`.
+/// Every template body in `locksley/tests/*.rs`, `locksley/tests/compile_fail/*.rs`
+/// and `locksley/tests/compile_fail_datastar/*.rs`, as `(name, body)`.
 pub fn ported_test_bodies() -> Vec<(String, String)> {
     let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../locksley/tests");
     let mut files = rust_files(&tests);
     files.extend(rust_files(&tests.join("compile_fail")));
+    files.extend(rust_files(&tests.join("compile_fail_datastar")));
     assert!(files.len() >= 15, "ported tests missing: {files:?}");
 
     let all = bodies_of(files);

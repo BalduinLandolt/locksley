@@ -1,0 +1,85 @@
+error[E0425]: cannot find function `fixed` in module `locksley::js`
+  --> tests/compile_fail_datastar/js-sealed.rs:31:27
+   |
+31 |     let _ = locksley::js::fixed::<Str>("alert(1)", locksley::js::Prec::Primary);
+   |                           ^^^^^ not found in `locksley::js`
+
+error[E0603]: enum `Prec` is private
+  --> tests/compile_fail_datastar/js-sealed.rs:31:66
+   |
+31 |     let _ = locksley::js::fixed::<Str>("alert(1)", locksley::js::Prec::Primary);
+   |                                                                  ^^^^  ------- unit variant `Primary` is not publicly re-exported
+   |                                                                  |
+   |                                                                  private enum
+   |
+note: the enum `Prec` is defined here
+  --> src/js.rs
+   |
+   | pub(crate) enum Prec {
+   | ^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `Fake: js::sealed::SealedSignal` is not satisfied
+  --> tests/compile_fail_datastar/js-sealed.rs:11:19
+   |
+11 | impl AsSignal for Fake {
+   |                   ^^^^ unsatisfied trait bound
+   |
+help: the trait `js::sealed::SealedSignal` is not implemented for `Fake`
+  --> tests/compile_fail_datastar/js-sealed.rs:9:1
+   |
+ 9 | struct Fake;
+   | ^^^^^^^^^^^
+help: the following other types implement trait `js::sealed::SealedSignal`
+  --> src/js.rs
+   |
+   |     impl<K> SealedSignal for super::Signal<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Signal<K>`
+   |     impl<T: SealedSignal + ?Sized> SealedSignal for &T {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `AsSignal`
+  --> src/js.rs
+   |
+   | pub trait AsSignal: sealed::SealedSignal {
+   |                     ^^^^^^^^^^^^^^^^^^^^ required by this bound in `AsSignal`
+   = note: `AsSignal` is a "sealed trait", because to implement it you also need to implement `locksley::js::sealed::SealedSignal`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Signal<K>
+             &T
+
+error[E0277]: the trait bound `Raw: js::sealed::SealedSignalType` is not satisfied
+  --> tests/compile_fail_datastar/js-sealed.rs:22:21
+   |
+22 | impl SignalType for Raw {
+   |                     ^^^ unsatisfied trait bound
+   |
+help: the trait `js::sealed::SealedSignalType` is not implemented for `Raw`
+  --> tests/compile_fail_datastar/js-sealed.rs:20:1
+   |
+20 | struct Raw;
+   | ^^^^^^^^^^
+   = help: the following other types implement trait `js::sealed::SealedSignalType`:
+             &str
+             Cow<'_, str>
+             String
+             bool
+             f64
+             i16
+             i32
+             i64
+           and $N others
+note: required by a bound in `SignalType`
+  --> src/js.rs
+   |
+   | pub trait SignalType: sealed::SealedSignalType {
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SignalType`
+   = note: `SignalType` is a "sealed trait", because to implement it you also need to implement `locksley::js::sealed::SealedSignalType`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             bool
+             i8
+             i16
+             i32
+             i64
+             u8
+             u16
+             u32
+           and $N others

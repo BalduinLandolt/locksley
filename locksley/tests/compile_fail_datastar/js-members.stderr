@@ -1,0 +1,30 @@
+error: `.target` is not in `js!`'s table for evt
+       help: the members are `.key`, `.pointerType`, `.clientX`, `.clientY`, `.ctrlKey`, `.metaKey`, `.shiftKey`, `.altKey`, `.preventDefault()`, `.stopPropagation()`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+ --> tests/compile_fail_datastar/js-members.rs:4:23
+  |
+4 |     let _ = js! { evt.target == "x" };
+  |                       ^^^^^^
+
+error: `.click()` is not in `js!`'s table for el
+       help: the members are `.focus()`, `.blur()`, `.remove()`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+ --> tests/compile_fail_datastar/js-members.rs:5:22
+  |
+5 |     let _ = js! { el.click() };
+  |                      ^^^^^
+
+error: `.focus` is a method: call it
+       help: write `.focus()`
+ --> tests/compile_fail_datastar/js-members.rs:6:22
+  |
+6 |     let _ = js! { el.focus };
+  |                      ^^^^^
+
+error: `.toUpperCase()` is not in `js!`'s table for a string
+       help: the members are `.trim()`, `.startsWith(v)`, `.endsWith(v)`, `.includes(v)`, `.length`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+ --> tests/compile_fail_datastar/js-members.rs:7:26
+  |
+7 |     let _ = js! { $title.toUpperCase() };
+  |                          ^^^^^^^^^^^

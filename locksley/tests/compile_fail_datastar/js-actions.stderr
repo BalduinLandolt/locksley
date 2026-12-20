@@ -1,0 +1,80 @@
+error: `@get` states which signals it sends
+       help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
+       help: Datastar puts a GET's signals into the query string, which ends up in access logs and the browser history
+  --> tests/compile_fail_datastar/js-actions.rs:39:20
+   |
+39 |     let _ = js! { @get(Panel) };
+   |                    ^^^
+
+error[E0425]: cannot find function `pressStrat` in module `action`
+  --> tests/compile_fail_datastar/js-actions.rs:33:20
+   |
+20 |     pub fn pressStart() -> Call<Stmts> {
+   |     ---------------------------------- similarly named function `pressStart` defined here
+...
+33 |     let _ = js! { @pressStrat() };
+   |                    ^^^^^^^^^^
+   |
+help: a function with a similar name exists
+   |
+33 -     let _ = js! { @pressStrat() };
+33 +     let _ = js! { @pressStart() };
+   |
+
+error[E0061]: this function takes 1 argument but 0 arguments were supplied
+  --> tests/compile_fail_datastar/js-actions.rs:35:20
+   |
+35 |     let _ = js! { @menuLeft() };
+   |                    ^^^^^^^^-- argument #1 is missing
+   |
+note: function defined here
+  --> tests/compile_fail_datastar/js-actions.rs:24:12
+   |
+24 |     pub fn menuLeft(x: impl Arg<Num>) -> Call<Str> {
+   |            ^^^^^^^^ ----------------
+help: provide the argument
+   |
+35 |     let _ = js! { @menuLeft(/* x */) };
+   |                             +++++++
+
+error[E0277]: js!: this argument is a `locksley::js::Str`, the function takes a `Num`
+  --> tests/compile_fail_datastar/js-actions.rs:37:30
+   |
+37 |     let _ = js! { @menuLeft($title) };
+   |                    --------  ^^^^^ a `locksley::js::Str` value
+   |                    |
+   |                    required by a bound introduced by this call
+   |
+   = help: the trait `ArgKind<Num>` is not implemented for `locksley::js::Str`
+help: `locksley::js::Str` implements trait `ArgKind<P>`
+  --> src/js.rs
+   |
+   | impl ArgKind<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `ArgKind<locksley::js::Str>`
+...
+   | impl ArgKind<Any> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `ArgKind<locksley::js::Any>`
+   = note: required for `Js<locksley::js::Str>` to implement `Arg<Num>`
+note: required by a bound in `menuLeft`
+  --> tests/compile_fail_datastar/js-actions.rs:24:29
+   |
+24 |     pub fn menuLeft(x: impl Arg<Num>) -> Call<Str> {
+   |                             ^^^^^^^^ required by this bound in `menuLeft`
+
+error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `Panel`
+  --> tests/compile_fail_datastar/js-actions.rs:41:20
+   |
+41 |     let _ = js! { @post(Panel) };
+   |                    ^^^^ not a `Route`
+   |
+help: the trait `Route` is not implemented for `Panel`
+  --> tests/compile_fail_datastar/js-actions.rs:29:1
+   |
+29 | struct Panel;
+   | ^^^^^^^^^^^^
+   = note: implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `typed-routing` for axum-extra's `TypedPath`
+note: required by a bound in `locksley::js::backend`
+  --> src/js.rs
+   |
+   | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<Stmts> {
+   |                   ^^^^^ required by this bound in `backend`

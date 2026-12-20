@@ -1,0 +1,1136 @@
+//! `js!` values (feature `datastar`): typed Datastar expressions.
+//!
+//! [`js!`](crate::js!) expands to calls of the functions in this module, and every value
+//! has a kind ([`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`]) that rustc checks. A [`Js`]
+//! is never made from a runtime string. The grammar and the kind rules:
+//! <https://balduinlandolt.github.io/locksley/reference/js.html>.
+
+use alloc::{
+    borrow::{Cow, ToOwned},
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
+use core::{fmt, marker::PhantomData};
+
+use crate::Id;
+
+/// The kind of a `Bool` value.
+#[derive(Debug, Clone, Copy)]
+pub struct Bool;
+
+/// The kind of a number.
+#[derive(Debug, Clone, Copy)]
+pub struct Num;
+
+/// The kind of a string.
+#[derive(Debug, Clone, Copy)]
+pub struct Str;
+
+/// The kind of statements: assignments, `if`, `;`, actions.
+#[derive(Debug, Clone, Copy)]
+pub struct Stmts;
+
+/// The kind of an untyped value: `null`, the result of a JS function without a declared
+/// type. It matches every value kind.
+#[derive(Debug, Clone, Copy)]
+pub struct Any;
+
+/// Sealing: the traits whose methods hand text to a `Js` (a signal's name, a field's
+/// JSON) are implemented only here, so no other crate can feed raw text into one.
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for super::Bool {}
+    impl Sealed for super::Num {}
+    impl Sealed for super::Str {}
+    impl Sealed for super::Stmts {}
+    impl Sealed for super::Any {}
+
+    pub trait SealedSignal {}
+    impl<K> SealedSignal for super::Signal<K> {}
+    impl<T: SealedSignal + ?Sized> SealedSignal for &T {}
+
+    pub trait SealedSignalType {}
+    impl SealedSignalType for bool {}
+    impl SealedSignalType for i8 {}
+    impl SealedSignalType for i16 {}
+    impl SealedSignalType for i32 {}
+    impl SealedSignalType for i64 {}
+    impl SealedSignalType for u8 {}
+    impl SealedSignalType for u16 {}
+    impl SealedSignalType for u32 {}
+    impl SealedSignalType for f64 {}
+    impl SealedSignalType for alloc::string::String {}
+    impl SealedSignalType for &str {}
+    impl SealedSignalType for alloc::borrow::Cow<'_, str> {}
+}
+
+/// A kind: [`Bool`], [`Num`], [`Str`], [`Stmts`] or [`Any`].
+pub trait Kind: sealed::Sealed + 'static {}
+
+impl Kind for Bool {}
+impl Kind for Num {}
+impl Kind for Str {}
+impl Kind for Stmts {}
+impl Kind for Any {}
+
+/// JavaScript precedence, from loosest to tightest (only the levels `js!` writes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Prec {
+    /// An `if` statement (an `else` branch that is one prints as `else if`).
+    If,
+    /// Statements: `a; b`.
+    Statement,
+    /// `a = b`, `a ? b : c`.
+    Assign,
+    Or,
+    And,
+    Equality,
+    Relational,
+    /// `!a`, a negative number.
+    Unary,
+    /// `a.b`, `a()`.
+    Postfix,
+    /// Literals, signals.
+    Primary,
+}
+
+/// A `js!` value of kind `K`: the JavaScript text and its precedence.
+///
+/// Built only by [`js!`](crate::js!) (and the functions it expands to) from its fixed
+/// tokens, JSON-encoded Rust values, typed signals, routes and other `Js` values.
+/// `Display` gives the text; `Debug` is redacted, because a value may embed user text.
+pub struct Js<K> {
+    text: String,
+    prec: Prec,
+    kind: PhantomData<fn() -> K>,
+}
+
+impl<K> Clone for Js<K> {
+    fn clone(&self) -> Self {
+        Self::new(self.text.clone(), self.prec)
+    }
+}
+
+impl<K> fmt::Debug for Js<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Js(..)")
+    }
+}
+
+impl<K> fmt::Display for Js<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl<K> Js<K> {
+    fn new(text: String, prec: Prec) -> Self {
+        Self {
+            text,
+            prec,
+            kind: PhantomData,
+        }
+    }
+
+    /// The text, parenthesised if the value binds looser than `min`.
+    fn operand(&self, min: Prec) -> Cow<'_, str> {
+        if self.prec < min {
+            Cow::Owned(format!("({})", self.text))
+        } else {
+            Cow::Borrowed(&self.text)
+        }
+    }
+
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    fn retype<T>(self) -> Js<T> {
+        Js::new(self.text, self.prec)
+    }
+}
+
+/// The JSON text of a string, with `;` written as `\u003b` (Datastar splits value
+/// expressions at `;`, and its string matching there trips over a string ending in a
+/// backslash).
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value)
+        .unwrap_or_default()
+        .replace(';', "\\u003b")
+}
+
+/// A Rust value that `js!` takes as data: it renders as a JSON literal of its kind.
+#[diagnostic::on_unimplemented(
+    message = "js!: `{Self}` cannot be a value in `js!`",
+    label = "not a `js!` value",
+    note = "Rust values in `js!` are `bool`, integers up to 32 bits, `i64`, `f64`, `str`, `String`, `Cow<str>`, `Id` and `Js` values; `u64`, `usize` and 128-bit integers do not fit a JavaScript number"
+)]
+pub trait ToJs {
+    /// The kind of the value.
+    type Kind: Kind;
+
+    /// The value as a JSON literal (or the `Js` value itself).
+    fn to_js(&self) -> Js<Self::Kind>;
+}
+
+impl ToJs for bool {
+    type Kind = Bool;
+
+    fn to_js(&self) -> Js<Bool> {
+        Js::new(
+            if *self { "true" } else { "false" }.to_owned(),
+            Prec::Primary,
+        )
+    }
+}
+
+macro_rules! integer_to_js {
+    ($($ty:ty),*) => {$(
+        impl ToJs for $ty {
+            type Kind = Num;
+
+            fn to_js(&self) -> Js<Num> {
+                let prec = if *self < 0 as $ty { Prec::Unary } else { Prec::Primary };
+                Js::new(itoa::Buffer::new().format(*self).to_owned(), prec)
+            }
+        }
+    )*};
+}
+
+integer_to_js!(i8, i16, i32, i64, u8, u16, u32);
+
+impl ToJs for f64 {
+    type Kind = Num;
+
+    /// JSON's number text (`null` for NaN and the infinities).
+    fn to_js(&self) -> Js<Num> {
+        let prec = if self.is_sign_negative() && *self != 0.0 {
+            Prec::Unary
+        } else {
+            Prec::Primary
+        };
+        Js::new(serde_json::to_string(self).unwrap_or_default(), prec)
+    }
+}
+
+impl ToJs for str {
+    type Kind = Str;
+
+    fn to_js(&self) -> Js<Str> {
+        Js::new(json_string(self), Prec::Primary)
+    }
+}
+
+impl ToJs for String {
+    type Kind = Str;
+
+    fn to_js(&self) -> Js<Str> {
+        self.as_str().to_js()
+    }
+}
+
+impl ToJs for Cow<'_, str> {
+    type Kind = Str;
+
+    fn to_js(&self) -> Js<Str> {
+        self.as_ref().to_js()
+    }
+}
+
+impl ToJs for Id<'_> {
+    type Kind = Str;
+
+    /// The written id (a family member included) as a JSON string.
+    fn to_js(&self) -> Js<Str> {
+        match self.name() {
+            Some(name) => name.to_js(),
+            None => self.to_string().to_js(),
+        }
+    }
+}
+
+impl<K: Kind> ToJs for Js<K> {
+    type Kind = K;
+
+    fn to_js(&self) -> Js<K> {
+        self.clone()
+    }
+}
+
+impl<T: ToJs + ?Sized> ToJs for &T {
+    type Kind = T::Kind;
+
+    fn to_js(&self) -> Js<T::Kind> {
+        (**self).to_js()
+    }
+}
+
+/// A Rust value in value position: `js!{ $id == person.id.0 }`.
+#[doc(hidden)]
+pub fn rust<T: ToJs + ?Sized>(value: &T) -> Js<T::Kind> {
+    value.to_js()
+}
+
+/// A Rust value in statement position: only statements (`Js<Stmts>`, or `Js<Any>` from
+/// a JS function) are accepted, so text never becomes code.
+#[diagnostic::on_unimplemented(
+    message = "js!: a `{Self}` is a value, not a statement",
+    label = "renders as a JSON value, never as code",
+    note = "Rust values in `js!` are data; to set a signal write `$name = value`; a statement built in Rust is a `Js<Stmts>` from `js!`"
+)]
+pub trait IntoStmts {
+    #[doc(hidden)]
+    fn to_stmts(&self) -> Js<Stmts>;
+}
+
+impl IntoStmts for Js<Stmts> {
+    fn to_stmts(&self) -> Js<Stmts> {
+        self.clone()
+    }
+}
+
+impl IntoStmts for Js<Any> {
+    fn to_stmts(&self) -> Js<Stmts> {
+        self.clone().retype()
+    }
+}
+
+impl<T: IntoStmts + ?Sized> IntoStmts for &T {
+    fn to_stmts(&self) -> Js<Stmts> {
+        (**self).to_stmts()
+    }
+}
+
+#[doc(hidden)]
+pub fn stmt<T: IntoStmts + ?Sized>(value: &T) -> Js<Stmts> {
+    value.to_stmts()
+}
+
+/// A JavaScript expression used as a statement (any kind).
+#[doc(hidden)]
+pub fn expr_stmt<K: Kind>(value: Js<K>) -> Js<Stmts> {
+    value.retype()
+}
+
+// Every constructor takes a typed value, never text: literals go through the JSON of
+// `ToJs`, members and actions are enums whose text is written here.
+
+/// A string literal: its JSON.
+#[doc(hidden)]
+pub fn lit_str(value: &str) -> Js<Str> {
+    value.to_js()
+}
+
+/// An integer literal (the macro accepts only magnitudes up to 2^53).
+#[doc(hidden)]
+pub fn lit_int(value: i64) -> Js<Num> {
+    value.to_js()
+}
+
+/// A number literal with a fraction or an exponent: its JSON.
+#[doc(hidden)]
+pub fn lit_float(value: f64) -> Js<Num> {
+    value.to_js()
+}
+
+/// `true` or `false`.
+#[doc(hidden)]
+pub fn lit_bool(value: bool) -> Js<Bool> {
+    value.to_js()
+}
+
+/// `null` (kind `Any`).
+#[doc(hidden)]
+pub fn null() -> Js<Any> {
+    Js::new("null".to_owned(), Prec::Primary)
+}
+
+/// The `Str` members of `evt`.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub enum EvtStr {
+    Key,
+    PointerType,
+}
+
+/// The `Num` members of `evt`.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub enum EvtNum {
+    ClientX,
+    ClientY,
+}
+
+/// The `Bool` members of `evt`.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub enum EvtBool {
+    CtrlKey,
+    MetaKey,
+    ShiftKey,
+    AltKey,
+}
+
+/// The methods of `evt` and `el` called for their effect.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub enum Effect {
+    PreventDefault,
+    StopPropagation,
+    Focus,
+    Blur,
+    Remove,
+}
+
+/// `evt.key`, `evt.pointerType`.
+#[doc(hidden)]
+pub fn evt_str(member: EvtStr) -> Js<Str> {
+    let text = match member {
+        EvtStr::Key => "evt.key",
+        EvtStr::PointerType => "evt.pointerType",
+    };
+    Js::new(text.to_owned(), Prec::Postfix)
+}
+
+/// `evt.clientX`, `evt.clientY`.
+#[doc(hidden)]
+pub fn evt_num(member: EvtNum) -> Js<Num> {
+    let text = match member {
+        EvtNum::ClientX => "evt.clientX",
+        EvtNum::ClientY => "evt.clientY",
+    };
+    Js::new(text.to_owned(), Prec::Postfix)
+}
+
+/// `evt.ctrlKey` and the other modifier keys.
+#[doc(hidden)]
+pub fn evt_bool(member: EvtBool) -> Js<Bool> {
+    let text = match member {
+        EvtBool::CtrlKey => "evt.ctrlKey",
+        EvtBool::MetaKey => "evt.metaKey",
+        EvtBool::ShiftKey => "evt.shiftKey",
+        EvtBool::AltKey => "evt.altKey",
+    };
+    Js::new(text.to_owned(), Prec::Postfix)
+}
+
+/// `evt.preventDefault()`, `el.focus()` and the other methods of the table.
+#[doc(hidden)]
+pub fn effect(member: Effect) -> Js<Stmts> {
+    let text = match member {
+        Effect::PreventDefault => "evt.preventDefault()",
+        Effect::StopPropagation => "evt.stopPropagation()",
+        Effect::Focus => "el.focus()",
+        Effect::Blur => "el.blur()",
+        Effect::Remove => "el.remove()",
+    };
+    Js::new(text.to_owned(), Prec::Postfix)
+}
+
+/// What a `js!` (or a part of one) with errors expands to, so the errors are the only
+/// ones reported: no text, any kind (`Any` in value positions, `Stmts` in statement
+/// positions, inferred for a whole standalone `js!`).
+#[doc(hidden)]
+pub fn error<K: Kind>() -> Js<K> {
+    Js::new(String::new(), Prec::Primary)
+}
+
+/// A typed signal: the name of a field of a [`derive(Signals)`](crate::Signals) struct and
+/// the kind of its type. `$name` in `js!` refers to the constant `signal::name`.
+pub struct Signal<K> {
+    name: &'static str,
+    kind: PhantomData<fn() -> K>,
+}
+
+impl<K> Signal<K> {
+    /// A signal called `name`.
+    ///
+    /// # Panics
+    ///
+    /// Unless `name` is a Datastar signal name: ASCII letters, digits and `_`, not
+    /// starting with a digit, without `__`. In a `const` that is a compile error.
+    pub const fn new(name: &'static str) -> Self {
+        let bytes = name.as_bytes();
+        assert!(!bytes.is_empty(), "signal names must not be empty");
+        assert!(
+            !bytes[0].is_ascii_digit(),
+            "signal names must not start with a digit"
+        );
+        let mut i = 0;
+        while i < bytes.len() {
+            assert!(
+                bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_',
+                "signal names are ASCII letters, digits and `_`"
+            );
+            assert!(
+                !(bytes[i] == b'_' && i + 1 < bytes.len() && bytes[i + 1] == b'_'),
+                "signal names cannot contain `__`"
+            );
+            i += 1;
+        }
+        Self {
+            name,
+            kind: PhantomData,
+        }
+    }
+
+    /// The signal's name.
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+}
+
+impl<K> Clone for Signal<K> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<K> Copy for Signal<K> {}
+
+impl<K> fmt::Debug for Signal<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Signal").field(&self.name).finish()
+    }
+}
+
+/// The bare name, for `data-bind=(signal)`.
+impl<K> fmt::Display for Signal<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name)
+    }
+}
+
+impl<K> crate::datastar::SignalName for Signal<K> {}
+
+/// A signal value for `$(expr)`: a [`Signal`] or a reference to one. Sealed: the name
+/// it gives is printed after `$`, so only a [`Signal`] (whose name `Signal::new`
+/// checks) implements it.
+#[diagnostic::on_unimplemented(
+    message = "js!: `$(..)` takes a `Signal`, not `{Self}`",
+    label = "not a `Signal`",
+    note = "signals come from `derive(Signals)`; `$name` refers to `signal::name`"
+)]
+pub trait AsSignal: sealed::SealedSignal {
+    /// The kind of the signal's value.
+    type Kind: Kind;
+
+    #[doc(hidden)]
+    fn signal_name(&self) -> &'static str;
+}
+
+impl<K: Kind> AsSignal for Signal<K> {
+    type Kind = K;
+
+    fn signal_name(&self) -> &'static str {
+        self.name
+    }
+}
+
+impl<T: AsSignal + ?Sized> AsSignal for &T {
+    type Kind = T::Kind;
+
+    fn signal_name(&self) -> &'static str {
+        (**self).signal_name()
+    }
+}
+
+/// `$name`.
+#[doc(hidden)]
+pub fn signal<S: AsSignal + ?Sized>(signal: &S) -> Js<S::Kind> {
+    Js::new(format!("${}", signal.signal_name()), Prec::Primary)
+}
+
+/// `$name = value`.
+#[doc(hidden)]
+pub fn assign<S: AsSignal + ?Sized, V: Assignable<S::Kind>>(signal: &S, value: Js<V>) -> Js<Stmts> {
+    Js::new(
+        format!(
+            "${} = {}",
+            signal.signal_name(),
+            value.operand(Prec::Assign)
+        ),
+        Prec::Assign,
+    )
+}
+
+/// `Self` (the right side) can be compared with `L` (the left side) by `==` and `!=`:
+/// the same kind, or `Any`.
+#[diagnostic::on_unimplemented(
+    message = "js!: cannot compare `{L}` with `{Self}`",
+    label = "a `{Self}` value",
+    note = "both sides of `==` and `!=` need the same kind: compare a number with a number (`3`) or a Rust value (`person.id.0`)"
+)]
+pub trait Comparable<L> {}
+
+/// A value of kind `Self` can be assigned to a signal of kind `S`.
+#[diagnostic::on_unimplemented(
+    message = "js!: cannot assign a `{Self}` value to a `{S}` signal",
+    label = "a `{Self}` value",
+    note = "a signal takes values of its field's kind (`derive(Signals)`)"
+)]
+pub trait Assignable<S> {}
+
+/// A value of kind `Self` can be passed where a `P` is declared (an app function's
+/// parameter).
+#[diagnostic::on_unimplemented(
+    message = "js!: this argument is a `{Self}`, the function takes a `{P}`",
+    label = "a `{Self}` value"
+)]
+pub trait ArgKind<P> {}
+
+/// The branches of `? :`: `Self` (the second branch) has the kind of `A` (the first), or
+/// one of them is `Any`. The `? :` has the first branch's kind.
+#[diagnostic::on_unimplemented(
+    message = "js!: the branches of `? :` have different kinds, `{A}` and `{Self}`",
+    label = "a `{Self}` value",
+    note = "both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`"
+)]
+pub trait Branch<A> {}
+
+// The pairs of kinds that agree: the same kind, or `Any` on either side. Written out
+// (not generated by a macro), so rustc's notes on a kind error list them plainly.
+impl Comparable<Bool> for Bool {}
+impl Comparable<Num> for Num {}
+impl Comparable<Str> for Str {}
+impl Comparable<Any> for Any {}
+impl Comparable<Any> for Bool {}
+impl Comparable<Any> for Num {}
+impl Comparable<Any> for Str {}
+impl Comparable<Bool> for Any {}
+impl Comparable<Num> for Any {}
+impl Comparable<Str> for Any {}
+
+impl Assignable<Bool> for Bool {}
+impl Assignable<Num> for Num {}
+impl Assignable<Str> for Str {}
+impl Assignable<Any> for Any {}
+impl Assignable<Any> for Bool {}
+impl Assignable<Any> for Num {}
+impl Assignable<Any> for Str {}
+impl Assignable<Bool> for Any {}
+impl Assignable<Num> for Any {}
+impl Assignable<Str> for Any {}
+
+impl ArgKind<Bool> for Bool {}
+impl ArgKind<Num> for Num {}
+impl ArgKind<Str> for Str {}
+impl ArgKind<Any> for Any {}
+impl ArgKind<Any> for Bool {}
+impl ArgKind<Any> for Num {}
+impl ArgKind<Any> for Str {}
+impl ArgKind<Bool> for Any {}
+impl ArgKind<Num> for Any {}
+impl ArgKind<Str> for Any {}
+
+impl Branch<Bool> for Bool {}
+impl Branch<Num> for Num {}
+impl Branch<Str> for Str {}
+impl Branch<Any> for Any {}
+impl Branch<Any> for Bool {}
+impl Branch<Any> for Num {}
+impl Branch<Any> for Str {}
+impl Branch<Bool> for Any {}
+impl Branch<Num> for Any {}
+impl Branch<Str> for Any {}
+// Two statement branches: the first branch reports that statements are not a value,
+// and this impl keeps the second from repeating it as a kind mismatch.
+impl Branch<Stmts> for Stmts {}
+
+/// `Bool` (or `Any`): the operand of `&&`, `||` and `!`.
+#[diagnostic::on_unimplemented(
+    message = "js!: `&&`, `||` and `!` take `Bool` values, not `{Self}`",
+    label = "a `{Self}` value",
+    note = "`js!` has no truthiness: compare instead, as in `$pop != \"\"` or `$count > 0`"
+)]
+pub trait Logical {}
+
+/// `Bool` (or `Any`): the condition of `if` and `? :`.
+#[diagnostic::on_unimplemented(
+    message = "js!: a condition is a `Bool`, not `{Self}`",
+    label = "a `{Self}` value",
+    note = "`js!` has no truthiness: compare instead, as in `if $pop != \"\" {{ .. }}`"
+)]
+pub trait Condition {}
+
+/// `Num` (or `Any`): the operands of `<`, `>`, `<=` and `>=`.
+#[diagnostic::on_unimplemented(
+    message = "js!: `<`, `>`, `<=` and `>=` compare numbers, not `{Self}`",
+    label = "a `{Self}` value",
+    note = "compare strings with `==` and `!=`"
+)]
+pub trait Ordered {}
+
+/// `Str` (or `Any`): the receiver of the string members.
+#[diagnostic::on_unimplemented(
+    message = "js!: `.trim()`, `.startsWith()`, `.endsWith()`, `.includes()` and `.length` are for `Str` values, not `{Self}`",
+    label = "a `{Self}` value"
+)]
+pub trait StrLike {}
+
+/// A value kind (not [`Stmts`]).
+#[diagnostic::on_unimplemented(
+    message = "js!: a `{Self}` is not a value",
+    label = "statements here",
+    note = "a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`"
+)]
+pub trait ValueKind: Kind {}
+
+impl Logical for Bool {}
+impl Logical for Any {}
+impl Condition for Bool {}
+impl Condition for Any {}
+impl Ordered for Num {}
+impl Ordered for Any {}
+impl StrLike for Str {}
+impl StrLike for Any {}
+impl ValueKind for Bool {}
+impl ValueKind for Num {}
+impl ValueKind for Str {}
+impl ValueKind for Any {}
+
+fn binary<A, B, K>(a: &Js<A>, op: &str, b: &Js<B>, prec: Prec, left: Prec, right: Prec) -> Js<K> {
+    Js::new(
+        format!("{} {op} {}", a.operand(left), b.operand(right)),
+        prec,
+    )
+}
+
+/// `a === b`.
+#[doc(hidden)]
+pub fn eq<A: ValueKind, B: Comparable<A>>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(
+        &a,
+        "===",
+        &b,
+        Prec::Equality,
+        Prec::Relational,
+        Prec::Relational,
+    )
+}
+
+/// `a !== b`.
+#[doc(hidden)]
+pub fn ne<A: ValueKind, B: Comparable<A>>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(
+        &a,
+        "!==",
+        &b,
+        Prec::Equality,
+        Prec::Relational,
+        Prec::Relational,
+    )
+}
+
+/// `a < b`.
+#[doc(hidden)]
+pub fn lt<A: Ordered, B: Ordered>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(&a, "<", &b, Prec::Relational, Prec::Unary, Prec::Unary)
+}
+
+/// `a > b`.
+#[doc(hidden)]
+pub fn gt<A: Ordered, B: Ordered>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(&a, ">", &b, Prec::Relational, Prec::Unary, Prec::Unary)
+}
+
+/// `a <= b`.
+#[doc(hidden)]
+pub fn le<A: Ordered, B: Ordered>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(&a, "<=", &b, Prec::Relational, Prec::Unary, Prec::Unary)
+}
+
+/// `a >= b`.
+#[doc(hidden)]
+pub fn ge<A: Ordered, B: Ordered>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(&a, ">=", &b, Prec::Relational, Prec::Unary, Prec::Unary)
+}
+
+/// `a && b`.
+#[doc(hidden)]
+pub fn and<A: Logical, B: Logical>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(&a, "&&", &b, Prec::And, Prec::And, Prec::Equality)
+}
+
+/// `a || b`.
+#[doc(hidden)]
+pub fn or<A: Logical, B: Logical>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+    binary(&a, "||", &b, Prec::Or, Prec::Or, Prec::And)
+}
+
+/// `!a`.
+#[doc(hidden)]
+pub fn not<A: Logical>(a: Js<A>) -> Js<Bool> {
+    Js::new(format!("!{}", a.operand(Prec::Unary)), Prec::Unary)
+}
+
+/// `cond ? a : b`.
+#[doc(hidden)]
+pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+    Js::new(
+        format!(
+            "{} ? {} : {}",
+            c.operand(Prec::Or),
+            a.operand(Prec::Assign),
+            b.operand(Prec::Assign)
+        ),
+        Prec::Assign,
+    )
+}
+
+/// `if (cond) { then }`.
+#[doc(hidden)]
+pub fn if_<C: Condition>(c: Js<C>, then: Js<Stmts>) -> Js<Stmts> {
+    Js::new(format!("if ({}) {{ {} }}", c.text, then.text), Prec::If)
+}
+
+/// `if (cond) { then } else { otherwise }`, or `else if` when `otherwise` is a single
+/// `if` statement.
+#[doc(hidden)]
+pub fn if_else<C: Condition>(c: Js<C>, then: Js<Stmts>, otherwise: Js<Stmts>) -> Js<Stmts> {
+    let otherwise = if otherwise.prec == Prec::If {
+        otherwise.text
+    } else {
+        format!("{{ {} }}", otherwise.text)
+    };
+    Js::new(
+        format!("if ({}) {{ {} }} else {otherwise}", c.text, then.text),
+        Prec::If,
+    )
+}
+
+/// `a; b; c`.
+#[doc(hidden)]
+pub fn seq<const N: usize>(stmts: [Js<Stmts>; N]) -> Js<Stmts> {
+    let texts: Vec<&str> = stmts.iter().map(|stmt| stmt.text.as_str()).collect();
+    Js::new(texts.join("; "), Prec::Statement)
+}
+
+/// `receiver.trim()`.
+#[doc(hidden)]
+pub fn trim<K: StrLike>(receiver: Js<K>) -> Js<Str> {
+    Js::new(
+        format!("{}.trim()", receiver.operand(Prec::Postfix)),
+        Prec::Postfix,
+    )
+}
+
+/// `receiver.length`.
+#[doc(hidden)]
+pub fn length<K: StrLike>(receiver: Js<K>) -> Js<Num> {
+    Js::new(
+        format!("{}.length", receiver.operand(Prec::Postfix)),
+        Prec::Postfix,
+    )
+}
+
+fn string_method<K, V>(receiver: &Js<K>, method: &str, value: &Js<V>) -> Js<Bool> {
+    Js::new(
+        format!(
+            "{}.{method}({})",
+            receiver.operand(Prec::Postfix),
+            value.operand(Prec::Assign)
+        ),
+        Prec::Postfix,
+    )
+}
+
+/// `receiver.startsWith(value)`.
+#[doc(hidden)]
+pub fn starts_with<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
+    string_method(&receiver, "startsWith", &value)
+}
+
+/// `receiver.endsWith(value)`.
+#[doc(hidden)]
+pub fn ends_with<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
+    string_method(&receiver, "endsWith", &value)
+}
+
+/// `receiver.includes(value)`.
+#[doc(hidden)]
+pub fn includes<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
+    string_method(&receiver, "includes", &value)
+}
+
+/// The value of `#(expr)` in `js!`: an [`Id`] (a fixed id or a family member) or a string;
+/// with the feature `strict-values` only an `Id`.
+///
+/// This is the bound of the `#(expr)` form: `js!` calls [`id`] with the value, so what is
+/// accepted is decided by the impls here.
+#[cfg_attr(
+    not(feature = "strict-values"),
+    diagnostic::on_unimplemented(
+        message = "js!: `#(..)` takes an `Id` or a string, not `{Self}`",
+        label = "not an id"
+    )
+)]
+#[cfg_attr(
+    feature = "strict-values",
+    diagnostic::on_unimplemented(
+        message = "with the feature `strict-values`, `js!`'s `#(..)` takes an `Id`, not `{Self}`",
+        label = "not an `Id`",
+        note = "write a family (`#task-(x)`, declared in `locksley::ids!`) or a declared id (`#name`), or use `Id::new(&s)` for an id from data; e.g. `@focusId(#row-link-(task))`"
+    )
+)]
+pub trait JsId {
+    /// The id as a JSON string.
+    #[doc(hidden)]
+    fn id_js(&self) -> Js<Str>;
+}
+
+impl JsId for Id<'_> {
+    fn id_js(&self) -> Js<Str> {
+        self.to_js()
+    }
+}
+
+#[cfg(not(feature = "strict-values"))]
+impl JsId for str {
+    fn id_js(&self) -> Js<Str> {
+        self.to_js()
+    }
+}
+
+#[cfg(not(feature = "strict-values"))]
+impl JsId for String {
+    fn id_js(&self) -> Js<Str> {
+        self.to_js()
+    }
+}
+
+impl<T: JsId + ?Sized> JsId for &T {
+    fn id_js(&self) -> Js<Str> {
+        (**self).id_js()
+    }
+}
+
+/// `#(expr)`: the id as a JSON string.
+#[doc(hidden)]
+pub fn id<T: JsId + ?Sized>(value: &T) -> Js<Str> {
+    value.id_js()
+}
+
+/// A typed route for Datastar's backend actions (`@get(route)`, `@post(route)`, ...):
+/// `Display` gives the path. With the feature `typed-routing`, every
+/// `axum_extra::routing::TypedPath` is a `Route`.
+#[diagnostic::on_unimplemented(
+    message = "js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `{Self}`",
+    label = "not a `Route`",
+    note = "implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `typed-routing` for axum-extra's `TypedPath`"
+)]
+pub trait Route: fmt::Display {}
+
+#[cfg(feature = "typed-routing")]
+#[diagnostic::do_not_recommend]
+impl<T: axum_extra::routing::TypedPath> Route for T {}
+
+/// The signals a backend action sends.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Send {
+    /// Every signal (Datastar's default).
+    All,
+    /// None: `{filterSignals: {include: /^$/}}`.
+    None,
+}
+
+/// Datastar's backend actions.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
+}
+
+/// `@action("<route>")` or `@action("<route>", {filterSignals: {include: /^$/}})`.
+#[doc(hidden)]
+pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<Stmts> {
+    let action = match action {
+        Action::Get => "get",
+        Action::Post => "post",
+        Action::Put => "put",
+        Action::Patch => "patch",
+        Action::Delete => "delete",
+    };
+    let url = json_string(&format!("{route}"));
+    let text = match send {
+        Send::All => format!("@{action}({url})"),
+        Send::None => format!("@{action}({url}, {{filterSignals: {{include: /^$/}}}})"),
+    };
+    Js::new(text, Prec::Postfix)
+}
+
+/// An argument of an app JS function, from [`Arg::into_arg`].
+pub struct CallArg(String);
+
+impl fmt::Debug for CallArg {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CallArg(..)")
+    }
+}
+
+/// A value passed to an app JS function's parameter of kind `K`: a `js!` value of that
+/// kind (or `Any`).
+pub trait Arg<K> {
+    /// The argument's text.
+    fn into_arg(self) -> CallArg;
+}
+
+impl<K, V: ArgKind<K>> Arg<K> for Js<V> {
+    fn into_arg(self) -> CallArg {
+        CallArg(self.operand(Prec::Assign).into_owned())
+    }
+}
+
+/// A call of an app JS function registered as a Datastar action, `@name(args)`,
+/// returning a value of kind `K`.
+///
+/// Built by the function's stub in the app's `action` module, which `locksley-build`
+/// generates.
+pub struct Call<K> {
+    text: String,
+    kind: PhantomData<fn() -> K>,
+}
+
+impl<K> fmt::Debug for Call<K> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Call(..)")
+    }
+}
+
+impl<K> Call<K> {
+    /// `@name(args)`.
+    ///
+    /// # Panics
+    ///
+    /// Unless `name` is a JavaScript identifier (ASCII letters, digits, `_` and `$`, not
+    /// starting with a digit).
+    pub fn new<const N: usize>(name: &'static str, args: [CallArg; N]) -> Self {
+        let bytes = name.as_bytes();
+        assert!(
+            !bytes.is_empty()
+                && !bytes[0].is_ascii_digit()
+                && bytes
+                    .iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')),
+            "action names are JavaScript identifiers"
+        );
+        let args: Vec<String> = args.into_iter().map(|arg| arg.0).collect();
+        Self {
+            text: format!("@{name}({})", args.join(", ")),
+            kind: PhantomData,
+        }
+    }
+}
+
+/// `@name(args)` as a `js!` value.
+#[doc(hidden)]
+pub fn call<K: Kind>(call: Call<K>) -> Js<K> {
+    Js::new(call.text, Prec::Postfix)
+}
+
+/// The type of a field of a [`derive(Signals)`](crate::Signals) struct, and its kind.
+#[diagnostic::on_unimplemented(
+    message = "`derive(Signals)` does not support `{Self}`",
+    label = "not a signal type",
+    note = "signal fields are `bool`, integers up to 32 bits, `i64`, `f64`, `String`, `&'static str` or `Cow<'static, str>`; use `String` with `\"\"` for none"
+)]
+pub trait SignalType: sealed::SealedSignalType {
+    /// The kind of the signal.
+    type Kind: Kind;
+
+    /// Writes the value as JSON (strings with `;` as `\u003b`).
+    ///
+    /// # Errors
+    ///
+    /// If the formatter fails.
+    fn write_json(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result;
+}
+
+macro_rules! signal_type {
+    ($($ty:ty => $kind:ty),* $(,)?) => {$(
+        impl SignalType for $ty {
+            type Kind = $kind;
+
+            fn write_json(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(ToJs::to_js(self).text())
+            }
+        }
+    )*};
+}
+
+signal_type! {
+    bool => Bool,
+    i8 => Num,
+    i16 => Num,
+    i32 => Num,
+    i64 => Num,
+    u8 => Num,
+    u16 => Num,
+    u32 => Num,
+    f64 => Num,
+    String => Str,
+    &str => Str,
+    Cow<'_, str> => Str,
+}
+
+/// The kinds of a patch field and its declared signal agree.
+#[diagnostic::on_unimplemented(
+    message = "`derive(Signals)`: this patch field is a `{Self}`, the signal is a `{K}`",
+    label = "a `{Self}` field",
+    note = "a patch field has the kind of the signal it sets (the field's type in the declaring struct)"
+)]
+pub trait PatchKind<K> {}
+
+impl PatchKind<Bool> for Bool {}
+impl PatchKind<Num> for Num {}
+impl PatchKind<Str> for Str {}
+// Never a signal's kind: these impls only keep rustc from inferring the signal's kind
+// from the field's, so a mismatch is reported with the message above.
+impl PatchKind<Any> for Bool {}
+impl PatchKind<Any> for Num {}
+impl PatchKind<Any> for Str {}
+
+/// The check `#[signals(patch)]` generates per field: `T` is the field's type, `signal`
+/// the declared signal of the same name.
+#[doc(hidden)]
+pub const fn patch_field<T: SignalType + ?Sized, S: AsSignal>(signal: &S)
+where
+    T::Kind: PatchKind<S::Kind>,
+{
+    let _ = signal;
+}
+
+/// One field of a [`derive(Signals)`](crate::Signals) struct's JSON object, for the
+/// generated `Display`: `(&FieldValue(&self.x)).write_field(f, prefix)`. A field of a
+/// supported type writes through [`WriteField`]; for any other type the method resolves
+/// to [`WriteNothing`] (one autoref further), so the derive reports an unsupported type
+/// once, at the signal constant or the patch check, not again in `Display`.
+#[doc(hidden)]
+pub struct FieldValue<'a, T: ?Sized>(pub &'a T);
+
+#[doc(hidden)]
+pub trait WriteField {
+    fn write_field(&self, f: &mut fmt::Formatter<'_>, prefix: &str) -> fmt::Result;
+}
+
+impl<T: SignalType + ?Sized> WriteField for FieldValue<'_, T> {
+    fn write_field(&self, f: &mut fmt::Formatter<'_>, prefix: &str) -> fmt::Result {
+        f.write_str(prefix)?;
+        self.0.write_json(f)
+    }
+}
+
+#[doc(hidden)]
+pub trait WriteNothing {
+    fn write_field(&self, _f: &mut fmt::Formatter<'_>, _prefix: &str) -> fmt::Result {
+        Ok(())
+    }
+}
+
+impl<T: ?Sized> WriteNothing for &FieldValue<'_, T> {}

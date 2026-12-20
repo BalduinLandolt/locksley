@@ -1,0 +1,20 @@
+error: write Datastar names unquoted: `data-on:click__debounce.500ms`
+       help: or quote the whole name for a non-Datastar attribute: `"data-on:click__debounce.500ms"`
+ --> tests/compile_fail_datastar/datastar-quoted-fragment.rs:7:16
+  |
+7 |         button data-on:"click__debounce.500ms"=(x) {}
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a Datastar name cannot have quoted parts
+       help: quote the whole name for a non-Datastar attribute: `"data-theme"`
+ --> tests/compile_fail_datastar/datastar-quoted-fragment.rs:8:14
+  |
+8 |         html data-"theme"=(x) {}
+  |              ^^^^^^^^^^^^
+
+error: write Datastar names unquoted: `data-on:click`
+       help: or quote the whole name for a non-Datastar attribute: `"data-on:click"`
+ --> tests/compile_fail_datastar/datastar-quoted-fragment.rs:9:16
+  |
+9 |         button "data"-on:click=(x) {}
+  |                ^^^^^^^^^^^^^^^

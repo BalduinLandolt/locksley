@@ -1,0 +1,13 @@
+error: `type` is a reserved word and cannot be a signal name
+       help: rename the field (signal names are the field names, written `$type` in `js!`)
+ --> tests/compile_fail_datastar/signals-keyword.rs:7:5
+  |
+7 |     r#type: String,
+  |     ^^^^^^
+
+error: `new` is a reserved word and cannot be a signal name
+       help: rename the field (signal names are the field names, written `$new` in `js!`)
+ --> tests/compile_fail_datastar/signals-keyword.rs:8:5
+  |
+8 |     new: bool,
+  |     ^^^

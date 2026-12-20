@@ -1,0 +1,190 @@
+error[E0277]: js!: cannot compare `Num` with `locksley::js::Str`
+  --> tests/compile_fail_datastar/js-kinds.rs:18:29
+   |
+18 |     let _ = js! { $count == "3" };
+   |                          -  ^^^ a `locksley::js::Str` value
+   |                          |
+   |                          required by a bound introduced by this call
+   |
+   = help: the trait `Comparable<Num>` is not implemented for `locksley::js::Str`
+   = note: both sides of `==` and `!=` need the same kind: compare a number with a number (`3`) or a Rust value (`person.id.0`)
+help: `locksley::js::Str` implements trait `Comparable<L>`
+  --> src/js.rs
+   |
+   | impl Comparable<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Comparable<locksley::js::Str>`
+...
+   | impl Comparable<Any> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Comparable<locksley::js::Any>`
+note: required by a bound in `locksley::js::eq`
+  --> src/js.rs
+   |
+   | pub fn eq<A: ValueKind, B: Comparable<A>>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+   |                            ^^^^^^^^^^^^^ required by this bound in `eq`
+
+error[E0277]: js!: `<`, `>`, `<=` and `>=` compare numbers, not `locksley::js::Str`
+  --> tests/compile_fail_datastar/js-kinds.rs:20:20
+   |
+20 |     let _ = js! { $pop < 3 };
+   |                    ^^^ - required by a bound introduced by this call
+   |                    |
+   |                    a `locksley::js::Str` value
+   |
+   = help: the trait `Ordered` is not implemented for `locksley::js::Str`
+   = note: compare strings with `==` and `!=`
+help: the following other types implement trait `Ordered`
+  --> src/js.rs
+   |
+   | impl Ordered for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^ `Num`
+   | impl Ordered for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::lt`
+  --> src/js.rs
+   |
+   | pub fn lt<A: Ordered, B: Ordered>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+   |              ^^^^^^^ required by this bound in `lt`
+
+error[E0277]: js!: `&&`, `||` and `!` take `Bool` values, not `locksley::js::Str`
+  --> tests/compile_fail_datastar/js-kinds.rs:22:20
+   |
+22 |     let _ = js! { $pop && $open };
+   |                    ^^^ - required by a bound introduced by this call
+   |                    |
+   |                    a `locksley::js::Str` value
+   |
+   = help: the trait `Logical` is not implemented for `locksley::js::Str`
+   = note: `js!` has no truthiness: compare instead, as in `$pop != ""` or `$count > 0`
+help: the following other types implement trait `Logical`
+  --> src/js.rs
+   |
+   | impl Logical for Bool {}
+   | ^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Bool`
+   | impl Logical for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::and`
+  --> src/js.rs
+   |
+   | pub fn and<A: Logical, B: Logical>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+   |               ^^^^^^^ required by this bound in `and`
+
+error[E0277]: js!: the branches of `? :` have different kinds, `locksley::js::Str` and `Num`
+  --> tests/compile_fail_datastar/js-kinds.rs:24:33
+   |
+24 |     let _ = js! { $open ? "a" : 1 };
+   |                         -       ^ a `Num` value
+   |                         |
+   |                         required by a bound introduced by this call
+   |
+   = help: the trait `Branch<locksley::js::Str>` is not implemented for `Num`
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`
+help: `Num` implements trait `Branch<A>`
+  --> src/js.rs
+   |
+   | impl Branch<Num> for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `Branch<Num>`
+...
+   | impl Branch<Any> for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `Branch<locksley::js::Any>`
+note: required by a bound in `locksley::js::cond`
+  --> src/js.rs
+   |
+   | pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+   |                                            ^^^^^^^^^ required by this bound in `cond`
+
+error[E0277]: js!: a condition is a `Bool`, not `locksley::js::Str`
+  --> tests/compile_fail_datastar/js-kinds.rs:26:20
+   |
+26 |     let _ = js! { $pop ? "a" : "b" };
+   |                    ^^^ - required by a bound introduced by this call
+   |                    |
+   |                    a `locksley::js::Str` value
+   |
+   = help: the trait `Condition` is not implemented for `locksley::js::Str`
+   = note: `js!` has no truthiness: compare instead, as in `if $pop != "" { .. }`
+help: the following other types implement trait `Condition`
+  --> src/js.rs
+   |
+   | impl Condition for Bool {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Bool`
+   | impl Condition for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::cond`
+  --> src/js.rs
+   |
+   | pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+   |                ^^^^^^^^^ required by this bound in `cond`
+
+error[E0277]: js!: cannot assign a `locksley::js::Str` value to a `Num` signal
+  --> tests/compile_fail_datastar/js-kinds.rs:28:28
+   |
+28 |     let _ = js! { $count = "x" };
+   |                          - ^^^ a `locksley::js::Str` value
+   |                          |
+   |                          required by a bound introduced by this call
+   |
+   = help: the trait `Assignable<Num>` is not implemented for `locksley::js::Str`
+   = note: a signal takes values of its field's kind (`derive(Signals)`)
+help: `locksley::js::Str` implements trait `Assignable<S>`
+  --> src/js.rs
+   |
+   | impl Assignable<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Assignable<locksley::js::Str>`
+...
+   | impl Assignable<Any> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Assignable<locksley::js::Any>`
+note: required by a bound in `locksley::js::assign`
+  --> src/js.rs
+   |
+   | pub fn assign<S: AsSignal + ?Sized, V: Assignable<S::Kind>>(signal: &S, value: Js<V>) -> Js<Stmts> {
+   |                                        ^^^^^^^^^^^^^^^^^^^ required by this bound in `assign`
+
+error[E0277]: js!: a condition is a `Bool`, not `locksley::js::Str`
+  --> tests/compile_fail_datastar/js-kinds.rs:30:23
+   |
+30 |     let _ = js! { if $pop { $open = true } };
+   |                   --  ^^^ a `locksley::js::Str` value
+   |                   |
+   |                   required by a bound introduced by this call
+   |
+   = help: the trait `Condition` is not implemented for `locksley::js::Str`
+   = note: `js!` has no truthiness: compare instead, as in `if $pop != "" { .. }`
+help: the following other types implement trait `Condition`
+  --> src/js.rs
+   |
+   | impl Condition for Bool {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Bool`
+   | impl Condition for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::if_`
+  --> src/js.rs
+   |
+   | pub fn if_<C: Condition>(c: Js<C>, then: Js<Stmts>) -> Js<Stmts> {
+   |               ^^^^^^^^^ required by this bound in `if_`
+
+error[E0277]: js!: a `Stmts` is not a value
+  --> tests/compile_fail_datastar/js-kinds.rs:32:30
+   |
+32 |     let _ = js! { $open ? el.focus() : el.blur() };
+   |                         -    ^^^^^ statements here
+   |                         |
+   |                         required by a bound introduced by this call
+   |
+   = help: the trait `ValueKind` is not implemented for `Stmts`
+   = note: a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`
+help: the following other types implement trait `ValueKind`
+  --> src/js.rs
+   |
+   | impl ValueKind for Bool {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Bool`
+   | impl ValueKind for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^^^ `Num`
+   | impl ValueKind for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Str`
+   | impl ValueKind for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::cond`
+  --> src/js.rs
+   |
+   | pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+   |                              ^^^^^^^^^ required by this bound in `cond`

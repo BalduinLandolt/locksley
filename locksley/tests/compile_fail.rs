@@ -6,6 +6,10 @@
 //! Locksley's diagnostics are plain `compile_error!`s on every toolchain, so the cases run
 //! unconditionally. The `.stderr` files depend on rustc's own output; after a toolchain
 //! bump, regenerate them with `TRYBUILD=overwrite` and review the diff.
+//!
+//! The Datastar cases (`*_datastar/`) need the `datastar` feature, which Locksley's own
+//! tests always have (self dev-dependency); the other cases do not depend on it. One
+//! `TestCases` runs all directories, so they share one trybuild project.
 
 use trybuild::TestCases;
 
@@ -13,15 +17,20 @@ use trybuild::TestCases;
 fn run_compile_fail() {
     let config = TestCases::new();
     config.compile_fail("tests/compile_fail/*.rs");
+    #[cfg(feature = "datastar")]
+    config.compile_fail("tests/compile_fail_datastar/*.rs");
     // The value checks of the feature `strict-values`: with it strings and the block form
-    // are rejected in element ids (`compile_fail_strict/`); without it they compile
-    // (`pass_permissive/`; `compile_fail_permissive/` holds a Maud case that uses the block
-    // form and would get the extra error).
+    // are rejected in element ids (`compile_fail_strict/`) and `js!` ids
+    // (`compile_fail_strict_datastar/`); without it they compile (`pass_permissive/`,
+    // `pass_permissive_datastar/`; `compile_fail_permissive/` holds a Maud case that uses
+    // the block form and would get the extra error).
     #[cfg(not(feature = "strict-values"))]
     {
         config.compile_fail("tests/compile_fail_permissive/*.rs");
         config.pass("tests/pass_permissive/*.rs");
     }
+    #[cfg(all(feature = "datastar", not(feature = "strict-values")))]
+    config.pass("tests/pass_permissive_datastar/*.rs");
     // `pass_strict/` also keeps a pass case in the project with `strict-values`, so
     // trybuild always builds instead of only checking: a build adds notes to some
     // `.stderr` files (`id-new-invalid.stderr`).
@@ -30,4 +39,10 @@ fn run_compile_fail() {
         config.compile_fail("tests/compile_fail_strict/*.rs");
         config.pass("tests/pass_strict/*.rs");
     }
+    #[cfg(all(feature = "datastar", feature = "strict-values"))]
+    config.compile_fail("tests/compile_fail_strict_datastar/*.rs");
+    // Cases that must compile (with `#![deny(..)]` lints), the counterparts of
+    // compile-fail cases.
+    #[cfg(feature = "datastar")]
+    config.pass("tests/pass_datastar/*.rs");
 }

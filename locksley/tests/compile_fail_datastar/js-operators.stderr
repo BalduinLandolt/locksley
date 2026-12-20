@@ -1,0 +1,41 @@
+error: `+` is not part of `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+       help: or compute in Rust and splice the result: `(offset + 8)`; text built in Rust stays a JSON string: `(format!("Kopie: {}", title))`
+ --> tests/compile_fail_datastar/js-operators.rs:5:27
+  |
+5 |     let _ = js! { $menu_x + 8 };
+  |                           ^
+
+error: `=>` is not part of `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+       help: functions belong in a JS file: write one, register it as a Datastar action and call it as `@name(..)`
+ --> tests/compile_fail_datastar/js-operators.rs:7:28
+  |
+7 |     let _ = js! { $f = (x) => x };
+  |                            ^
+
+error: `new` is not part of `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+ --> tests/compile_fail_datastar/js-operators.rs:9:19
+  |
+9 |     let _ = js! { new Date() };
+  |                   ^^^
+
+error: regular expressions are not part of `js!`
+       help: `/` is division or a regex in JavaScript; neither is in `js!`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+  --> tests/compile_fail_datastar/js-operators.rs:11:27
+   |
+11 |     let _ = js! { $pop == /^x/ };
+   |                           ^
+
+error: `++` is not part of `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+       help: or compute in Rust and splice the result: `(a - b)`
+  --> tests/compile_fail_datastar/js-operators.rs:13:25
+   |
+13 |     let _ = js! { $count++ };
+   |                         ^

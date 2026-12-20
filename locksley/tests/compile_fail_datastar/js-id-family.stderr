@@ -1,0 +1,71 @@
+error: a hole holds a value: write an expression in the parentheses
+       help: write `#task-(id)`
+  --> tests/compile_fail_datastar/js-id-family.rs:20:34
+   |
+20 |     let _ = js! { @focusId(#task-()) };
+   |                                  ^^
+
+error: a quoted id is unchecked and has no holes
+       help: write the family unquoted, like the id it renders: `#task-(1)` (declared with `locksley::ids!`)
+       help: or write a quoted id without holes (unchecked): `# "task-1"`
+  --> tests/compile_fail_datastar/js-id-family.rs:21:30
+   |
+21 |     let _ = js! { @focusId(# "task"-(1)) };
+   |                              ^^^^^^^^^^
+
+error: id family name `Task-(1)` cannot be checked
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: write `#task-(1)`
+  --> tests/compile_fail_datastar/js-id-family.rs:22:29
+   |
+22 |     let _ = js! { @focusId(#Task-(1)) };
+   |                             ^^^^^^^^
+
+error: holes of an id family are separated by `-`: write `#task-(1)-(..)`
+  --> tests/compile_fail_datastar/js-id-family.rs:23:37
+   |
+23 |     let _ = js! { @focusId(#task-(1)(2)) };
+   |                                     ^
+
+error[E0425]: cannot find function `tsk__` in module `id`
+  --> tests/compile_fail_datastar/js-id-family.rs:17:29
+   |
+ 5 |     locksley::ids! { task-(i64), row-(&'static str)-(i64) }
+   |                      ---- similarly named function `task__` defined here
+...
+17 |     let _ = js! { @focusId(#tsk-(1)) };
+   |                             ^^^
+   |
+help: a function with a similar name exists
+   |
+17 -     let _ = js! { @focusId(#tsk-(1)) };
+17 +     let _ = js! { @focusId(#task__-(1)) };
+   |
+
+error[E0425]: cannot find function `task____` in module `id`
+  --> tests/compile_fail_datastar/js-id-family.rs:18:29
+   |
+ 5 |     locksley::ids! { task-(i64), row-(&'static str)-(i64) }
+   |                      ---- similarly named function `task__` defined here
+...
+18 |     let _ = js! { @focusId(#task-(1)-(2)) };
+   |                             ^^^^
+   |
+help: a function with a similar name exists
+   |
+18 |     let _ = js! { @focusId(#task__-(1)-(2)) };
+   |                                 ++
+
+error[E0308]: mismatched types
+  --> tests/compile_fail_datastar/js-id-family.rs:19:35
+   |
+19 |     let _ = js! { @focusId(#task-("x")) };
+   |                             ----  ^^^ expected `i64`, found `&str`
+   |                             |
+   |                             arguments to this function are incorrect
+   |
+note: function defined here
+  --> tests/compile_fail_datastar/js-id-family.rs:5:22
+   |
+ 5 |     locksley::ids! { task-(i64), row-(&'static str)-(i64) }
+   |                      ^^^^  ---

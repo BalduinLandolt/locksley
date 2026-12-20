@@ -1,0 +1,49 @@
+error[E0277]: js!: a `String` is a value, not a statement
+  --> tests/compile_fail_datastar/js-value-as-statement.rs:17:36
+   |
+17 |         button data-on:click=js!{ (format!("$detail_title = '{name}'")) } { "Kopie" }
+   |                                    ^^^^^^ renders as a JSON value, never as code
+   |
+   = help: the trait `IntoStmts` is not implemented for `String`
+   = note: Rust values in `js!` are data; to set a signal write `$name = value`; a statement built in Rust is a `Js<Stmts>` from `js!`
+help: the following other types implement trait `IntoStmts`
+  --> src/js.rs
+   |
+   | impl IntoStmts for Js<Stmts> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Stmts>`
+...
+   | impl IntoStmts for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl<T: IntoStmts + ?Sized> IntoStmts for &T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `locksley::js::stmt`
+  --> src/js.rs
+   |
+   | pub fn stmt<T: IntoStmts + ?Sized>(value: &T) -> Js<Stmts> {
+   |                ^^^^^^^^^ required by this bound in `stmt`
+
+error[E0277]: js!: a `String` is a value, not a statement
+  --> tests/compile_fail_datastar/js-value-as-statement.rs:20:39
+   |
+20 |     let _ = js! { $detail_title = ""; close };
+   |                                       ^^^^^ renders as a JSON value, never as code
+   |
+   = help: the trait `IntoStmts` is not implemented for `String`
+   = note: Rust values in `js!` are data; to set a signal write `$name = value`; a statement built in Rust is a `Js<Stmts>` from `js!`
+help: the following other types implement trait `IntoStmts`
+  --> src/js.rs
+   |
+   | impl IntoStmts for Js<Stmts> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Stmts>`
+...
+   | impl IntoStmts for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl<T: IntoStmts + ?Sized> IntoStmts for &T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `locksley::js::stmt`
+  --> src/js.rs
+   |
+   | pub fn stmt<T: IntoStmts + ?Sized>(value: &T) -> Js<Stmts> {
+   |                ^^^^^^^^^ required by this bound in `stmt`

@@ -1,0 +1,11 @@
+error: constant `menu_x` is never used
+ --> tests/compile_fail_datastar/signals-unused.rs:9:16
+  |
+9 |     pub(crate) menu_x: i64,
+  |                ^^^^^^
+  |
+note: the lint level is defined here
+ --> tests/compile_fail_datastar/signals-unused.rs:1:9
+  |
+1 | #![deny(dead_code)]
+  |         ^^^^^^^^^

@@ -1,0 +1,76 @@
+error[E0277]: `data-show` and `data-class:*` take a condition (`Js<Bool>`), not `Js<locksley::js::Str>`
+  --> tests/compile_fail_datastar/js-attribute-kinds.rs:19:23
+   |
+19 |         div data-show=js!{ $pop } {}
+   |                       ^^ not a condition
+   |
+   = help: the trait `ConditionValue` is not implemented for `Js<locksley::js::Str>`
+   = note: compare to get a `Bool`: `js!{ $pop != "" }`; `js!` has no truthiness
+help: the following other types implement trait `ConditionValue`
+  --> src/datastar.rs
+   |
+   | impl ConditionValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for &Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl ConditionValue for &Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_condition`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_condition`
+
+error[E0277]: `data-text` and `data-style:*` take text or a number (`Js<Str>`, `Js<Num>`), not `Js<locksley::js::Bool>`
+  --> tests/compile_fail_datastar/js-attribute-kinds.rs:21:21
+   |
+21 |         p data-text=js!{ $open } {}
+   |                     ^^ not text or a number
+   |
+   = help: the trait `TextValue` is not implemented for `Js<locksley::js::Bool>`
+   = note: choose the text with `? :`: `js!{ $open ? "Zu" : "Auf" }`
+   = help: the following other types implement trait `TextValue`:
+             &Js<Num>
+             &Js<locksley::js::Any>
+             &Js<locksley::js::Str>
+             Js<Num>
+             Js<locksley::js::Any>
+             Js<locksley::js::Str>
+note: required by a bound in `locksley::macro_private::datastar_text_value`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_text_value<T: crate::datastar::TextValue + ?Sized>(
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_text_value`
+
+error[E0277]: `data-show` and `data-class:*` take a condition (`Js<Bool>`), not `Js<Stmts>`
+  --> tests/compile_fail_datastar/js-attribute-kinds.rs:23:24
+   |
+23 |         div data-show=(close) {}
+   |                        ^^^^^ not a condition
+   |
+   = help: the trait `ConditionValue` is not implemented for `Js<Stmts>`
+   = note: compare to get a `Bool`: `js!{ $pop != "" }`; `js!` has no truthiness
+help: the following other types implement trait `ConditionValue`
+  --> src/datastar.rs
+   |
+   | impl ConditionValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for &Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl ConditionValue for &Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_condition`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_condition`

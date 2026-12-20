@@ -12,6 +12,8 @@ ignore = []
 # Permissive licenses only. Add one here only after checking it.
 allow = [
     "Apache-2.0",
+    # matchit, via axum (dev-dependency and the `typed-routing` feature's axum-extra).
+    "BSD-3-Clause",
     "MIT",
     "Unicode-3.0",
 ]

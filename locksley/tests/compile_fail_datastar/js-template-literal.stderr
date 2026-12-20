@@ -1,0 +1,30 @@
+error: unknown start of token: `
+ --> tests/compile_fail_datastar/js-template-literal.rs:6:28
+  |
+6 |     let _ = js! { $title = `Kopie: ${title}` };
+  |                            ^
+  |
+help: Unicode character '`' (Grave Accent) looks like ''' (Single Quote), but it is not
+  |
+6 -     let _ = js! { $title = `Kopie: ${title}` };
+6 +     let _ = js! { $title = 'Kopie: ${title}` };
+  |
+
+error: unknown start of token: `
+ --> tests/compile_fail_datastar/js-template-literal.rs:6:44
+  |
+6 |     let _ = js! { $title = `Kopie: ${title}` };
+  |                                            ^
+  |
+help: Unicode character '`' (Grave Accent) looks like ''' (Single Quote), but it is not
+  |
+6 -     let _ = js! { $title = `Kopie: ${title}` };
+6 +     let _ = js! { $title = `Kopie: ${title}' };
+  |
+
+error: expected `;` between statements in `js!`
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+ --> tests/compile_fail_datastar/js-template-literal.rs:6:34
+  |
+6 |     let _ = js! { $title = `Kopie: ${title}` };
+  |                                  ^

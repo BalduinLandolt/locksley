@@ -1,0 +1,59 @@
+error[E0277]: `derive(Signals)` does not support `Option<String>`
+  --> tests/compile_fail_datastar/signals-unsupported-type.rs:11:15
+   |
+11 |     deadline: Option<String>,
+   |               ^^^^^^ not a signal type
+   |
+   = help: the trait `SignalType` is not implemented for `Option<String>`
+   = note: signal fields are `bool`, integers up to 32 bits, `i64`, `f64`, `String`, `&'static str` or `Cow<'static, str>`; use `String` with `""` for none
+   = help: the following other types implement trait `SignalType`:
+             &str
+             Cow<'_, str>
+             String
+             bool
+             f64
+             i16
+             i32
+             i64
+           and $N others
+
+error[E0277]: `derive(Signals)` does not support `u64`
+  --> tests/compile_fail_datastar/signals-unsupported-type.rs:12:10
+   |
+12 |     big: u64,
+   |          ^^^ not a signal type
+   |
+   = help: the trait `SignalType` is not implemented for `u64`
+   = note: signal fields are `bool`, integers up to 32 bits, `i64`, `f64`, `String`, `&'static str` or `Cow<'static, str>`; use `String` with `""` for none
+   = help: the following other types implement trait `SignalType`:
+             f64
+             i16
+             i32
+             i64
+             i8
+             u16
+             u32
+             u8
+
+error[E0277]: `derive(Signals)` does not support `Nested`
+  --> tests/compile_fail_datastar/signals-unsupported-type.rs:13:13
+   |
+13 |     nested: Nested,
+   |             ^^^^^^ not a signal type
+   |
+help: the trait `SignalType` is not implemented for `Nested`
+  --> tests/compile_fail_datastar/signals-unsupported-type.rs:5:1
+   |
+ 5 | struct Nested {
+   | ^^^^^^^^^^^^^
+   = note: signal fields are `bool`, integers up to 32 bits, `i64`, `f64`, `String`, `&'static str` or `Cow<'static, str>`; use `String` with `""` for none
+   = help: the following other types implement trait `SignalType`:
+             &str
+             Cow<'_, str>
+             String
+             bool
+             f64
+             i16
+             i32
+             i64
+           and $N others

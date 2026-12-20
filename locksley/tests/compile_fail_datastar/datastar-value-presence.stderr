@@ -1,0 +1,41 @@
+error: `data-show` needs a value: `data-show=js!{ .. }`
+       help: write `data-show=js!{ .. }`
+  --> tests/compile_fail_datastar/datastar-value-presence.rs:18:11
+   |
+18 |         p data-show {}
+   |           ^^^^^^^^^
+
+error: `data-ignore` takes no value
+       help: write `data-ignore` alone, or `data-ignore[condition]` to toggle it
+  --> tests/compile_fail_datastar/datastar-value-presence.rs:19:13
+   |
+19 |         div data-ignore=(x) {}
+   |             ^^^^^^^^^^^^^^^
+
+error: `data-bind` takes a key or a value, not both: `data-bind:title` or `data-bind=$name`
+       help: the key form names the signal in the attribute name: `data-bind:title`
+  --> tests/compile_fail_datastar/datastar-value-presence.rs:20:15
+   |
+20 |         input data-bind:title=(name);
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+error: `data-signals` needs a value: `data-signals=(signals)`
+       help: write `data-signals=(signals)`
+  --> tests/compile_fail_datastar/datastar-value-presence.rs:21:13
+   |
+21 |         div data-signals {}
+   |             ^^^^^^^^^^^^
+
+error: `data-signals` needs a value: `data-signals:open=js!{ .. }`
+       help: write `data-signals:open=js!{ .. }`
+  --> tests/compile_fail_datastar/datastar-value-presence.rs:22:13
+   |
+22 |         div data-signals:open {}
+   |             ^^^^^^^^^^^^^^^^^
+
+error: `data-ignore` takes no value
+       help: write `data-ignore__self` alone, or `data-ignore__self[condition]` to toggle it
+  --> tests/compile_fail_datastar/datastar-value-presence.rs:23:13
+   |
+23 |         div data-ignore__self=(x) {}
+   |             ^^^^^^^^^^^^^^^^^^^^^

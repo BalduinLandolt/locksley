@@ -1,0 +1,209 @@
+error[E0277]: `data-show` and `data-class:*` take a condition (`Js<Bool>`), not `&str`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:36:22
+   |
+36 |         p data-show=("x") {}
+   |                      ^^^ not a condition
+   |
+   = help: the trait `ConditionValue` is not implemented for `&str`
+   = note: compare to get a `Bool`: `js!{ $pop != "" }`; `js!` has no truthiness
+help: the following other types implement trait `ConditionValue`
+  --> src/datastar.rs
+   |
+   | impl ConditionValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for &Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl ConditionValue for &Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_condition`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_condition`
+
+error[E0277]: `data-show` and `data-class:*` take a condition (`Js<Bool>`), not `Name`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:37:22
+   |
+37 |         p data-show=(name) {}
+   |                      ^^^^ not a condition
+   |
+help: the trait `ConditionValue` is not implemented for `Name`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:20:1
+   |
+20 | struct Name;
+   | ^^^^^^^^^^^
+   = note: compare to get a `Bool`: `js!{ $pop != "" }`; `js!` has no truthiness
+help: the following other types implement trait `ConditionValue`
+  --> src/datastar.rs
+   |
+   | impl ConditionValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for &Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl ConditionValue for &Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_condition`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_condition`
+
+error[E0277]: `data-on:*`, `data-init` and the other attributes that run code take `js!{ .. }`, not `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:38:31
+   |
+38 |         button data-on:click=(e) data-show=(e) {}
+   |                               ^ not a `js!` value
+   |
+help: the trait `StatementValue` is not implemented for `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:9:1
+   |
+ 9 | struct E;
+   | ^^^^^^^^
+   = note: write `js!{ .. }`, or pass a `Js` value built with `js!`
+   = help: the following other types implement trait `StatementValue`:
+             &Js<Num>
+             &Js<Stmts>
+             &Js<locksley::js::Any>
+             &Js<locksley::js::Bool>
+             &Js<locksley::js::Str>
+             Js<Num>
+             Js<Stmts>
+             Js<locksley::js::Any>
+           and $N others
+note: required by a bound in `locksley::macro_private::datastar_statement`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_statement<T: crate::datastar::StatementValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_statement`
+
+error[E0277]: `data-show` and `data-class:*` take a condition (`Js<Bool>`), not `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:38:45
+   |
+38 |         button data-on:click=(e) data-show=(e) {}
+   |                                             ^ not a condition
+   |
+help: the trait `ConditionValue` is not implemented for `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:9:1
+   |
+ 9 | struct E;
+   | ^^^^^^^^
+   = note: compare to get a `Bool`: `js!{ $pop != "" }`; `js!` has no truthiness
+help: the following other types implement trait `ConditionValue`
+  --> src/datastar.rs
+   |
+   | impl ConditionValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for &Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+...
+   | impl ConditionValue for &Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_condition`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_condition`
+
+error[E0277]: `data-bind`, `data-indicator` and `data-ref` take a `SignalName`, not `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:40:26
+   |
+40 |         input data-bind=(e);
+   |                          ^ not a Datastar signal name
+   |
+help: the trait `SignalName` is not implemented for `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:9:1
+   |
+ 9 | struct E;
+   | ^^^^^^^^
+   = note: build the value with a type that implements `locksley::datastar::SignalName`
+help: the following other types implement trait `SignalName`
+  --> src/datastar.rs
+   |
+   | impl<T: SignalName + ?Sized> SignalName for &T {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+   |
+  ::: tests/compile_fail_datastar/datastar-value-type.rs:28:1
+   |
+28 | impl SignalName for Name {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `Name`
+   |
+  ::: src/js.rs
+   |
+   | impl<K> crate::datastar::SignalName for Signal<K> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Signal<K>`
+note: required by a bound in `locksley::macro_private::datastar_signal_name`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_signal_name<T: crate::datastar::SignalName + ?Sized>(
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_signal_name`
+
+error[E0277]: `data-signals` without a key takes `Signals`, not `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:41:27
+   |
+41 |         div data-signals=(e) {}
+   |                           ^ not a Datastar signals object
+   |
+help: the trait `Signals` is not implemented for `E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:9:1
+   |
+ 9 | struct E;
+   | ^^^^^^^^
+   = note: build the value with a type that implements `locksley::datastar::Signals`; with a key (`data-signals:name`) the value is a `js!` value
+help: the trait `Signals` is implemented for `&T`
+  --> src/datastar.rs
+   |
+   | impl<T: Signals + ?Sized> Signals for &T {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::datastar_signals`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_signals<T: crate::datastar::Signals + ?Sized>(output: &mut Output, value: &T) {
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_signals`
+
+error[E0277]: `data-text` and `data-style:*` take text or a number (`Js<Str>`, `Js<Num>`), not `&str`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:42:22
+   |
+42 |         p data-text=[Some("x")] {}
+   |                      ^^^^ not text or a number
+   |
+   = help: the trait `TextValue` is not implemented for `&str`
+   = note: choose the text with `? :`: `js!{ $open ? "Zu" : "Auf" }`
+   = help: the following other types implement trait `TextValue`:
+             &Js<Num>
+             &Js<locksley::js::Any>
+             &Js<locksley::js::Str>
+             Js<Num>
+             Js<locksley::js::Any>
+             Js<locksley::js::Str>
+note: required by a bound in `locksley::macro_private::datastar_text_value`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_text_value<T: crate::datastar::TextValue + ?Sized>(
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_text_value`
+   = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Html` doesn't implement `std::fmt::Display`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:43:26
+   |
+43 |         html data-nonce=(markup) {}
+   |                          ^^^^^^ the trait `std::fmt::Display` is not implemented for `Html`
+   |
+note: required by a bound in `locksley::macro_private::datastar_text`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_text<T: Display + ?Sized>(output: &mut Output, value: &T) {
+   |                             ^^^^^^^ required by this bound in `datastar_text`
