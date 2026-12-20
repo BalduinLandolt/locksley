@@ -74,13 +74,14 @@ attributes. A nameless element (`.x { .. }`, `#y { .. }`) is a `div`.
 
 An attribute value is text. Every splice in it (`name=(expr)`, `name=[option]`, a splice in
 a block value `name={ "a" (b) }` or in control flow inside one, a class splice `.(expr)`,
-a block element id `#{ "row-" (n) }`) renders through `Display` and is escaped. Strings,
-numbers, `bool`, `Id` and typed routes render as they do in text. Markup does not compile:
-`Html`, `HtmlLazy` and an app type that implements only `ToHtml` have no `Display`, and
-markup written into an attribute could end the value and add attributes of its own.
+an element id `#(expr)` or `#{ "row-" (n) }`) renders through `Display` and is escaped.
+Strings, numbers, `bool`, `Id` and typed routes render as they do in text. Markup does not
+compile: `Html`, `HtmlLazy` and an app type that implements only `ToHtml` have no
+`Display`, and markup written into an attribute could end the value and add attributes of
+its own.
 
-An element's `#(expr)` is the exception: it takes its own path and, with the feature
-`strict-values`, only an `Id` ([Classes, ids and id references](classes-and-ids.md)).
+With the feature `strict-values`, an element's `#(expr)` additionally takes only an `Id`
+([Classes, ids and id references](classes-and-ids.md)).
 
 ```rust
 # use locksley::html;

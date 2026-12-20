@@ -48,8 +48,10 @@
   `#x`, `for=#x`) as the fix, and so does a splice of a family's function or of `id!`
   (`#(id::book__(x))`, `#(id!{book-(x)})`: write `#book-(x)`). Less direct forms
   (`.(if c { class::A } else { class::B })`, a local alias) are not caught.
-- **`#(expr)`** on an element takes any `ToHtml` value, and `#{ .. }` a block, as in
-  Maud; with the feature [`strict-values`](strict-values.md) both take an `Id` only.
+- **`#(expr)`** on an element takes any `Display` value (rendered as escaped attribute
+  text), and `#{ .. }` a block; markup does not compile. With the feature
+  [`strict-values`](strict-values.md) `#(expr)` takes an `Id` only and `#{ .. }` does not
+  compile.
 
 ## `ids!`
 

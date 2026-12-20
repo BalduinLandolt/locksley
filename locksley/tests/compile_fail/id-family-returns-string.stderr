@@ -1,0 +1,56 @@
+error[E0277]: an id family's function must return an `Id`, not `String`
+  --> tests/compile_fail/id-family-returns-string.rs:14:24
+   |
+14 |     let _ = html! { p #row-(n) {} };
+   |                        ^^^ not an `Id`
+   |
+   = help: the trait `locksley::macro_private::FamilyId` is not implemented for `String`
+   = note: declare families with `locksley::ids!`
+help: the trait `locksley::macro_private::FamilyId` is implemented for `Id<'_>`
+  --> src/lib.rs
+   |
+   |     impl FamilyId for Id<'_> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::family_id`
+  --> src/lib.rs
+   |
+   |     pub fn family_id<T: FamilyId>(value: T) -> T {
+   |                         ^^^^^^^^ required by this bound in `family_id`
+
+error[E0277]: an id family's function must return an `Id`, not `String`
+  --> tests/compile_fail/id-family-returns-string.rs:15:32
+   |
+15 |     let _ = html! { label for=#row-(n) {} };
+   |                                ^^^ not an `Id`
+   |
+   = help: the trait `locksley::macro_private::FamilyId` is not implemented for `String`
+   = note: declare families with `locksley::ids!`
+help: the trait `locksley::macro_private::FamilyId` is implemented for `Id<'_>`
+  --> src/lib.rs
+   |
+   |     impl FamilyId for Id<'_> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::family_id`
+  --> src/lib.rs
+   |
+   |     pub fn family_id<T: FamilyId>(value: T) -> T {
+   |                         ^^^^^^^^ required by this bound in `family_id`
+
+error[E0277]: an id family's function must return an `Id`, not `String`
+  --> tests/compile_fail/id-family-returns-string.rs:16:19
+   |
+16 |     let _ = id! { row-(n) };
+   |                   ^^^ not an `Id`
+   |
+   = help: the trait `locksley::macro_private::FamilyId` is not implemented for `String`
+   = note: declare families with `locksley::ids!`
+help: the trait `locksley::macro_private::FamilyId` is implemented for `Id<'_>`
+  --> src/lib.rs
+   |
+   |     impl FamilyId for Id<'_> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::family_id`
+  --> src/lib.rs
+   |
+   |     pub fn family_id<T: FamilyId>(value: T) -> T {
+   |                         ^^^^^^^^ required by this bound in `family_id`

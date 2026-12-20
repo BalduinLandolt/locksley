@@ -1,0 +1,18 @@
+error[E0277]: an id family's function must return an `Id`, not `Html`
+  --> tests/compile_fail/id-family-returns-html.rs:15:24
+   |
+15 |     let _ = html! { p #row-(n) {} };
+   |                        ^^^ not an `Id`
+   |
+   = help: the trait `locksley::macro_private::FamilyId` is not implemented for `Html`
+   = note: declare families with `locksley::ids!`
+help: the trait `locksley::macro_private::FamilyId` is implemented for `Id<'_>`
+  --> src/lib.rs
+   |
+   |     impl FamilyId for Id<'_> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::family_id`
+  --> src/lib.rs
+   |
+   |     pub fn family_id<T: FamilyId>(value: T) -> T {
+   |                         ^^^^^^^^ required by this bound in `family_id`

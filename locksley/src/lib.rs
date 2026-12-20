@@ -526,7 +526,7 @@ impl Display for Id<'_> {
 }
 
 /// Values that a single-id id-reference attribute (`for=(..)`, `popovertarget=[..]`,
-/// ...) accepts: an [`Id`] or a reference to one, never a free string.
+/// ...) accepts: an [`Id`] or a reference to one, never a free string. Sealed.
 ///
 /// The attributes: <https://balduinlandolt.github.io/locksley/reference/classes-and-ids.html>.
 #[diagnostic::on_unimplemented(
@@ -534,7 +534,18 @@ impl Display for Id<'_> {
     label = "not an `Id`",
     note = "write `attr=#name` for a declared id (`locksley::ids!`), or pass an `Id` (`Id::new(&s)` for a computed one)"
 )]
-pub trait IdRef: ToHtml {}
+pub trait IdRef: ToHtml + id_ref_sealed::Sealed {}
+
+mod id_ref_sealed {
+    use super::Id;
+
+    // An app impl could render markup into the attribute: `IdRef` values render
+    // through `ToHtml`.
+    pub trait Sealed {}
+    impl Sealed for Id<'_> {}
+    impl Sealed for &Id<'_> {}
+    impl Sealed for &&Id<'_> {}
+}
 
 impl IdRef for Id<'_> {}
 
@@ -1067,9 +1078,30 @@ pub mod macro_private {
         Id::new("error")
     }
 
-    /// The values an element's `#(expr)` accepts. Without the feature `strict-values`
-    /// every value passes (it renders through `ToHtml` or `Display`, escaped); with it only
-    /// an [`Id`] (or a reference to one) does.
+    /// What the function of an id family returns: an [`Id`]. Sealed.
+    #[diagnostic::on_unimplemented(
+        message = "an id family's function must return an `Id`, not `{Self}`",
+        label = "not an `Id`",
+        note = "declare families with `locksley::ids!`"
+    )]
+    pub trait FamilyId: family_sealed::Sealed {}
+
+    mod family_sealed {
+        use super::Id;
+
+        // The family's result renders through `ToHtml`: an app impl could render markup.
+        pub trait Sealed {}
+        impl Sealed for Id<'_> {}
+    }
+
+    impl FamilyId for Id<'_> {}
+
+    /// Passes a family call's result through, bound by [`FamilyId`].
+    pub fn family_id<T: FamilyId>(value: T) -> T {
+        value
+    }
+
+    /// The values an element's `#(expr)` accepts.
     #[diagnostic::on_unimplemented(
         message = "with the feature `strict-values`, `#(..)` takes an `Id`, not `{Self}`",
         label = "not an `Id`",
@@ -1136,8 +1168,7 @@ pub mod macro_private {
         output.push_already_escaped("\"");
     }
 
-    /// The values a named attribute's splice accepts: anything with a `Display`, written
-    /// as escaped text. Markup (`Html`) has none, so it cannot end the attribute.
+    /// The values a named attribute's splice accepts: any `Display` (`Html` has none).
     #[diagnostic::on_unimplemented(
         message = "attribute values are text: `{Self}` is markup or has no `Display`",
         label = "not text",
@@ -1147,24 +1178,18 @@ pub mod macro_private {
 
     impl<T: Display + ?Sized> AttributeValue for T {}
 
-    /// A spliced attribute value, written escaped through `Display`.
-    ///
-    /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).
+    /// Writes a spliced attribute value, escaped.
     pub fn attr_text<T: AttributeValue + ?Sized>(output: &mut Output, value: &T) {
         display(value).append_html_to(output);
     }
 
-    /// What a rendered URL attribute is replaced with when its scheme is rejected.
+    /// The replacement for a rendered URL whose scheme is rejected.
     pub const URL_REJECTED: &str = "about:invalid#locksley";
 
     /// Whether `text` is a URL a URL attribute accepts.
-    ///
-    /// Relative, or with the scheme `http`, `https`, `mailto` or `tel`. Leading
-    /// whitespace or control characters are rejected, and so are whitespace or control
-    /// characters before the first `:` when no `/`, `?` or `#` comes first.
-    ///
-    /// Checking the escaped text gives the verdict of the raw text: escaping only touches
-    /// `&`, `<`, `>` and `"`, none of which is a scheme character or a delimiter.
+    // Checking the escaped text gives the verdict of the raw text: escaping only touches
+    // `&`, `<`, `>` and `"`, none of which is a scheme character or a delimiter.
+    //
     // KEEP IN SYNC with `locksley_syntax::url::is_allowed_url` (the compile-time copy for
     // literals; this crate never depends on `locksley-syntax`). Both run the cases of
     // `syntax/tests/data/url_cases.rs`.
@@ -1201,10 +1226,6 @@ pub mod macro_private {
     }
 
     /// The values a URL attribute's splice accepts.
-    ///
-    /// Without the feature `strict-values` any `Display` (checked when rendered); with it
-    /// only a typed route (a `Route`, feature `datastar`; every `TypedPath` is one with
-    /// the feature `typed-routing`).
     #[diagnostic::on_unimplemented(
         message = "with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `{Self}`",
         label = "not a typed route",
@@ -1218,8 +1239,7 @@ pub mod macro_private {
     #[cfg(all(feature = "strict-values", feature = "datastar"))]
     impl<T: crate::js::Route + ?Sized> UrlValue for T {}
 
-    /// Implemented for `()` without the feature `strict-values`: a block value of a URL
-    /// attribute is not allowed with it.
+    /// Implemented for `()` only without `strict-values`.
     #[diagnostic::on_unimplemented(
         message = "with the feature `strict-values`, a URL attribute is not written as a block `{{ .. }}`",
         label = "not allowed with `strict-values`",
@@ -1230,26 +1250,22 @@ pub mod macro_private {
     #[cfg(not(feature = "strict-values"))]
     impl UrlBlock for () {}
 
-    /// Marks the block value of a URL attribute; the bound is [`UrlBlock`].
+    /// Marks the block value of a URL attribute, bound by [`UrlBlock`].
     pub fn url_block<T: UrlBlock>(_marker: T) {}
 
-    /// A spliced URL attribute value, written escaped; a rejected scheme is replaced with
-    /// [`URL_REJECTED`].
-    ///
-    /// `T` is the type as written (the macro passes `&(expr)`, so nothing is moved).
+    /// Writes a spliced URL attribute value, escaped and scheme-checked.
     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
         let start = url_start(output);
         display(value).append_html_to(output);
         url_end(output, start);
     }
 
-    /// The position where a URL attribute's value starts, for [`url_end`].
+    /// The start of a URL attribute's value, for [`url_end`].
     pub fn url_start(output: &Output) -> usize {
         output.buffer.len()
     }
 
-    /// Checks what was written since `start` (the value of a URL attribute) and replaces
-    /// it with [`URL_REJECTED`] when its scheme is rejected.
+    /// Replaces what was written since `start` with [`URL_REJECTED`] if its scheme is rejected.
     pub fn url_end(output: &mut Output, start: usize) {
         if !url_allowed(&output.buffer[start..]) {
             output.buffer.truncate(start);
@@ -1257,8 +1273,7 @@ pub mod macro_private {
         }
     }
 
-    /// Escapes what was written since `start` once more: the value of `srcdoc`, rendered
-    /// as an element body, goes into the attribute escaped.
+    /// Escapes what was written since `start` once more, for `srcdoc`.
     pub fn srcdoc_end(output: &mut Output, start: usize) {
         let body = output.buffer.split_off(start);
         crate::escape::escape_to_string(&body, &mut output.buffer);

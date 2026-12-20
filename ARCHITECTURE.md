@@ -126,16 +126,20 @@ Where to change X:
   `{ .. }` groups, keeps every comment and prints Rust inside templates verbatim. Every
   result is checked (it parses, has the same tokens and comments, formats to itself);
   when the check fails the template is left unchanged.
-- Attribute values are text: every splice inside a named attribute's value or a class
-  splice goes through `macro_private::attr_text` (bound `AttributeValue`, `Display`),
-  never `render_to!`. This includes the block form of an element id, `#{ .. }`, which is
-  text like any other block value. The exceptions are the typed values (id references,
-  Datastar value traits) and an element's `#(expr)`, which takes its own path
-  (`id_value`: an `Id` under `strict-values`). `compile_fail/attr-markup-value.rs` pins
-  it. The exceptions among named attributes: URL attributes (`url_value`: `attr_text`
-  plus the scheme check on the written bytes; with `strict-values` a typed route,
-  `js::Route`, only) and `srcdoc`, which renders like an element body and is then escaped
-  once more (`srcdoc_end`).
+- Attribute values are text: every splice inside a named attribute's value, a class
+  splice and an element id (`#(expr)`, `#{ .. }`) goes through `macro_private::attr_text`
+  (bound `AttributeValue`, `Display`), never `render_to!`; `#(expr)` also goes through
+  `id_value` (bound `IdValue`: an `Id` under `strict-values`).
+  `compile_fail/attr-markup-value.rs`, `compile_fail_permissive/attr-markup-element-id.rs`
+  and `compile_fail_permissive/attr-markup-block-id.rs` pin the rule. Typed values keep their
+  own path, and each can only produce ids or checked values: a family call (`#row-(n)`,
+  in templates, `js!` and `id!`) goes through `family_id` (sealed `FamilyId`: only an
+  `Id`; `compile_fail/id-family-returns-html.rs`, `id-ref-sealed.rs`); a single id
+  reference through the sealed `IdRef` (an `Id`); a list through `IdRefList`, whose
+  method yields `&[Id]`; Datastar values through their value traits. Among named
+  attributes, URL attributes (`url_value`: `attr_text` plus the scheme check on the
+  written bytes; with `strict-values` a typed route, `js::Route`, only) and `srcdoc`
+  (rendered like an element body, then escaped once more by `srcdoc_end`) differ.
 - `strict-values` only removes impls. With it the same templates compile or fail; it
   never changes what renders. Libraries built on Locksley must not enable it.
 
