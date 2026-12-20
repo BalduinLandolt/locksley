@@ -36,10 +36,10 @@ come.
 ## Checks where you work
 
 Every check surfaces in `cargo check` and rust-analyzer, not only in tests. The macro
-reads no files: the app generates its `class` module from its CSS and the stubs for its
-JS functions, so the compiler checks the template against what exists. A name nothing
-uses is a `dead_code` warning, so dead CSS classes, ids, signals and JS functions stay
-visible.
+reads no files: the app generates its `class` module from its CSS and declares the stubs
+for its JS functions (rustc reads the JS files they are checked against), so the
+compiler checks the template against what exists. A name nothing uses is a `dead_code`
+warning, so dead CSS classes, ids, signals and JS functions stay visible.
 
 One parser (`locksley-syntax`) serves the macro, the formatter and the CLI. It recovers
 from syntax errors, so rust-analyzer keeps working inside a template with a typo, and it

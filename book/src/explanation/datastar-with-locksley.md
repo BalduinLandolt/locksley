@@ -190,7 +190,7 @@ pub fn cart(items: &[Item]) -> Html {
 - In Locksley, `js!` holds the small expressions: its grammar has no arithmetic, no
   loops, no functions and no globals, and every error outside it points to a JS
   function, registered as a Datastar action and called as `@name(..)`
-  ([Check JS actions in `build.rs`](../how-to/js-actions.md)).
+  ([Declare JS actions with `js_stubs!`](../how-to/js-actions.md)).
 
 ## Security
 

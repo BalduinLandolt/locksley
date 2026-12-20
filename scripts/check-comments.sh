@@ -8,9 +8,8 @@
 #   and quotes nothing in backticks (prose that quotes code ends sentences with `;` too);
 # - change history in `//` lines: added, now, previously, no longer, used to, changed.
 #
-# Skipped: the formatter corpus, trybuild cases, the fixture crate's cases and the ported
-# Maud tests (files starting with `// Derived from maud-`), which are inputs, not code we
-# comment.
+# Skipped: the formatter corpus, trybuild cases and the ported Maud tests (files starting
+# with `// Derived from maud-`), which are inputs, not code we comment.
 #
 # Usage: scripts/check-comments.sh [FILE...]   (default: every tracked *.rs file)
 
@@ -18,7 +17,7 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-skip='^(fmt/tests/corpus/|[^/]+/tests/compile_fail[^/]*/|[^/]+/tests/pass_[^/]*/|build/fixture-crate/tests/)'
+skip='^(fmt/tests/corpus/|[^/]+/tests/compile_fail[^/]*/|[^/]+/tests/pass_[^/]*/)'
 
 # Exact comment texts (after `// `) that look like code but are prose; keep this short.
 allow='^([.][.][.]|[.][.])$'

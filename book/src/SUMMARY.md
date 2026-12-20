@@ -15,7 +15,7 @@
 - [Declare ids and id families](how-to/ids-and-families.md)
 - [Reference ids](how-to/id-references.md)
 - [Declare and use signals](how-to/signals.md)
-- [Check JS actions in `build.rs`](how-to/js-actions.md)
+- [Declare JS actions with `js_stubs!`](how-to/js-actions.md)
 - [Use templates in axum handlers](how-to/axum.md)
 
 # Reference

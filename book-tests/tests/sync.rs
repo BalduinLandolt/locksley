@@ -170,8 +170,8 @@ mod ds {
         pub(crate) use super::page_signals::*;
     }
 
-    /// The app's JS functions: stubs written by hand in the shape `locksley-build`
-    /// generates.
+    /// The app's JS functions: stubs written by hand in the shape `js_stubs!` expands
+    /// to.
     #[expect(non_snake_case, reason = "the stubs keep the JS functions' names")]
     mod action {
         use locksley::js::{Arg, Call, Num, Stmts, Str};

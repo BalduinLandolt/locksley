@@ -1,4 +1,4 @@
-# release-plz (.github/workflows/release-plz.yml): one release PR for all six crates,
+# release-plz (.github/workflows/release-plz.yml): one release PR for all crates,
 # one shared CHANGELOG.md written through `locksley`.
 
 [workspace]
@@ -21,7 +21,6 @@ changelog_include = [
     "locksley-macros",
     "locksley-fmt",
     "locksley-cli",
-    "locksley-build",
 ]
 
 [[package]]
@@ -38,8 +37,4 @@ version_group = "locksley"
 
 [[package]]
 name = "locksley-cli"
-version_group = "locksley"
-
-[[package]]
-name = "locksley-build"
 version_group = "locksley"

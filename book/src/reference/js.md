@@ -2,7 +2,7 @@
 
 `js!{ .. }` (feature `datastar`) is a small checked expression language for Datastar
 values. It is deliberately not JavaScript: anything larger goes into a JS function
-([Check JS actions in `build.rs`](../how-to/js-actions.md)). It is written as an
+([Declare JS actions with `js_stubs!`](../how-to/js-actions.md)). It is written as an
 attribute value (`data-show=js!{ $open }`, parsed by `html!` itself) or standalone in
 Rust code, where it is a `locksley::js::Js<K>`.
 
@@ -118,15 +118,16 @@ signals, Datastar's default.
 ## App functions
 
 `@name(args)` calls `action::name`, a stub per JS function that returns a
-`locksley::js::Call` and checks the arity and the argument kinds. `locksley-build`
-generates the stubs from the app's JS files; a stub written by hand has the same shape:
+`locksley::js::Call` and checks the arity and the argument kinds. `js_stubs!` declares
+the stubs and checks each against its JS file. A stub written by hand works the same way,
+unchecked:
 
 ```rust
 #[allow(non_snake_case)]
 mod action {
     use locksley::js::{Arg, Call, Num, Str};
 
-    /// `menuLeft(_, x)`: the left edge of the menu, kept in the viewport.
+    /// The left edge of the menu, kept in the viewport.
     pub fn menuLeft(x: impl Arg<Num>) -> Call<Str> {
         Call::new("menuLeft", [x.into_arg()])
     }

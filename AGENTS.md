@@ -14,19 +14,18 @@ syntax/    locksley-syntax   parser with recovery, AST with trivia, lossless pri
                              naming rule (names), check pass (check), Datastar table
                              (datastar), ids! input (ids), js! grammar and check (js),
                              URL scheme rule (url)
-macros/    locksley-macros   html!, html_lazy!, ids!, id!, js!, derive(Signals):
-                             proc macros and code generation
+macros/    locksley-macros   html!, html_lazy!, ids!, id!, js!, js_stubs!,
+                             derive(Signals): proc macros and code generation
 locksley/  locksley          runtime: Html, ToHtml, Id, IdRef, IdRefList, escaping,
-                             axum, Datastar value traits, js (Js<K>, kinds, Signal)
+                             axum, Datastar value traits, js (Js<K>, kinds, Signal,
+                             the JS export scan of js_stubs!)
 fmt/       locksley-fmt      formatter library
 cli/       locksley-cli      the `locksley` binary (fmt today; check, list, migrate later)
-build/     locksley-build    build-script library: stubs for an app's JS action files
-                             (oxc); build/fixture-crate/ is its test app
 book-tests/                  locksley-book-tests (unpublished): the book's doctests
 ```
 
 Dependencies point one way: `locksley-cli -> locksley-fmt -> locksley-syntax <-
-locksley-macros <- locksley`. `locksley-build` depends on no other Locksley crate.
+locksley-macros <- locksley`.
 Details and invariants: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Commands
@@ -49,8 +48,8 @@ just datastar-extract 1.0.5  # regenerate syntax/tests/data/datastar.facts (netw
   defaults, so they never run with `--all-features`), plus
   `cargo test --doc -p locksley-book-tests --features strict-values` for the
   `strict-values` chapter alone.
-- Snapshots: `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt` (formatter corpus) and
-  `-p locksley-build` (stub fixtures). Review the diff before keeping it.
+- Snapshots: `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt` (formatter corpus).
+  Review the diff before keeping it.
 - trybuild `.stderr` files depend on the exact rustc: after a toolchain bump, regenerate
   with `TRYBUILD=overwrite` and review the diff.
 - `strict-values` changes behaviour: test both ways (`just test` does). Tests that need
@@ -109,6 +108,5 @@ Every rule with its error: [Coming from Maud](book/src/reference/coming-from-mau
   an invariant, a keep-in-sync note. `just check-comments` enforces the mechanical part.
 - API docs are short: one summary sentence plus what callers need (`# Errors`,
   `# Panics`, an example). Prose goes to the book, and the doc links it.
-- Dependencies are pinned by `Cargo.lock` and bumped deliberately. The oxc crates are
-  pinned with `=` and bumped together; their MSRV must fit `rust-version`.
+- Dependencies are pinned by `Cargo.lock` and bumped deliberately.
 - No `unsafe` (`unsafe_code = "forbid"`).
