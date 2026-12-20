@@ -7,7 +7,7 @@ anything larger than a fix, open an issue first.
 
 - Rust: rustup reads `rust-toolchain.toml` (the exact version matters: trybuild's
   `.stderr` files depend on it). With Nix, `nix develop` gives the same toolchain and
-  the tools.
+  the tools; with direnv, `direnv allow` once loads that shell on `cd` (`.envrc`).
 - Tools: `just`, `cargo-nextest`, `cargo-deny`; for the book `mdbook` 0.5 and
   `mdbook-llms`. The dev shell has all but `mdbook-llms` (not in nixpkgs); install it
   with `cargo install --locked mdbook-llms@0.4.1`.
