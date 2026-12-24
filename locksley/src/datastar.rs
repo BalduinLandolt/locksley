@@ -66,28 +66,49 @@ impl<T: SignalName + ?Sized> SignalName for &T {}
 impl<T: Signals + ?Sized> Signals for &T {}
 
 // The value traits of the `js!` kinds. Each takes the `js!` values of its kinds, by value
-// and by reference. The impls are written out, so rustc's notes on a rejected value list
-// them plainly.
+// and by reference. `do_not_recommend` on the reference impls keeps them out of rustc's
+// notes: a rejected value is named as written, and the kinds are listed plainly.
+
+mod sealed {
+    use crate::js::Js;
+
+    // The reference impls below would conflict with an app's impls for its type and for a
+    // reference to it.
+    #[diagnostic::on_unimplemented(
+        message = "the value traits of the `js!` kinds are sealed: `{Self}` cannot implement one",
+        label = "not a `js!` value",
+        note = "write the value with `js!{{ .. }}`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`"
+    )]
+    pub trait Sealed {}
+
+    impl<K> Sealed for Js<K> {}
+
+    #[diagnostic::do_not_recommend]
+    impl<T: Sealed + ?Sized> Sealed for &T {}
+}
 
 /// The value of the attributes that run code: `data-on:*`, `data-on-*`,
 /// `data-init`, `data-effect`. A `js!` value of any kind.
+///
+/// Sealed: only `js!` values implement it.
 #[diagnostic::on_unimplemented(
     message = "`data-on:*`, `data-init` and the other attributes that run code take `js!{{ .. }}`, not `{Self}`",
     label = "not a `js!` value",
     note = "write `js!{{ .. }}`, or pass a `Js` value built with `js!`"
 )]
-pub trait StatementValue {
+pub trait StatementValue: sealed::Sealed {
     #[doc(hidden)]
     fn write_value(&self, output: &mut Output);
 }
 
-impl StatementValue for Js<Bool> {
+#[diagnostic::do_not_recommend]
+impl<T: StatementValue + ?Sized> StatementValue for &T {
     fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
+        T::write_value(self, output);
     }
 }
 
-impl StatementValue for &Js<Bool> {
+impl StatementValue for Js<Bool> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -99,19 +120,7 @@ impl StatementValue for Js<Num> {
     }
 }
 
-impl StatementValue for &Js<Num> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 impl StatementValue for Js<Str> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
-impl StatementValue for &Js<Str> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -123,42 +132,34 @@ impl StatementValue for Js<Stmts> {
     }
 }
 
-impl StatementValue for &Js<Stmts> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 impl StatementValue for Js<Any> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
 }
 
-impl StatementValue for &Js<Any> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 /// The value of `data-show` and `data-class:*`: a `Bool`.
+///
+/// Sealed: only `js!` values implement it. `data-class` without a key takes an app type,
+/// an [`Expression`].
 #[diagnostic::on_unimplemented(
     message = "`data-show` and `data-class:*` take a condition (`Js<Bool>`), not `{Self}`",
     label = "not a condition",
     note = "compare to get a `Bool`: `js!{{ $pop != \"\" }}`; `js!` has no truthiness"
 )]
-pub trait ConditionValue {
+pub trait ConditionValue: sealed::Sealed {
     #[doc(hidden)]
     fn write_value(&self, output: &mut Output);
 }
 
-impl ConditionValue for Js<Bool> {
+#[diagnostic::do_not_recommend]
+impl<T: ConditionValue + ?Sized> ConditionValue for &T {
     fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
+        T::write_value(self, output);
     }
 }
 
-impl ConditionValue for &Js<Bool> {
+impl ConditionValue for Js<Bool> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -170,30 +171,28 @@ impl ConditionValue for Js<Any> {
     }
 }
 
-impl ConditionValue for &Js<Any> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 /// The value of `data-text` and `data-style:*`: a `Str` or a `Num`.
+///
+/// Sealed: only `js!` values implement it. `data-style` without a key takes an app type,
+/// an [`Expression`].
 #[diagnostic::on_unimplemented(
     message = "`data-text` and `data-style:*` take text or a number (`Js<Str>`, `Js<Num>`), not `{Self}`",
     label = "not text or a number",
     note = "choose the text with `? :`: `js!{{ $open ? \"Zu\" : \"Auf\" }}`"
 )]
-pub trait TextValue {
+pub trait TextValue: sealed::Sealed {
     #[doc(hidden)]
     fn write_value(&self, output: &mut Output);
 }
 
-impl TextValue for Js<Str> {
+#[diagnostic::do_not_recommend]
+impl<T: TextValue + ?Sized> TextValue for &T {
     fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
+        T::write_value(self, output);
     }
 }
 
-impl TextValue for &Js<Str> {
+impl TextValue for Js<Str> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -205,19 +204,7 @@ impl TextValue for Js<Num> {
     }
 }
 
-impl TextValue for &Js<Num> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 impl TextValue for Js<Any> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
-impl TextValue for &Js<Any> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -225,23 +212,27 @@ impl TextValue for &Js<Any> {
 
 /// The value of `data-attr:*`, `data-computed:*` and `data-signals:*`: any value
 /// kind, not statements.
+///
+/// Sealed: only `js!` values implement it. `data-attr` and `data-computed` without a key
+/// take an app type, an [`Expression`].
 #[diagnostic::on_unimplemented(
     message = "`data-attr:*`, `data-computed:*` and `data-signals:*` take a value, not `{Self}`",
     label = "not a value",
     note = "statements (`if`, `;`, assignments) belong in `data-on:*`"
 )]
-pub trait AttrValue {
+pub trait AttrValue: sealed::Sealed {
     #[doc(hidden)]
     fn write_value(&self, output: &mut Output);
 }
 
-impl AttrValue for Js<Bool> {
+#[diagnostic::do_not_recommend]
+impl<T: AttrValue + ?Sized> AttrValue for &T {
     fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
+        T::write_value(self, output);
     }
 }
 
-impl AttrValue for &Js<Bool> {
+impl AttrValue for Js<Bool> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -253,19 +244,7 @@ impl AttrValue for Js<Num> {
     }
 }
 
-impl AttrValue for &Js<Num> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 impl AttrValue for Js<Str> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
-impl AttrValue for &Js<Str> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -277,25 +256,28 @@ impl AttrValue for Js<Any> {
     }
 }
 
-impl AttrValue for &Js<Any> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 /// The value of `data-attr:` with a boolean ARIA state (`aria-expanded`, `aria-pressed`,
 /// ...): a `Bool` renders as `String(..)`.
 ///
 /// Datastar removes an attribute for `false` and leaves it empty for `true`, while ARIA
 /// needs the text `true` or `false`. Other kinds render as they are.
+///
+/// Sealed: only `js!` values implement it.
 #[diagnostic::on_unimplemented(
     message = "`data-attr:aria-*` takes a value, not `{Self}`",
     label = "not a value",
     note = "statements (`if`, `;`, assignments) belong in `data-on:*`"
 )]
-pub trait AriaValue {
+pub trait AriaValue: sealed::Sealed {
     #[doc(hidden)]
     fn write_value(&self, output: &mut Output);
+}
+
+#[diagnostic::do_not_recommend]
+impl<T: AriaValue + ?Sized> AriaValue for &T {
+    fn write_value(&self, output: &mut Output) {
+        T::write_value(self, output);
+    }
 }
 
 impl AriaValue for Js<Bool> {
@@ -306,19 +288,7 @@ impl AriaValue for Js<Bool> {
     }
 }
 
-impl AriaValue for &Js<Bool> {
-    fn write_value(&self, output: &mut Output) {
-        AriaValue::write_value(&**self, output);
-    }
-}
-
 impl AriaValue for Js<Num> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
-impl AriaValue for &Js<Num> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }
@@ -330,19 +300,7 @@ impl AriaValue for Js<Str> {
     }
 }
 
-impl AriaValue for &Js<Str> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
 impl AriaValue for Js<Any> {
-    fn write_value(&self, output: &mut Output) {
-        output.push_text(self.text());
-    }
-}
-
-impl AriaValue for &Js<Any> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }

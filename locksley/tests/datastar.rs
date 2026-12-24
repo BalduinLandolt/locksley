@@ -232,6 +232,13 @@ fn values_by_reference() {
         markup.into_string(),
         r#"<p data-show="$x" data-text="$t" data-attr="{a: $x}"></p>"#
     );
+    let shown = &js! { $x == true };
+    let markup =
+        html! { p data-show=(&shown) data-attr:aria-expanded=(&shown) data-text=[Some(&text)] {} };
+    assert_eq!(
+        markup.into_string(),
+        r#"<p data-show="$x === true" data-attr:aria-expanded="String($x === true)" data-text="$t"></p>"#
+    );
 }
 
 #[test]
