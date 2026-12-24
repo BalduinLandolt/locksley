@@ -29,6 +29,19 @@ enables is on for every crate in that build. That is why `strict-values` is for
 applications only, and why `datastar` checks every `data-*` name in the build once one
 crate enables it.
 
+## Minimum supported Rust version
+
+Every crate declares its minimum supported Rust version (MSRV) as `rust-version`, which
+crates.io shows; for a git dependency it is in the repository's `Cargo.toml`. Cargo
+refuses to build a crate with an older compiler and names the version it needs.
+
+- It is the lowest version on which all crates compile with all features. CI compiles them
+  on it.
+- It rises only when a dependency or a needed language feature requires it. There is no
+  promise to support a number of past Rust releases.
+- A raise is not a breaking change; it can come with any release, and the changelog names
+  it.
+
 ## The `maud` bridge
 
 With the feature `maud`, `locksley::ToHtml` is implemented for `maud::Html`,
