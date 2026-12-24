@@ -183,6 +183,23 @@ impl Generator {
         }
     }
 
+    /// As [`Self::helper_call`] for `url_value`, which also takes a reference to a route.
+    fn url_value(&self, expr: &Expr, span: Span) -> TokenStream {
+        let output_ident = &self.output_ident;
+        let import = quote!(
+            use ::locksley::macro_private::UrlOrWritten as _;
+        );
+        quote_spanned! {span=>
+            {
+                #import
+                ::locksley::macro_private::url_value(
+                    &mut #output_ident,
+                    ::locksley::macro_private::look_through(&(#expr)).url_or_written(),
+                );
+            }
+        }
+    }
+
     /// For a checked name, emits
     /// `const _: () = ::locksley::macro_private::check_class(class::NAME, "name");`
     /// (or `check_id(id::NAME, ..)`), spanned at the name's first token: the path
@@ -487,7 +504,7 @@ impl Generator {
                 build.push_str(" ");
                 self.name(&name, build);
                 build.push_str("=\"");
-                build.push_tokens(self.helper_call("url_value", &expr, span));
+                build.push_tokens(self.url_value(&expr, span));
                 build.push_str("\"");
             }
             AttributeType::Normal { value, .. }
@@ -588,11 +605,7 @@ impl Generator {
                     if id_ref {
                         self.splice(Self::id_ref(parse_quote!(#inner_value), span), &mut build);
                     } else if rule == ValueRule::Url {
-                        build.push_tokens(self.helper_call(
-                            "url_value",
-                            &parse_quote!(#inner_value),
-                            span,
-                        ));
+                        build.push_tokens(self.url_value(&parse_quote!(#inner_value), span));
                     } else if rule == ValueRule::Srcdoc {
                         self.srcdoc_body(|build| self.splice(&inner_value, build), &mut build);
                     } else {
