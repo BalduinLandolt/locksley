@@ -22,9 +22,8 @@ let markup = html! {
 # }
 ```
 
-The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a string; a
-bump to a newer release goes through `just datastar-extract <version>` (see
-`CONTRIBUTING.md`).
+The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a string
+([Datastar versions](#datastar-versions)).
 
 ## Names
 
@@ -173,3 +172,29 @@ once one crate enables `locksley/datastar`, every `html!` in the build checks `d
 names. That is the intended model (one app, one Datastar version); a crate that must
 stay unchecked writes quoted names. The table lives in `locksley_syntax::datastar`;
 tools turn the rules on with `CheckOptions { datastar: true }`.
+
+## Datastar versions
+
+Each Locksley release checks against exactly one Datastar version,
+`locksley::datastar::VERSION`. It does not support several versions at once.
+
+An app vendors the bundle of exactly that version and compares the two in a test. The
+bundle's first line names its version (`// Datastar v1.0.5`):
+
+```rust,no_run
+// In a `#[test]` function of the app; the path is relative to its Cargo.toml.
+let bundle = std::fs::read_to_string("static/js/datastar.js").unwrap();
+let expected = format!("// Datastar v{}", locksley::datastar::VERSION);
+assert_eq!(bundle.lines().next(), Some(expected.as_str()));
+```
+
+The attribute table decides what kind of release a Datastar bump is:
+
+- **The table changes** (a name, key, value or modifier that compiled is rejected, or
+  the reverse): a breaking release, marked so in the changelog; from 0.1.0 until 1.0 that is
+  a minor version (`0.1.x` to `0.2.0`).
+- **The table stays the same**: a patch release. From 0.1.0 on `cargo update` can pick it
+  up. The test above then fails, which is its purpose: vendor the new bundle.
+
+While Locksley is at 0.0.x, every release may break: only the last number changes, and
+Cargo treats each release as incompatible with the one before.
