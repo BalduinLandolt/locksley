@@ -8,7 +8,7 @@ value is a typed `js!` expression. The syntax stays close to Maud on purpose.
 
 ## Status
 
-Pre-release (0.0.1). The syntax is not stable and the crates are not meant for use yet.
+Pre-release (0.0.x). The syntax is not stable and the crates are not meant for use yet.
 Until 0.1 the crates.io releases only hold the names; to try Locksley, use a git
 dependency pinned to a revision.
 

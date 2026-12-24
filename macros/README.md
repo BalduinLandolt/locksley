@@ -1,6 +1,6 @@
 # locksley-macros
 
-The procedural macros (`html!`, `html_lazy!`, `ids!`, `id!`, `js!` and
+The procedural macros (`html!`, `html_lazy!`, `ids!`, `id!`, `js!`, `js_stubs!` and
 `derive(Signals)`) of [Locksley](https://github.com/BalduinLandolt/locksley). Do not depend on
 this crate directly: the [`locksley`](https://crates.io/crates/locksley) crate re-exports
 the macros together with the runtime they expand to.

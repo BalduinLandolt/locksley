@@ -1,6 +1,6 @@
 [package]
 name = "locksley-macros"
-description = "The html! and js! procedural macros of Locksley."
+description = "The procedural macros of Locksley (html!, ids!, js! and others); use the locksley crate instead."
 version = "0.0.2"
 edition.workspace = true
 rust-version.workspace = true
