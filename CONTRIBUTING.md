@@ -71,6 +71,12 @@ neither is reasonable:
   `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. `scripts/check-commits.sh`
   checks every commit of a PR and the PR title; `fixup!`, `squash!` and `amend!`
   commits and bare `wip` subjects fail it.
+- A breaking change is marked, also before 1.0: `!` after the type or scope and a
+  `BREAKING CHANGE:` footer that says what stops working and what to write instead.
+  Breaking is anything that makes code or a template that compiled stop compiling or
+  render differently, in any published crate: a new compile error, a removed or changed
+  public item, a trait that can no longer be implemented. Two cases have their own
+  rule: a Datastar bump ("Bumping Datastar") and an MSRV raise ("Raising the MSRV").
 - Outside contributions with messy commits may be squash-merged instead (the maintainer
   adds the `squash` label); the PR title then becomes the commit and must be a
   Conventional Commit subject.
