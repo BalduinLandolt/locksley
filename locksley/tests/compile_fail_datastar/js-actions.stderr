@@ -1,6 +1,6 @@
 error: `@get` states which signals it sends
        help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
-       help: Datastar puts a GET's signals into the query string, which ends up in access logs and the browser history
+       help: Datastar puts a GET's signals into the query string, which ends up in server and proxy access logs
   --> tests/compile_fail_datastar/js-actions.rs:39:20
    |
 39 |     let _ = js! { @get(Panel) };
