@@ -1,0 +1,157 @@
+error[E0277]: the value traits of the `js!` kinds are sealed: `Mine` cannot implement one
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:12:25
+   |
+12 | impl StatementValue for Mine {
+   |                         ^^^^ not a `js!` value
+   |
+help: the trait `datastar::sealed::Sealed` is not implemented for `Mine`
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:8:1
+   |
+ 8 | struct Mine;
+   | ^^^^^^^^^^^
+   = note: write the value with `js!{ .. }`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`
+help: the trait `datastar::sealed::Sealed` is implemented for `Js<K>`
+  --> src/datastar.rs
+   |
+   |     impl<K> Sealed for Js<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `StatementValue`
+  --> src/datastar.rs
+   |
+   | pub trait StatementValue: sealed::Sealed {
+   |                           ^^^^^^^^^^^^^^ required by this bound in `StatementValue`
+   = note: `StatementValue` is a "sealed trait", because to implement it you also need to implement `locksley::datastar::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Js<K>
+             &T
+
+error[E0277]: the value traits of the `js!` kinds are sealed: `Mine` cannot implement one
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:16:25
+   |
+16 | impl ConditionValue for Mine {
+   |                         ^^^^ not a `js!` value
+   |
+help: the trait `datastar::sealed::Sealed` is not implemented for `Mine`
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:8:1
+   |
+ 8 | struct Mine;
+   | ^^^^^^^^^^^
+   = note: write the value with `js!{ .. }`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`
+help: the trait `datastar::sealed::Sealed` is implemented for `Js<K>`
+  --> src/datastar.rs
+   |
+   |     impl<K> Sealed for Js<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `ConditionValue`
+  --> src/datastar.rs
+   |
+   | pub trait ConditionValue: sealed::Sealed {
+   |                           ^^^^^^^^^^^^^^ required by this bound in `ConditionValue`
+   = note: `ConditionValue` is a "sealed trait", because to implement it you also need to implement `locksley::datastar::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Js<K>
+             &T
+
+error[E0277]: the value traits of the `js!` kinds are sealed: `&ByReference` cannot implement one
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:20:25
+   |
+20 | impl ConditionValue for &ByReference {
+   |                         ^^^^^^^^^^^^ not a `js!` value
+   |
+   = help: the trait `datastar::sealed::Sealed` is not implemented for `&ByReference`
+   = note: write the value with `js!{ .. }`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`
+help: the trait `datastar::sealed::Sealed` is implemented for `Js<K>`
+  --> src/datastar.rs
+   |
+   |     impl<K> Sealed for Js<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `ConditionValue`
+  --> src/datastar.rs
+   |
+   | pub trait ConditionValue: sealed::Sealed {
+   |                           ^^^^^^^^^^^^^^ required by this bound in `ConditionValue`
+   = note: `ConditionValue` is a "sealed trait", because to implement it you also need to implement `locksley::datastar::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Js<K>
+             &T
+
+error[E0277]: the value traits of the `js!` kinds are sealed: `Mine` cannot implement one
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:24:20
+   |
+24 | impl TextValue for Mine {
+   |                    ^^^^ not a `js!` value
+   |
+help: the trait `datastar::sealed::Sealed` is not implemented for `Mine`
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:8:1
+   |
+ 8 | struct Mine;
+   | ^^^^^^^^^^^
+   = note: write the value with `js!{ .. }`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`
+help: the trait `datastar::sealed::Sealed` is implemented for `Js<K>`
+  --> src/datastar.rs
+   |
+   |     impl<K> Sealed for Js<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `TextValue`
+  --> src/datastar.rs
+   |
+   | pub trait TextValue: sealed::Sealed {
+   |                      ^^^^^^^^^^^^^^ required by this bound in `TextValue`
+   = note: `TextValue` is a "sealed trait", because to implement it you also need to implement `locksley::datastar::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Js<K>
+             &T
+
+error[E0277]: the value traits of the `js!` kinds are sealed: `Mine` cannot implement one
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:28:20
+   |
+28 | impl AttrValue for Mine {
+   |                    ^^^^ not a `js!` value
+   |
+help: the trait `datastar::sealed::Sealed` is not implemented for `Mine`
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:8:1
+   |
+ 8 | struct Mine;
+   | ^^^^^^^^^^^
+   = note: write the value with `js!{ .. }`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`
+help: the trait `datastar::sealed::Sealed` is implemented for `Js<K>`
+  --> src/datastar.rs
+   |
+   |     impl<K> Sealed for Js<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `AttrValue`
+  --> src/datastar.rs
+   |
+   | pub trait AttrValue: sealed::Sealed {
+   |                      ^^^^^^^^^^^^^^ required by this bound in `AttrValue`
+   = note: `AttrValue` is a "sealed trait", because to implement it you also need to implement `locksley::datastar::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Js<K>
+             &T
+
+error[E0277]: the value traits of the `js!` kinds are sealed: `Mine` cannot implement one
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:32:20
+   |
+32 | impl AriaValue for Mine {
+   |                    ^^^^ not a `js!` value
+   |
+help: the trait `datastar::sealed::Sealed` is not implemented for `Mine`
+  --> tests/compile_fail_datastar/datastar-value-sealed.rs:8:1
+   |
+ 8 | struct Mine;
+   | ^^^^^^^^^^^
+   = note: write the value with `js!{ .. }`; the object forms without a key (`data-class`, `data-attr`, `data-style`, `data-computed`) take an app type that implements `locksley::datastar::Expression`
+help: the trait `datastar::sealed::Sealed` is implemented for `Js<K>`
+  --> src/datastar.rs
+   |
+   |     impl<K> Sealed for Js<K> {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `AriaValue`
+  --> src/datastar.rs
+   |
+   | pub trait AriaValue: sealed::Sealed {
+   |                      ^^^^^^^^^^^^^^ required by this bound in `AriaValue`
+   = note: `AriaValue` is a "sealed trait", because to implement it you also need to implement `locksley::datastar::sealed::Sealed`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = help: the following types implement the trait:
+             locksley::js::Js<K>
+             &T

@@ -310,8 +310,8 @@ fn value_helps_keep_the_key() {
     assert_eq!(
         diagnostic.help,
         [
-            "write the value with `js!`: `data-on:click=js!{ .. }`, or pass a value \
-             of a type that implements `locksley::datastar::StatementValue`",
+            "write the value with `js!`: `data-on:click=js!{ .. }`, \
+             or splice a `Js` value built with `js!`",
             "for a non-Datastar attribute, quote the name: `\"data-on:click\"=..`",
         ]
     );
@@ -321,8 +321,8 @@ fn value_helps_keep_the_key() {
     );
     assert_eq!(
         diagnostic.help[0],
-        "write the value with `js!`: `data-signals:open=js!{ .. }`, or pass a value \
-         of a type that implements `locksley::datastar::AttrValue`"
+        "write the value with `js!`: `data-signals:open=js!{ .. }`, \
+         or splice a `Js` value built with `js!`"
     );
     let diagnostic = assert_one(
         r#"button data-on:click={ "a" } { }"#,
@@ -330,10 +330,8 @@ fn value_helps_keep_the_key() {
     );
     assert_eq!(
         diagnostic.help,
-        [
-            "write the value with `js!`: `data-on:click=js!{ .. }`, or pass a value \
-          of a type that implements `locksley::datastar::StatementValue`"
-        ]
+        ["write the value with `js!`: `data-on:click=js!{ .. }`, \
+             or splice a `Js` value built with `js!`"]
     );
     // Not a valid name (a bad modifier): no concrete name in the help.
     let diagnostics = checked(r#"button data-on:click__bogus="x" { }"#, &DATASTAR);
@@ -343,8 +341,8 @@ fn value_helps_keep_the_key() {
         .expect("the value error");
     assert_eq!(
         value.help[0],
-        "write the value with `js!`: `=js!{ .. }`, or pass a value of a type that implements \
-         `locksley::datastar::StatementValue`"
+        "write the value with `js!`: `=js!{ .. }`, \
+         or splice a `Js` value built with `js!`"
     );
 }
 
@@ -937,8 +935,8 @@ fn string_literal_values() {
     assert_eq!(
         diagnostic.help,
         [
-            "write the value with `js!`: `data-show=js!{ .. }`, or pass a value \
-             of a type that implements `locksley::datastar::ConditionValue`",
+            "write the value with `js!`: `data-show=js!{ .. }`, \
+             or splice a `Js` value built with `js!`",
             "for a non-Datastar attribute, quote the name: `\"data-show\"=..`",
         ]
     );

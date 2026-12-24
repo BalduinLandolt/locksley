@@ -101,7 +101,7 @@ goes through the trait of the attribute's kind, in `locksley::datastar`:
 | `data-nonce`, `data-preserve-attr` | any `Display` value, escaped (not `Html`) |
 
 - The value traits other than `Expression`, `SignalName` and `Signals` take only `js!`
-  values.
+  values. They are sealed: an app cannot implement them.
 - `Expression`, `SignalName` and `Signals` are markers with `Display` as supertrait,
   implemented by the app for its own types (`impl Expression for Expr {}`; references to
   them work too). Locksley renders the text escaped, so a value cannot break out of the

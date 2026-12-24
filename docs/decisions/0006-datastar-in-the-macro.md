@@ -24,7 +24,8 @@ user string runs as code.
   `ConditionValue`, `TextValue`, `AttrValue`, `AriaValue`, `Expression`, `SignalName`,
   `Signals`). Values are `js!{ .. }` (0007) or `(expr)`/`[option]` of a type
   implementing the trait. String literals do not compile (except on
-  `data-preserve-attr`). `Expression` stays an app-implementable escape hatch only for
+  `data-preserve-attr`). The first five are sealed: only `js!` values implement them.
+  `Expression` stays an app-implementable escape hatch only for
   the keyless object forms, `data-json-signals` and `data-on-signal-patch-filter`.
 - `data-attr:aria-*` states with a `Bool` value render `String(..)` automatically.
 - Version policy: one Datastar version per Locksley release, exposed as
