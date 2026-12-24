@@ -1,0 +1,23 @@
+error: `values=(..)` would animate `href` to an unchecked URL: with `attributeName="href"`, `values` takes only a literal
+       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: a value you trust: quote the name, `"values"=(..)` (unchecked)
+ --> tests/compile_fail/attr-animated-url-splice.rs:8:60
+  |
+8 |     let _ = html! { svg { a { animate attributeName="href" values=(url) {} text { "click" } } } };
+  |                                                            ^^^^^^^^^^^^
+
+error: `to=[..]` would animate `xlink:href` to an unchecked URL: with `attributeName="xlink:href"`, `to` takes only a literal
+       help: write the URL as a literal, or set `xlink:href=(url)` on the animated element, where its scheme is checked
+       help: a value you trust: quote the name, `"to"=[..]` (unchecked)
+ --> tests/compile_fail/attr-animated-url-splice.rs:9:62
+  |
+9 |     let _ = html! { svg { a { set attributeName="xlink:href" to=[Some(url)] {} } } };
+  |                                                              ^^^^^^^^^^^^^^
+
+error: `to={ .. }` could animate a URL attribute to an unchecked URL: `attributeName` is not a literal
+       help: write `attributeName` as a literal, such as `attributeName="opacity"`; use `@match` to choose between elements
+       help: a value you trust: quote the name, `"to"={ .. }` (unchecked)
+  --> tests/compile_fail/attr-animated-url-splice.rs:10:69
+   |
+10 |     let _ = html! { svg { a { animate attributeName=(name) from="/" to={ "/a/" (url) } {} } } };
+   |                                                                     ^^^^^^^^^^^^^^^^^^

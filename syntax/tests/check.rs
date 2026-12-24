@@ -1281,6 +1281,76 @@ fn event_handlers_take_a_literal_or_nothing() {
 }
 
 #[test]
+fn animated_urls_take_only_literals() {
+    for source in [
+        // Another attribute, or none, is animated.
+        r#"animate attributeName="opacity" values=(x) from=[y] to={ (z) } by=(w) { }"#,
+        r#"animate attributeName=" opacity " values=(x) { }"#,
+        r#"animateTransform attributeName="transform" values=(x) by=(y) { }"#,
+        "animate values=(x) { }",
+        "animate attributeName values=(x) { }",
+        // Literals are the author's.
+        r#"animate attributeName="href" values="/a;/b" from="/a" to={ "/" "b" } { }"#,
+        r#"animate attributeName="href" by="/a" { }"#,
+        r#"animate attributeName=" href" values="/a;/b" { }"#,
+        r#"animateTransform attributeName="href" to="/a" { }"#,
+        r#"set attributeName=(x) to="/b" { }"#,
+        // Quoted names are unchecked.
+        r#"animate attributeName="href" "values"=(x) { }"#,
+        r#"animate attributeName=(x) "to"=(y) { }"#,
+        r#"animateTransform attributeName="href" "by"=(x) { }"#,
+        // Attributes and elements outside the rule.
+        r#"animate attributeName="href" dur=(x) { }"#,
+        r#"animateMotion attributeName="href" to=(x) by=(y) { }"#,
+        r#"p attributeName="href" to=(x) { }"#,
+    ] {
+        assert_ok(source);
+    }
+
+    let diagnostic = assert_one(
+        r#"svg { a { animate attributeName="href" values=(url) { } } }"#,
+        "`values=(..)` would animate `href` to an unchecked URL: with `attributeName=\"href\"`, \
+         `values` takes only a literal",
+    );
+    assert_eq!(diagnostic.help.len(), 2);
+    let diagnostic = assert_one(
+        "set attributeName=(name) to=(url) { }",
+        "`to=(..)` could animate a URL attribute to an unchecked URL: `attributeName` is not a \
+         literal",
+    );
+    assert_eq!(diagnostic.help.len(), 2);
+    for name in [" href", "href ", "\\t\\n\\r\\u{c}href"] {
+        assert_one(
+            &format!(r#"animate attributeName="{name}" values=(x) {{ }}"#),
+            "`values=(..)` would animate `href` to an unchecked URL: with \
+             `attributeName=\"href\"`, `values` takes only a literal",
+        );
+    }
+
+    for source in [
+        r#"animate attributeName="xlink:href" values=(x) { }"#,
+        r#"animate attributeName={ " hr" "ef " } values=(x) { }"#,
+        r#"animate attributeName="href" by=(x) { }"#,
+        r#"set attributeName=(x) by=[y] { }"#,
+        r#"animateTransform attributeName="href" values=(x) { }"#,
+        r#"animateTransform attributeName=" xlink:href " by={ "/a" (x) } { }"#,
+        r#"animateTransform attributeName=(x) to=(y) { }"#,
+        r#"animate attributeName={ "hr" "ef" } values=(x) { }"#,
+        r#"animate "attributeName"="href" values=(x) { }"#,
+        r#"animate values=(x) attributeName="href" { }"#,
+        r#"animate attributeName="href" values=[x] { }"#,
+        r#"animate attributeName="href" values={ "/a;" (x) } { }"#,
+        r#"animate attributeName="href" from="/a" to=(x) { }"#,
+        r#"ANIMATE attributename="HREF" VALUES=(x) { }"#,
+        r#"animate attributeName=[x] from=(y) { }"#,
+        r#"animate attributeName={ @if x { "href" } @else { "opacity" } } to=(y) { }"#,
+    ] {
+        let diagnostics = checked(source);
+        assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn url_attributes_check_literal_schemes() {
     assert_ok(r#"a href="/books" { }"#);
     assert_ok(r#"a href="https://example.org" { }"#);

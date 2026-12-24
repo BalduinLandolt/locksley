@@ -265,6 +265,24 @@ fn a_typed_route_with_an_encoded_capture_is_accepted() {
     );
 }
 
+#[test]
+fn animated_values_other_than_urls_compile() {
+    let values = "0;1";
+    assert_eq!(
+        html! {
+            animate attributeName="opacity" values=(values) {}
+            animate attributeName="href" values="/a;/b" {}
+            set attributeName="href" "to"=(values) {}
+        }
+        .into_string(),
+        concat!(
+            r#"<animate attributeName="opacity" values="0;1"></animate>"#,
+            r#"<animate attributeName="href" values="/a;/b"></animate>"#,
+            r#"<set attributeName="href" to="0;1"></set>"#,
+        )
+    );
+}
+
 mod srcdoc {
     use super::*;
 
