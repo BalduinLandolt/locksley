@@ -340,6 +340,12 @@ fn members() {
         "evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey"
     );
     assert_eq!(
+        text(
+            js! { if evt.key == "Enter" && !evt.repeat && !evt.isComposing { evt.preventDefault() } }
+        ),
+        r#"if (evt.key === "Enter" && !evt.repeat && !evt.isComposing) { evt.preventDefault() }"#
+    );
+    assert_eq!(
         text(js! { evt.preventDefault(); evt.stopPropagation() }),
         "evt.preventDefault(); evt.stopPropagation()"
     );

@@ -392,6 +392,14 @@ pub mod evt {
         member("evt.altKey")
     }
 
+    pub fn repeat() -> Js<Bool> {
+        member("evt.repeat")
+    }
+
+    pub fn isComposing() -> Js<Bool> {
+        member("evt.isComposing")
+    }
+
     pub fn preventDefault() -> Js<Stmts> {
         member("evt.preventDefault()")
     }

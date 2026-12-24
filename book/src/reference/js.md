@@ -60,9 +60,40 @@ functions with readable `on_unimplemented` messages:
 
 | Receiver | Members |
 |---|---|
-| `evt` | `key`, `pointerType` (`Str`); `clientX`, `clientY` (`Num`); `ctrlKey`, `metaKey`, `shiftKey`, `altKey` (`Bool`); `preventDefault()`, `stopPropagation()` (statements) |
+| `evt` | `key`, `pointerType` (`Str`); `clientX`, `clientY` (`Num`); `ctrlKey`, `metaKey`, `shiftKey`, `altKey`, `repeat`, `isComposing` (`Bool`); `preventDefault()`, `stopPropagation()` (statements) |
 | `el` | `focus()`, `blur()`, `remove()` (statements) |
 | a `Str` value | `trim()` (`Str`), `startsWith(v)`, `endsWith(v)`, `includes(v)` (`Bool`), `length` (`Num`) |
+
+A handler that submits on Enter checks `evt.repeat`, which is true for the repeated
+events of a held key, and `evt.isComposing`, which is true while an input method (IME)
+is composing text and Enter only confirms it:
+
+```rust
+# use locksley::{Signals, html, js::Route};
+#
+# #[derive(Default, Signals)]
+# pub(crate) struct PageSignals { pub title: String }
+# mod signal { pub(crate) use super::page_signals::*; }
+# struct Add;
+# impl std::fmt::Display for Add {
+#     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("/books") }
+# }
+# impl Route for Add {}
+# fn main() {
+let markup = html! {
+    input data-bind=$title data-on:keydown=js!{
+        if evt.key == "Enter" && !evt.repeat && !evt.isComposing { @post(Add) }
+    };
+};
+# assert_eq!(
+#     markup.into_string(),
+#     concat!(
+#         r#"<input data-bind="title" data-on:keydown="if (evt.key === &quot;Enter&quot; "#,
+#         r#"&amp;&amp; !evt.repeat &amp;&amp; !evt.isComposing) { @post(&quot;/books&quot;) }">"#,
+#     ),
+# );
+# }
+```
 
 ## Rust values
 

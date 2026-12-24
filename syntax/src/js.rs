@@ -469,6 +469,8 @@ pub const EVT_MEMBERS: &[MemberSpec] = &[
     property("metaKey"),
     property("shiftKey"),
     property("altKey"),
+    property("repeat"),
+    property("isComposing"),
     method("preventDefault", 0),
     method("stopPropagation", 0),
 ];
