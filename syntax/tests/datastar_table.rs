@@ -216,8 +216,7 @@ fn extract_facts() {
 fn table_matches_the_bundle() {
     let facts = facts();
     assert_eq!(
-        DATASTAR.label,
-        format!("Datastar {}", facts.version),
+        DATASTAR.version, facts.version,
         "the table and the facts name different Datastar versions"
     );
     let plugins = facts.plugins;

@@ -99,7 +99,9 @@ Where to change X:
   in any order and an id list on any attribute; `check` rejects what is wrong.
 - One place per rule: the naming rule, the family function-name scheme, the
   id-reference, event handler and URL tables, `value_rule` and the quoted attribute name
-  rule in `names`; the Datastar table in `datastar`; the `js!` grammar,
+  rule in `names`; the Datastar table and its version in `datastar`
+  (`locksley::datastar::VERSION` is read from it through the hidden macro
+  `datastar_version!`); the `js!` grammar,
   reserved words, modes and the members' names and arities in `js`, the members' text and
   kinds in the functions of `locksley::js::{evt, el, string}`; what counts as a JS export
   and its arguments in `locksley::js::export_arity`; the stub line and the stub's shape in

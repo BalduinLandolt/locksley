@@ -11,7 +11,7 @@
 use std::fmt;
 
 use locksley::{
-    datastar::{Expression, SignalName, Signals},
+    datastar::{Expression, SignalName, Signals, VERSION},
     html, html_lazy, js,
     js::{Bool, Js},
 };
@@ -65,6 +65,15 @@ impl fmt::Display for Object {
 }
 
 impl Signals for Object {}
+
+/// The facts stand in for the table, which `locksley` does not depend on;
+/// `syntax/tests/datastar_table.rs` compares the two.
+#[test]
+fn version_is_the_tables() {
+    let facts = include_str!("../../syntax/tests/data/datastar.facts");
+    let version = facts.lines().find_map(|line| line.strip_prefix("version "));
+    assert_eq!(version, Some(VERSION));
+}
 
 #[test]
 fn one_template_per_attribute() {

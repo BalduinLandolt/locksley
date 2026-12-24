@@ -22,8 +22,9 @@ let markup = html! {
 # }
 ```
 
-The table follows Datastar 1.0.5; a bump to a newer release goes through
-`just datastar-extract <version>` (see `CONTRIBUTING.md`).
+The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a string; a
+bump to a newer release goes through `just datastar-extract <version>` (see
+`CONTRIBUTING.md`).
 
 ## Names
 

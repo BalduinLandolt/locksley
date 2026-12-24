@@ -19,7 +19,7 @@ An app depends on `locksley` only. Dependencies point one way: `locksley-cli` us
 | Feature | Effect |
 |---|---|
 | `axum` | `Html` implements `IntoResponse` (`text/html; charset=utf-8`) |
-| `datastar` | Datastar 1.0.5 attributes: checked names and typed values (`locksley::datastar`), `js!`, `js_stubs!` and `derive(Signals)` (`locksley::js`) |
+| `datastar` | Datastar 1.0.5 attributes: checked names and typed values (`locksley::datastar`, with the version in `VERSION`), `js!`, `js_stubs!` and `derive(Signals)` (`locksley::js`) |
 | `typed-routing` | implies `datastar`; every axum-extra `TypedPath` is a `locksley::js::Route` |
 | `maud` | a bridge to Maud 0.28 (below) |
 | `strict-values` | value checks that need types, for applications only ([The `strict-values` feature](strict-values.md)) |

@@ -65,8 +65,8 @@ use crate::names;
 pub struct AttributeTable {
     /// The family, for messages: "Datastar".
     pub family: &'static str,
-    /// What the table describes, with the version: "Datastar 1.0.5".
-    pub label: &'static str,
+    /// The release of the family the table describes: "1.0.5".
+    pub version: &'static str,
     /// The name prefix the table owns: "data-".
     pub prefix: &'static str,
     /// The Rust module holding the value traits, for messages: "locksley::datastar".
@@ -452,7 +452,7 @@ const SIGNAL_NAME: Option<ValueKind> = Some(ValueKind::SignalName);
 /// Datastar 1.0.5. See the module docs for how each row was read from the bundle.
 pub const DATASTAR: AttributeTable = AttributeTable {
     family: "Datastar",
-    label: "Datastar 1.0.5",
+    version: "1.0.5",
     prefix: "data-",
     traits: "locksley::datastar",
     attributes: &[
