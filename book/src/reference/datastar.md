@@ -142,13 +142,17 @@ assert_eq!(
 Keep an `Expression`'s text fixed: Locksley escapes it for HTML only, so text built with
 `format!` from user input is still script ([Datastar with Locksley](../explanation/datastar-with-locksley.md#security)).
 
-## Keys that set code
+## Keys that set code or a URL
 
 `data-attr:<key>` sets an HTML attribute from a client-side expression. A key that is an
 event handler attribute (`data-attr:onclick`, `data-attr:onpointerdown`) or `srcdoc` is an
-error: use `data-on:click=js!{ .. }` for a handler and render `srcdoc` on the server. A
-URL key (`data-attr:href`) compiles. The keyless object form `data-attr=(expr)` can set any
-attribute, since the keys are in the expression, not in the name.
+error: use `data-on:click=js!{ .. }` for a handler and render `srcdoc` on the server. A key
+that is a [URL attribute](syntax.md#attribute-values) (`data-attr:href`, `data-attr:src`,
+`data-attr:action`, `data-attr:formaction`, `data-attr:xlink:href`) is an error too, because
+nothing checks the scheme of a URL built in the browser: render the plain attribute
+`href=(url)`, which is checked. A value you trust goes in a quoted name,
+`"data-attr:href"=(expr)`, which is unchecked. The keyless object form `data-attr=(expr)`
+can set any attribute, since the keys are in the expression, not in the name.
 
 ## Text that reaches Datastar code
 

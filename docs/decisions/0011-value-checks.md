@@ -1,6 +1,6 @@
 # 0011. Value checks
 
-Status: accepted (2026-12-20)
+Status: accepted (2026-12-20; amended 2026-12-24)
 
 ## Context
 
@@ -25,8 +25,10 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
   characters, `"`, `'`, `>`, `/`, `=`). Event handler attributes (a table in
   `locksley_syntax::names`: the HTML Standard plus the related specs browsers run as
   handlers) take only a string literal; a splice, option or block does not compile.
-  With `datastar`, `data-attr:` keys that are handlers or `srcdoc` do not compile. The
-  quoted name stays the unchecked escape hatch everywhere.
+  With `datastar`, `data-attr:` keys that are handlers, `srcdoc` or URL attributes do not
+  compile: nothing can check a URL built in the browser. The keyless `data-attr=(expr)`
+  takes an app-defined `Expression` and is not checked. The quoted name stays the
+  unchecked escape hatch everywhere.
 - **URL attributes** (`href`, `src`, `action`, `formaction`, `xlink:href`) take
   `http`, `https`, `mailto`, `tel` or relative URLs. Literals, and blocks of only
   literals, are checked at compile time; every other value is checked when rendered,
@@ -47,11 +49,12 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
   `locksley::macro_private::url_allowed` (the runtime never depends on the syntax
   crate), kept in sync and tested against one case table.
 - An existing app compiles unchanged unless it splices markup into an attribute value
-  or an id, or hand-writes id family functions that do not return an `Id`; it renders
+  or an id, sets a URL attribute with a `data-attr:` key, or hand-writes id family
+  functions that do not return an `Id`; it renders
   byte-identically unless it renders a URL with a rejected scheme or splices a type
   whose `Display` and `ToHtml` differ.
 - The handler table is maintained by hand; a name it misses is unchecked.
 - Known gap: SVG `animate` `values`, `to` and `from` can carry a URL
   (`animate attributeName="href" values=(url)`) and are not checked.
 - The lints this design leans on (`inline_handler`, `url_from_string`,
-  `datastar_url_attr`, `quoted_datastar_name`) come with `locksley check`.
+  `quoted_datastar_name`) come with `locksley check`.

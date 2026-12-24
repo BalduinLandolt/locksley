@@ -231,7 +231,6 @@ change, and listed in the registry from then on.
 | `id_family_overlap` | id families | two families in one `ids!` that can render the same id | warn |
 | `url_from_string` | value checks | a non-literal, non-route value in `href`, `src`, `action`, `formaction`, `xlink:href` | warn |
 | `inline_handler` | value checks | a literal event handler attribute value (`onclick="..."`) | warn |
-| `datastar_url_attr` (working name) | value checks | a `data-attr:` key that is a URL attribute (`data-attr:href`), whose value then escapes the URL rules | warn |
 | `script_style_splice` (working name) | value checks | a splice inside `<script>` or `<style>` | warn |
 
 `id_from_string` and `url_from_string` are about the *type* of a spliced value, which
@@ -595,8 +594,8 @@ framework features.
   (2.5).
 - **Q13. From the id-family and value-check answers**: the lints `id_from_string`,
   `id_family_overlap`, `url_from_string`, `inline_handler`, `quoted_datastar_name`
-  (exact known names), a lint for `data-attr:` URL keys and the script/style splice lint
-  join the registry at warn unless stated (2.5).
+  (exact known names) and the script/style splice lint join the registry at warn unless
+  stated (2.5).
 - **Q14. Type-level lints stay approximations** (decided after the revision,
   2026-12-20, for R7): `id_from_string` and `url_from_string` are syntax approximations
   at warn level; an application that wants exact checks enables `strict-values` (0009

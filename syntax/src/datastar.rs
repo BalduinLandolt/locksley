@@ -289,18 +289,34 @@ pub fn sets_attribute(spec: &AttributeSpec) -> bool {
     spec.name == "attr"
 }
 
-/// For a `data-attr:` key that sets code (an event handler attribute or `srcdoc`), the help
-/// that points to the right tool; `None` for any other key.
-pub fn code_key_help(key: &str) -> Option<String> {
+/// What a `data-attr:` key that is an error would set, and the help that points to the
+/// right tool; `None` for any other key.
+///
+/// Event handler attributes and `srcdoc` set code, URL attributes a URL nothing checks.
+pub fn unsafe_key(key: &str) -> Option<(&'static str, String)> {
     if let Some(event) = names::handler_event(key) {
-        Some(format!(
-            "handle the event with `data-on:{event}=js!{{ .. }}`"
+        Some((
+            "code",
+            format!("handle the event with `data-on:{event}=js!{{ .. }}`"),
         ))
     } else if key.eq_ignore_ascii_case("srcdoc") {
-        Some("render `srcdoc` on the server".to_owned())
+        Some(("code", "render `srcdoc` on the server".to_owned()))
+    } else if names::is_url_attribute(key) {
+        Some((
+            "an unchecked URL",
+            format!("render the URL on the server, where its scheme is checked: `{key}=(url)`"),
+        ))
     } else {
         None
     }
+}
+
+/// Whether `name` is `data-attr:` with an [`unsafe_key`].
+pub fn has_unsafe_key(table: &AttributeTable, name: &str) -> bool {
+    lookup(table, name).is_some_and(|Lookup { parts, spec }| {
+        spec.is_some_and(sets_attribute)
+            && parts.key.is_some_and(|key| unsafe_key(key.text).is_some())
+    })
 }
 
 /// Whether `name` is `data-attr:` with one of the [`ARIA_BOOLEAN_STATES`] as its key.

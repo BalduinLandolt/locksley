@@ -4,6 +4,7 @@
 use locksley_syntax::{
     Diagnostic,
     check::{CheckOptions, check},
+    names::URL_ATTRIBUTES,
     parse_str,
 };
 
@@ -1280,9 +1281,11 @@ fn signals_need_a_value() {
 }
 
 #[test]
-fn data_attr_keys_that_set_code_are_errors() {
-    assert_ok("a data-attr:href=(x) data-attr:aria-label=(x) { }");
+fn data_attr_keys_that_set_code_or_urls_are_errors() {
+    assert_ok("a data-attr:hreflang=(x) data-attr:aria-label=(x) { }");
+    assert_ok("a data-attr=(x) { }");
     assert_ok(r#"button "data-attr:onclick"=(x) { }"#);
+    assert_ok(r#"a "data-attr:href"=(x) { }"#);
     assert_one(
         "button data-attr:onclick=(x) { }",
         "`data-attr:onclick` would set code from a client-side expression",
@@ -1295,4 +1298,48 @@ fn data_attr_keys_that_set_code_are_errors() {
         "iframe data-attr:srcdoc=(x) { }",
         "`data-attr:srcdoc` would set code from a client-side expression",
     );
+    for key in URL_ATTRIBUTES {
+        let diagnostic = assert_one(
+            &format!("a data-attr:{key}=(x) {{ }}"),
+            &format!("`data-attr:{key}` would set an unchecked URL from a client-side expression"),
+        );
+        assert_eq!(
+            diagnostic.help,
+            [
+                format!("render the URL on the server, where its scheme is checked: `{key}=(url)`"),
+                format!("a value you trust: quote the name, `\"data-attr:{key}\"=..` (unchecked)"),
+            ],
+        );
+    }
+    // The form of the value adds no second error.
+    for value in ["", "=\"/x\"", "=[x]", "=$url", "=js!{ $url }"] {
+        let source = format!("a data-attr:href{value} {{ }}");
+        let messages: Vec<String> = checked(&source, &DATASTAR)
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect();
+        assert_eq!(
+            messages,
+            ["`data-attr:href` would set an unchecked URL from a client-side expression"],
+            "{source:?}"
+        );
+    }
+    // No help suggests a name that is an error itself.
+    for source in [
+        "a data-attr:Href=(x) { }",
+        "a data-Attr:href=(x) { }",
+        "a data-atr:href=(x) { }",
+        r#"a data-attr:"href"=(x) { }"#,
+        "button data-Attr:onclick=(x) { }",
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+        assert!(
+            !diagnostics[0]
+                .help
+                .iter()
+                .any(|help| help.contains("`data-attr:")),
+            "{source:?}: {diagnostics:?}"
+        );
+    }
 }

@@ -1025,6 +1025,8 @@ impl Checker {
             match (attr_type, kind) {
                 // An unknown name is reported by the table check.
                 (_, None) => None,
+                // So is a key that no value makes right.
+                _ if datastar::has_unsafe_key(&DATASTAR, &text) => None,
                 (AttributeType::Js { .. }, Some(kind)) if !kind.takes_js() => Some((
                     format!("`{text}` takes `{}`, not `js!{{ .. }}`", kind.placeholder()),
                     format!("write `{text}={}`", kind.placeholder()),
