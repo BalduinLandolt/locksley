@@ -1,0 +1,6 @@
+error: `#[signals(server)]` on a local signal: Datastar never sends `_menu_x` to the server
+       help: remove `#[signals(server)]`, or the leading `_` if the server reads it
+ --> tests/compile_fail_datastar/signals-server-local.rs:6:16
+  |
+6 |     pub(crate) _menu_x: i64,
+  |                ^^^^^^^

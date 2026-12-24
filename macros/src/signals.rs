@@ -136,6 +136,16 @@ fn expand(input: &DeriveInput) -> TokenStream {
                             "`#[signals(server)]` is for declaring structs, not patches",
                         ));
                     }
+                    if server && name.starts_with('_') {
+                        errors.push(Error::new(
+                            ident.span(),
+                            format!(
+                                "`#[signals(server)]` on a local signal: Datastar never sends \
+                                 `{name}` to the server\nhelp: remove `#[signals(server)]`, or \
+                                 the leading `_` if the server reads it"
+                            ),
+                        ));
+                    }
                     if name.contains("__") {
                         errors.push(Error::new(
                             ident.span(),
@@ -231,7 +241,8 @@ fn module(input: &DeriveInput, options: &Options, fields: &[Field]) -> TokenStre
         .unwrap_or_else(|| Ident::new(&snake_case(&ident.to_string()), ident.span()));
     let (module_vis, item_vis) = visibilities(&input.vis);
     let doc = format!("The signals of `{ident}` (`derive(Signals)`), for `js!`.");
-    let constants = fields.iter().map(|field| {
+    let helpers = local_helpers(fields);
+    let constants = fields.iter().zip(&helpers).map(|(field, helper)| {
         let name_span = field.ident.span();
         let constant = Ident::new(&field.name, name_span);
         let name = &field.name;
@@ -240,11 +251,29 @@ fn module(input: &DeriveInput, options: &Options, fields: &[Field]) -> TokenStre
         let kind = quote_spanned!(ty_span=> <#ty as ::locksley::js::SignalType>::Kind);
         let allow = field.server.then(|| quote!(#[allow(dead_code)]));
         let doc = format!("`${name}`");
+        // rustc does not report unused items whose names start with `_`, but still
+        // computes their liveness: the helper, used only by the constant, is reported
+        // when the constant is unused. Pinned by `signals-unused-local.rs`.
+        let (helper_item, value) = match helper {
+            Some(helper) => {
+                let helper = Ident::new(helper, name_span);
+                let helper_doc = format!("The name of `${name}`: unused when the signal is.");
+                (
+                    Some(quote_spanned! {name_span=>
+                        #[doc = #helper_doc]
+                        const #helper: &::core::primitive::str = #name;
+                    }),
+                    quote!(#helper),
+                )
+            }
+            None => (None, quote!(#name)),
+        };
         quote_spanned! {ty_span=>
+            #helper_item
             #[doc = #doc]
             #allow
             #item_vis const #constant: ::locksley::js::Signal<#kind> =
-                ::locksley::js::Signal::new(#name);
+                ::locksley::js::Signal::new(#value);
         }
     });
     quote! {
@@ -257,6 +286,25 @@ fn module(input: &DeriveInput, options: &Options, fields: &[Field]) -> TokenStre
             #(#constants)*
         }
     }
+}
+
+/// The name of each local field's helper constant (`_menu_x` -> `local_signal_menu_x`),
+/// `None` for the other fields. A name another field's constant or an earlier helper
+/// already has gets `_` appended until it is free.
+fn local_helpers(fields: &[Field]) -> Vec<Option<String>> {
+    let mut taken: Vec<String> = fields.iter().map(|field| field.name.clone()).collect();
+    fields
+        .iter()
+        .map(|field| {
+            let rest = field.name.strip_prefix('_')?;
+            let mut helper = format!("local_signal_{rest}");
+            while taken.contains(&helper) {
+                helper.push('_');
+            }
+            taken.push(helper.clone());
+            Some(helper)
+        })
+        .collect()
 }
 
 /// The checks of a patch struct: each field against `signal::<field>`.
@@ -460,6 +508,27 @@ mod tests {
     }
 
     #[test]
+    fn local_signal_helpers() {
+        let expanded = derive(quote! {
+            pub(crate) struct S {
+                _menu_x: i64,
+                local_signal_menu_x: i64,
+                _menu_x_: i64,
+            }
+        })
+        .to_string();
+        for expected in [
+            "# [doc = \"The name of `$_menu_x`: unused when the signal is.\"] const local_signal_menu_x_ : & :: core :: primitive :: str = \"_menu_x\" ;",
+            "Signal :: new (local_signal_menu_x_) ;",
+            "# [doc = \"The name of `$_menu_x_`: unused when the signal is.\"] const local_signal_menu_x__ : & :: core :: primitive :: str = \"_menu_x_\" ;",
+            "Signal :: new (local_signal_menu_x__) ;",
+            "Signal :: new (\"local_signal_menu_x\") ;",
+        ] {
+            assert!(expanded.contains(expected), "{expected}\n{expanded}");
+        }
+    }
+
+    #[test]
     fn patch_expansion() {
         let expanded = derive(quote! {
             #[signals(patch)]
@@ -487,6 +556,35 @@ mod tests {
         .to_string();
         assert!(expanded.contains("mod s {"), "{expanded}");
         assert!(expanded.contains("pub (super) const a"), "{expanded}");
+    }
+
+    #[test]
+    fn local_signal_helpers_in_private_and_renamed_modules() {
+        for input in [
+            quote!(
+                struct S {
+                    _a: bool,
+                }
+            ),
+            quote!(
+                #[signals(module = page)]
+                pub(crate) struct S {
+                    _a: bool,
+                }
+            ),
+        ] {
+            let expanded = derive(input).to_string();
+            assert!(
+                expanded.contains(
+                    "\"] const local_signal_a : & :: core :: primitive :: str = \"_a\" ;"
+                ),
+                "{expanded}"
+            );
+            assert!(
+                expanded.contains("Signal :: new (local_signal_a) ;"),
+                "{expanded}"
+            );
+        }
     }
 
     #[test]
@@ -541,6 +639,15 @@ mod tests {
                     }
                 ),
                 "not patches",
+            ),
+            (
+                quote!(
+                    struct S {
+                        #[signals(server)]
+                        _a: bool,
+                    }
+                ),
+                "`#[signals(server)]` on a local signal",
             ),
             (
                 quote!(
