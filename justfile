@@ -4,9 +4,6 @@
 # The features of `locksley`; `lint` runs clippy on the library once per feature.
 locksley_features := "axum datastar typed-routing strict-values maud"
 
-# Features docs.rs builds `locksley` with (not `strict-values`).
-doc_features := "locksley/axum,locksley/datastar,locksley/typed-routing,locksley/maud"
-
 default:
     @just --list
 
@@ -45,9 +42,25 @@ test:
     cargo test --doc -p locksley-book-tests
     cargo test --doc -p locksley-book-tests --features strict-values
 
-# API docs as docs.rs builds them, warnings as errors.
+# `locksley` is built with exactly the features of `[package.metadata.docs.rs]` in
+# locksley/Cargo.toml (a list on one line; without one the recipe fails), the other
+# published crates with their defaults. Plain feature names with `-p locksley`: because of
+# the self dev-dependency, `--features locksley/<name>` does not reach the crate itself.
+
+# API docs with the features docs.rs uses, warnings as errors.
 doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --exclude locksley-book-tests --features {{ doc_features }}
+    #!/usr/bin/env sh
+    set -eu
+    features=$(sed -n '/^\[package\.metadata\.docs\.rs\]$/,/^\[/s/^features = \[\(.*\)\]$/\1/p' \
+        locksley/Cargo.toml | tr -d '" ')
+    if [ -z "$features" ]; then
+        echo "just doc: no docs.rs features found in locksley/Cargo.toml" >&2
+        exit 1
+    fi
+    echo "docs.rs features of locksley: $features"
+    export RUSTDOCFLAGS="-D warnings"
+    cargo doc -p locksley --no-deps --features "$features"
+    cargo doc --workspace --no-deps --exclude locksley --exclude locksley-book-tests
 
 # Build the book and llms.txt into book/book/html (mdbook 0.5, mdbook-llms).
 book:
