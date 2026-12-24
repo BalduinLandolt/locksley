@@ -42,6 +42,22 @@ Datastar code, only facts read from the release bundle in
    turns a breaking commit into a minor version from 0.1.0 until 1.0; in 0.0.x it bumps
    only the patch number and marks the change as breaking in the changelog.
 
+## Raising the MSRV
+
+The policy is in the book
+([Crates and features](book/src/reference/crates-and-features.md#minimum-supported-rust-version)),
+its reasons in [0014](docs/decisions/0014-msrv.md). When CI's `msrv` job fails, first look
+for a way to stay: an older dependency version, or code without the new feature. If
+neither is reasonable:
+
+1. Set `rust-version` in the workspace `Cargo.toml` to the lowest version on which
+   `cargo +<version> check --workspace --all-features` passes. The CI job reads it there.
+2. Commit it with the change that needs it, or just before it as
+   `build: raise the MSRV to <version>`; the body says what requires it. It is not a
+   breaking change (no `!`).
+3. Before merging the next release PR, the maintainer checks that its changelog names the
+   raise and adds a line if not: release-plz does not list every commit.
+
 ## Git workflow
 
 - One branch per issue or change; no direct pushes to `main`.
