@@ -59,15 +59,16 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
   `ARIA_BOOLEAN_STATES`.
 - `syntax/src/js.rs`: the `js!` grammar, member tables (`EVT_MEMBERS`, ...), reserved
-  globals, mode rules.
+  globals and words, mode rules.
 - `macros/src/generate.rs`: `html!` codegen; `js_gen.rs`: `js!` codegen (shared by the
   standalone macro and `attr=js!{ .. }`); `signals.rs`: `derive(Signals)` (with the
   helper constants that report unused local signals);
   `family.rs`: id families; `stubs.rs`: `js_stubs!` (the stub line's grammar and kinds,
   the stub's shape).
 - `locksley/src/lib.rs`: runtime and `macro_private` (the functions generated code
-  calls); `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, `Signal`, `Call`,
-  `Route`, `export_arity` (the scan behind `js_stubs!`).
+  calls); `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, the members
+  (modules `evt`, `el`, `string`), `Signal`, `Call`, `Route`, `export_arity` (the scan
+  behind `js_stubs!`).
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check.
 
 Where to change X:
@@ -75,8 +76,12 @@ Where to change X:
 - **A Datastar attribute or modifier:** `DATASTAR` in `syntax/src/datastar.rs`, then
   `syntax/tests/datastar_table.rs` compares it with the facts of the pinned release
   (`syntax/tests/data/datastar.facts`, from `just datastar-extract <version>`).
-- **A `js!` member** (`evt.*`, `el.*`, string method): the tables in `syntax/src/js.rs`;
-  codegen in `macros/src/js_gen.rs` and the runtime enum in `locksley/src/js.rs`.
+- **A `js!` member** (`evt.*`, `el.*`, string method): its name and arity in the tables of
+  `syntax/src/js.rs`, and a function of the same name, which writes its text and whose
+  return type is its kind, in the module `evt`, `el` or `string` of `locksley/src/js.rs`.
+  Codegen emits the path, so a row without a function fails only where a template uses
+  the member: use each one in the test `members` of `locksley/tests/js.rs`. The book
+  lists the members in `book/src/reference/js.md`.
 - **A formatter rule:** `fmt/src/layout.rs`, a case in `fmt/tests/rules.rs`, re-bless
   the corpus, and the book's "Formatting" chapter.
 - **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
@@ -95,8 +100,9 @@ Where to change X:
 - One place per rule: the naming rule, the family function-name scheme, the
   id-reference, event handler and URL tables, `value_rule` and the quoted attribute name
   rule in `names`; the Datastar table in `datastar`; the `js!` grammar,
-  member tables and modes in `js`; what counts as a JS export and its arguments in
-  `locksley::js::export_arity`; the stub line and the stub's shape in
+  reserved words, modes and the members' names and arities in `js`, the members' text and
+  kinds in the functions of `locksley::js::{evt, el, string}`; what counts as a JS export
+  and its arguments in `locksley::js::export_arity`; the stub line and the stub's shape in
   `macros/src/stubs.rs`. Nothing else duplicates them.
 - No raw text reaches a `Js`: its constructor is private and every hidden constructor
   the macro calls takes a typed value. The traits that hand text to a `Js`

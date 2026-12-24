@@ -334,6 +334,7 @@ fn members() {
         r#"evt.pointerType !== "mouse""#
     );
     assert_eq!(text(js! { $menu_x = evt.clientX }), "$menu_x = evt.clientX");
+    assert_eq!(text(js! { $menu_x = evt.clientY }), "$menu_x = evt.clientY");
     assert_eq!(
         text(js! { evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey }),
         "evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey"
