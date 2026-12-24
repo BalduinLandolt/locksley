@@ -878,29 +878,25 @@ impl Checker {
                         diagnostic
                             .help(format!("a fixed nonce defeats the CSP; pass it: {example}"))
                     }),
-                    _ if kind.takes_js() => {
-                        let trait_name = kind.trait_name().unwrap_or_default();
-                        on(
-                            value,
-                            format!(
-                                "{} values are typed: `{attribute}` takes `js!{{ .. }}`, not a \
-                                 string literal",
+                    _ if kind.takes_js() => on(
+                        value,
+                        format!(
+                            "{} values are typed: `{attribute}` takes `js!{{ .. }}`, not a \
+                             string literal",
+                            table.family
+                        ),
+                    )
+                    .map(|diagnostic| {
+                        diagnostic
+                            .help(format!(
+                                "write the value with `js!`: {example}, or splice a `Js` value \
+                                 built with `js!`"
+                            ))
+                            .help(format!(
+                                "for a non-{} attribute, quote the name: `\"{written}\"=..`",
                                 table.family
-                            ),
-                        )
-                        .map(|diagnostic| {
-                            diagnostic
-                                .help(format!(
-                                    "write the value with `js!`: {example}, or pass a value of \
-                                     a type that implements `{}::{trait_name}`",
-                                    table.traits
-                                ))
-                                .help(format!(
-                                    "for a non-{} attribute, quote the name: `\"{written}\"=..`",
-                                    table.family
-                                ))
-                        })
-                    }
+                            ))
+                    }),
                     _ => {
                         let trait_name = kind.trait_name().unwrap_or_default();
                         on(
@@ -938,10 +934,9 @@ impl Checker {
                 };
                 on(value, format!("`{attribute}` takes {forms}")).map(|diagnostic| {
                     let help = match kind.trait_name() {
-                        Some(trait_name) if kind.takes_js() => format!(
-                            "write the value with `js!`: {example}, or pass a value of a type \
-                             that implements `{}::{trait_name}`",
-                            table.traits
+                        Some(_) if kind.takes_js() => format!(
+                            "write the value with `js!`: {example}, or splice a `Js` value \
+                             built with `js!`"
                         ),
                         Some(trait_name) => format!(
                             "pass a value of a type that implements `{}::{trait_name}`: \

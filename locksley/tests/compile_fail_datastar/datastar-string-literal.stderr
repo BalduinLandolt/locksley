@@ -1,5 +1,5 @@
 error: Datastar values are typed: `data-show` takes `js!{ .. }`, not a string literal
-       help: write the value with `js!`: `data-show=js!{ .. }`, or pass a value of a type that implements `locksley::datastar::ConditionValue`
+       help: write the value with `js!`: `data-show=js!{ .. }`, or splice a `Js` value built with `js!`
        help: for a non-Datastar attribute, quote the name: `"data-show"=..`
  --> tests/compile_fail_datastar/datastar-string-literal.rs:6:21
   |
@@ -30,7 +30,7 @@ error: `data-nonce` takes the request's nonce, not a string literal
   |                         ^^^^^
 
 error: Datastar values are typed: `data-on` takes `js!{ .. }`, not a string literal
-       help: write the value with `js!`: `data-on:click=js!{ .. }`, or pass a value of a type that implements `locksley::datastar::StatementValue`
+       help: write the value with `js!`: `data-on:click=js!{ .. }`, or splice a `Js` value built with `js!`
        help: for a non-Datastar attribute, quote the name: `"data-on:click"=..`
   --> tests/compile_fail_datastar/datastar-string-literal.rs:10:30
    |
@@ -38,7 +38,7 @@ error: Datastar values are typed: `data-on` takes `js!{ .. }`, not a string lite
    |                              ^^^
 
 error: Datastar values are typed: `data-signals` takes `js!{ .. }`, not a string literal
-       help: write the value with `js!`: `data-signals:open=js!{ .. }`, or pass a value of a type that implements `locksley::datastar::AttrValue`
+       help: write the value with `js!`: `data-signals:open=js!{ .. }`, or splice a `Js` value built with `js!`
        help: for a non-Datastar attribute, quote the name: `"data-signals:open"=..`
   --> tests/compile_fail_datastar/datastar-string-literal.rs:11:31
    |
