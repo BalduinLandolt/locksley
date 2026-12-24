@@ -26,8 +26,8 @@ use crate::{
     },
     datastar::{
         AttributeSpec, AttributeTable, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole,
-        NameParts, Part, TagRule, ValueKind, ValueRule, code_key_help, did_you_mean, find, is_time,
-        sets_attribute, split_name,
+        NameParts, Part, TagRule, ValueKind, ValueRule, did_you_mean, find, has_unsafe_key,
+        is_time, sets_attribute, split_name, unsafe_key,
     },
     diagnostic::Diagnostic,
 };
@@ -276,14 +276,14 @@ impl Checker {
 
         if sets_attribute(spec)
             && let Some(key) = &parts.key
-            && let Some(help) = code_key_help(key.text)
+            && let Some((sets, help)) = unsafe_key(key.text)
         {
             let lower = key.text.to_ascii_lowercase();
             let diagnostic = self
                 .name_diagnostic(
                     &name_text,
                     &key.range,
-                    format!("`{attribute}:{lower}` would set code from a client-side expression"),
+                    format!("`{attribute}:{lower}` would set {sets} from a client-side expression"),
                 )
                 .map(|diagnostic| {
                     diagnostic.help(help).help(format!(
@@ -291,6 +291,8 @@ impl Checker {
                     ))
                 });
             self.push(diagnostic);
+            // The value and modifiers of a name that has to go need no errors of their own.
+            return;
         }
 
         self.table_modifiers(table, spec, &name_text, &parts);
@@ -1277,7 +1279,8 @@ fn suggest(table: &AttributeTable, text: &str, parts: &NameParts) -> Option<Stri
 }
 
 /// Whether `text` passes the name checks of [`Checker::table_attribute`] (a known
-/// attribute in lower case, its key rule, modifiers and tags) and lexes unquoted.
+/// attribute in lower case, its key rule and unsafe keys, modifiers and tags) and lexes
+/// unquoted.
 fn is_valid_name(table: &AttributeTable, text: &str) -> bool {
     if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
         return false;
@@ -1301,7 +1304,7 @@ fn is_valid_name(table: &AttributeTable, text: &str) -> bool {
         (KeyRule::Required, None) | (KeyRule::Denied, Some(_)) => return false,
         _ => {}
     }
-    if !lexes_bare(&parts) {
+    if has_unsafe_key(table, text) || !lexes_bare(&parts) {
         return false;
     }
     // The modifier rules, on a name text with one piece (the span is not used).

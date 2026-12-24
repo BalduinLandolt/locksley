@@ -21,3 +21,19 @@ error: `data-attr:srcdoc` would set code from a client-side expression
   |
 7 |     let _ = html! { iframe data-attr:srcdoc=js!{ "x" } {} };
   |                                      ^^^^^^
+
+error: `data-attr:href` would set an unchecked URL from a client-side expression
+       help: render the URL on the server, where its scheme is checked: `href=(url)`
+       help: a value you trust: quote the name, `"data-attr:href"=..` (unchecked)
+ --> tests/compile_fail_datastar/datastar-attr-key-unsafe.rs:8:33
+  |
+8 |     let _ = html! { a data-attr:href=js!{ "/x" } {} };
+  |                                 ^^^^
+
+error: `data-attr:xlink:href` would set an unchecked URL from a client-side expression
+       help: render the URL on the server, where its scheme is checked: `xlink:href=(url)`
+       help: a value you trust: quote the name, `"data-attr:xlink:href"=..` (unchecked)
+ --> tests/compile_fail_datastar/datastar-attr-key-unsafe.rs:9:39
+  |
+9 |     let _ = html! { svg { a data-attr:xlink:href=js!{ "/x" } {} } };
+  |                                       ^^^^^^^^^^

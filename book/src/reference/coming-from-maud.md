@@ -25,7 +25,8 @@ rules on this page. In short:
   like an element body (Maud writes its string as markup).
 - With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
   (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
-  expressions, never strings. Non-Datastar data attributes are quoted:
+  expressions, never strings. A `data-attr:` key cannot be an event handler, `srcdoc` or a
+  URL attribute. Non-Datastar data attributes are quoted:
   `"data-theme"="dark"`.
 - The feature `strict-values` (applications only) makes `#(expr)`, `#{ .. }` and `js!`'s
   `#(expr)` take an `Id` only, and URL attributes take only literals and typed routes.
@@ -109,6 +110,7 @@ that is not Datastar's.
 | `button data-on:click__throttle.1.5s=(save)` | `button data-on:click__throttle.1500ms=(save)` | **enforced**: "`1.5s` cannot be a modifier tag" (`compile_fail_datastar/datastar-float-tag.rs`) |
 | `input data-on:input__debounse.300ms=(search)` | `input data-on:input__debounce.300ms=(search)` | **enforced**: "`__debounse` is not a modifier of `data-on`" (`compile_fail_datastar/datastar-modifiers.rs`) |
 | `button data-attr:onclick=js!{ $handler }` | `button data-on:click=(save)` | **enforced**: "would set code from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
+| `a data-attr:href=js!{ $url }` | `a href=(page)` | **enforced**: "would set an unchecked URL from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
 | `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
 | `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | convention: compiles, but listens to a DOM event named `interval` that never fires |
 | `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | convention: same mistake |
