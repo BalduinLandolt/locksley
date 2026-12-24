@@ -146,7 +146,7 @@ mod action {
 
 There is no way to make a `Js` from a runtime string, and its `Debug` is redacted. The
 functions `js!` expands to take typed values (literals go through the JSON of `ToJs`,
-members and actions are enums), and the traits that hand text to a `Js` (`AsSignal`,
+each member has its own function, actions are enums), and the traits that hand text to a `Js` (`AsSignal`,
 `SignalType`) are sealed. `Js` text therefore comes only from `js!`'s grammar, JSON of
 Rust values, checked signal names, routes (JSON) and `Call` stubs (checked
 identifiers).

@@ -314,7 +314,7 @@ pub fn expr_stmt<K: Kind>(value: Js<K>) -> Js<Stmts> {
 }
 
 // Every constructor takes a typed value, never text: literals go through the JSON of
-// `ToJs`, members and actions are enums whose text is written here.
+// `ToJs`, a member is a function and an action an enum variant whose text is written here.
 
 /// A string literal: its JSON.
 #[doc(hidden)]
@@ -346,86 +346,121 @@ pub fn null() -> Js<Any> {
     Js::new("null".to_owned(), Prec::Primary)
 }
 
-/// The `Str` members of `evt`.
-#[doc(hidden)]
-#[derive(Debug, Clone, Copy)]
-pub enum EvtStr {
-    Key,
-    PointerType,
-}
+// The members: one function per row of the member tables in `locksley_syntax::js`, in the
+// module of its receiver and under its JavaScript name. `js!` calls it by that path, and
+// the return type is the member's kind.
 
-/// The `Num` members of `evt`.
-#[doc(hidden)]
-#[derive(Debug, Clone, Copy)]
-pub enum EvtNum {
-    ClientX,
-    ClientY,
-}
-
-/// The `Bool` members of `evt`.
-#[doc(hidden)]
-#[derive(Debug, Clone, Copy)]
-pub enum EvtBool {
-    CtrlKey,
-    MetaKey,
-    ShiftKey,
-    AltKey,
-}
-
-/// The methods of `evt` and `el` called for their effect.
-#[doc(hidden)]
-#[derive(Debug, Clone, Copy)]
-pub enum Effect {
-    PreventDefault,
-    StopPropagation,
-    Focus,
-    Blur,
-    Remove,
-}
-
-/// `evt.key`, `evt.pointerType`.
-#[doc(hidden)]
-pub fn evt_str(member: EvtStr) -> Js<Str> {
-    let text = match member {
-        EvtStr::Key => "evt.key",
-        EvtStr::PointerType => "evt.pointerType",
-    };
+fn member<K>(text: &'static str) -> Js<K> {
     Js::new(text.to_owned(), Prec::Postfix)
 }
 
-/// `evt.clientX`, `evt.clientY`.
+/// The members of `evt`.
 #[doc(hidden)]
-pub fn evt_num(member: EvtNum) -> Js<Num> {
-    let text = match member {
-        EvtNum::ClientX => "evt.clientX",
-        EvtNum::ClientY => "evt.clientY",
-    };
-    Js::new(text.to_owned(), Prec::Postfix)
+#[allow(non_snake_case, reason = "the JavaScript members' names")]
+pub mod evt {
+    use super::{Bool, Js, Num, Stmts, Str, member};
+
+    pub fn key() -> Js<Str> {
+        member("evt.key")
+    }
+
+    pub fn pointerType() -> Js<Str> {
+        member("evt.pointerType")
+    }
+
+    pub fn clientX() -> Js<Num> {
+        member("evt.clientX")
+    }
+
+    pub fn clientY() -> Js<Num> {
+        member("evt.clientY")
+    }
+
+    pub fn ctrlKey() -> Js<Bool> {
+        member("evt.ctrlKey")
+    }
+
+    pub fn metaKey() -> Js<Bool> {
+        member("evt.metaKey")
+    }
+
+    pub fn shiftKey() -> Js<Bool> {
+        member("evt.shiftKey")
+    }
+
+    pub fn altKey() -> Js<Bool> {
+        member("evt.altKey")
+    }
+
+    pub fn preventDefault() -> Js<Stmts> {
+        member("evt.preventDefault()")
+    }
+
+    pub fn stopPropagation() -> Js<Stmts> {
+        member("evt.stopPropagation()")
+    }
 }
 
-/// `evt.ctrlKey` and the other modifier keys.
+/// The members of `el`.
 #[doc(hidden)]
-pub fn evt_bool(member: EvtBool) -> Js<Bool> {
-    let text = match member {
-        EvtBool::CtrlKey => "evt.ctrlKey",
-        EvtBool::MetaKey => "evt.metaKey",
-        EvtBool::ShiftKey => "evt.shiftKey",
-        EvtBool::AltKey => "evt.altKey",
-    };
-    Js::new(text.to_owned(), Prec::Postfix)
+pub mod el {
+    use super::{Js, Stmts, member};
+
+    pub fn focus() -> Js<Stmts> {
+        member("el.focus()")
+    }
+
+    pub fn blur() -> Js<Stmts> {
+        member("el.blur()")
+    }
+
+    pub fn remove() -> Js<Stmts> {
+        member("el.remove()")
+    }
 }
 
-/// `evt.preventDefault()`, `el.focus()` and the other methods of the table.
+/// The members of a `Str` value, which is the first argument.
 #[doc(hidden)]
-pub fn effect(member: Effect) -> Js<Stmts> {
-    let text = match member {
-        Effect::PreventDefault => "evt.preventDefault()",
-        Effect::StopPropagation => "evt.stopPropagation()",
-        Effect::Focus => "el.focus()",
-        Effect::Blur => "el.blur()",
-        Effect::Remove => "el.remove()",
-    };
-    Js::new(text.to_owned(), Prec::Postfix)
+#[allow(non_snake_case, reason = "the JavaScript members' names")]
+pub mod string {
+    use super::{Bool, Js, Num, Prec, Str, StrLike, format};
+
+    pub fn trim<K: StrLike>(receiver: Js<K>) -> Js<Str> {
+        Js::new(
+            format!("{}.trim()", receiver.operand(Prec::Postfix)),
+            Prec::Postfix,
+        )
+    }
+
+    pub fn startsWith<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
+        method(&receiver, "startsWith", &value)
+    }
+
+    pub fn endsWith<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
+        method(&receiver, "endsWith", &value)
+    }
+
+    pub fn includes<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
+        method(&receiver, "includes", &value)
+    }
+
+    pub fn length<K: StrLike>(receiver: Js<K>) -> Js<Num> {
+        Js::new(
+            format!("{}.length", receiver.operand(Prec::Postfix)),
+            Prec::Postfix,
+        )
+    }
+
+    fn method<K, V>(receiver: &Js<K>, name: &str, value: &Js<V>) -> Js<Bool> {
+        Js::new(
+            format!(
+                "{}.{name}({})",
+                receiver.operand(Prec::Postfix),
+                value.operand(Prec::Assign)
+            ),
+            Prec::Postfix,
+        )
+    }
 }
 
 /// What a `js!` (or a part of one) with errors expands to, so the errors are the only
@@ -805,53 +840,6 @@ pub fn if_else<C: Condition>(c: Js<C>, then: Js<Stmts>, otherwise: Js<Stmts>) ->
 pub fn seq<const N: usize>(stmts: [Js<Stmts>; N]) -> Js<Stmts> {
     let texts: Vec<&str> = stmts.iter().map(|stmt| stmt.text.as_str()).collect();
     Js::new(texts.join("; "), Prec::Statement)
-}
-
-/// `receiver.trim()`.
-#[doc(hidden)]
-pub fn trim<K: StrLike>(receiver: Js<K>) -> Js<Str> {
-    Js::new(
-        format!("{}.trim()", receiver.operand(Prec::Postfix)),
-        Prec::Postfix,
-    )
-}
-
-/// `receiver.length`.
-#[doc(hidden)]
-pub fn length<K: StrLike>(receiver: Js<K>) -> Js<Num> {
-    Js::new(
-        format!("{}.length", receiver.operand(Prec::Postfix)),
-        Prec::Postfix,
-    )
-}
-
-fn string_method<K, V>(receiver: &Js<K>, method: &str, value: &Js<V>) -> Js<Bool> {
-    Js::new(
-        format!(
-            "{}.{method}({})",
-            receiver.operand(Prec::Postfix),
-            value.operand(Prec::Assign)
-        ),
-        Prec::Postfix,
-    )
-}
-
-/// `receiver.startsWith(value)`.
-#[doc(hidden)]
-pub fn starts_with<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
-    string_method(&receiver, "startsWith", &value)
-}
-
-/// `receiver.endsWith(value)`.
-#[doc(hidden)]
-pub fn ends_with<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
-    string_method(&receiver, "endsWith", &value)
-}
-
-/// `receiver.includes(value)`.
-#[doc(hidden)]
-pub fn includes<K: StrLike, V: StrLike>(receiver: Js<K>, value: Js<V>) -> Js<Bool> {
-    string_method(&receiver, "includes", &value)
 }
 
 /// The value of `#(expr)` in `js!`: an [`Id`] (a fixed id or a family member) or a string;

@@ -2,6 +2,7 @@
 //! with `#[signals(patch)]` compile-time checks against the declared signals instead of
 //! constants.
 
+use locksley_syntax::js::is_reserved_word;
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::{quote, quote_spanned};
 use syn::{
@@ -44,58 +45,6 @@ impl Errors {
     }
 }
 
-/// JavaScript's reserved words (and the literals): not signal names. Rust keywords are
-/// only possible as raw identifiers (`r#type`), which are rejected as well.
-const JS_RESERVED: &[&str] = &[
-    "await",
-    "break",
-    "case",
-    "catch",
-    "class",
-    "const",
-    "continue",
-    "debugger",
-    "default",
-    "delete",
-    "do",
-    "else",
-    "enum",
-    "export",
-    "extends",
-    "false",
-    "finally",
-    "for",
-    "function",
-    "if",
-    "implements",
-    "import",
-    "in",
-    "instanceof",
-    "interface",
-    "let",
-    "new",
-    "null",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "return",
-    "static",
-    "super",
-    "switch",
-    "this",
-    "throw",
-    "true",
-    "try",
-    "typeof",
-    "undefined",
-    "var",
-    "void",
-    "while",
-    "with",
-    "yield",
-];
-
 fn expand(input: &DeriveInput) -> TokenStream {
     let mut errors = Errors::default();
     let options = struct_options(&input.attrs, &mut errors);
@@ -117,7 +66,8 @@ fn expand(input: &DeriveInput) -> TokenStream {
                 .filter_map(|field| {
                     let ident = field.ident.clone()?;
                     let name = ident.unraw().to_string();
-                    if ident.to_string().starts_with("r#") || JS_RESERVED.contains(&name.as_str()) {
+                    // A Rust keyword is only possible as a raw identifier (`r#type`).
+                    if ident.to_string().starts_with("r#") || is_reserved_word(&name) {
                         errors.push(Error::new(
                             ident.span(),
                             format!(
