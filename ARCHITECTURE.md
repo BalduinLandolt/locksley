@@ -61,7 +61,8 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `syntax/src/js.rs`: the `js!` grammar, member tables (`EVT_MEMBERS`, ...), reserved
   globals, mode rules.
 - `macros/src/generate.rs`: `html!` codegen; `js_gen.rs`: `js!` codegen (shared by the
-  standalone macro and `attr=js!{ .. }`); `signals.rs`: `derive(Signals)`;
+  standalone macro and `attr=js!{ .. }`); `signals.rs`: `derive(Signals)` (with the
+  helper constants that report unused local signals);
   `family.rs`: id families; `stubs.rs`: `js_stubs!` (the stub line's grammar and kinds,
   the stub's shape).
 - `locksley/src/lib.rs`: runtime and `macro_private` (the functions generated code
@@ -137,6 +138,10 @@ Where to change X:
   attributes, URL attributes (`url_value`: `attr_text` plus the scheme check on the
   written bytes; with `strict-values` a typed route, `js::Route`, only) and `srcdoc`
   (rendered like an element body, then escaped once more by `srcdoc_end`) differ.
+- An unused local signal (`_name`) is reported through a private helper constant
+  `local_signal_name` that only `signal::_name` uses; this relies on rustc computing
+  the liveness of `_` items and only not reporting them (0013).
+  `compile_fail_datastar/signals-unused-local.rs` pins it.
 - `strict-values` only removes impls. With it the same templates compile or fail; it
   never changes what renders. Libraries built on Locksley must not enable it.
 

@@ -50,6 +50,11 @@ Declare signal structs `pub(crate)`: the constants of a `pub` struct in a librar
 public API and never warn. Mark a field that only the server reads with
 `#[signals(server)]`.
 
+Local signals are checked too, although rustc does not report unused names starting
+with `_`: an unused `_open` is reported as "constant `local_signal_open` is never used"
+at the field. `#[signals(server)]` on a local signal is an error, since Datastar never
+sends it.
+
 ## Use
 
 ```rust
