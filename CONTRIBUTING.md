@@ -109,7 +109,7 @@ git show <commit>^:docs/changes/<name>.md            # the plan as it was
 ## Releases
 
 release-plz keeps a release PR open; merging it tags `<crate>-vX.Y.Z` and publishes all
-six crates together. Only the maintainer merges release PRs.
+five crates together. Only the maintainer merges release PRs.
 
 Publishing uses crates.io trusted publishing: each crate trusts this repository and the
 workflow `.github/workflows/release-plz.yml`, which gets a short-lived token through
