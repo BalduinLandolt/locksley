@@ -1864,7 +1864,7 @@ impl JsChecker {
                         .help("write `@get(Route, signals = none)` or `@get(Route, signals = all)`")
                         .help(
                             "Datastar puts a GET's signals into the query string, which ends up \
-                             in access logs and the browser history",
+                             in server and proxy access logs",
                         ),
                     );
                 }
