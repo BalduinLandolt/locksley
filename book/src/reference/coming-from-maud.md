@@ -136,7 +136,8 @@ is the plugin `on-interval`. Locksley does not check `data-on` keys against even
 | `input data-bind=$titel` | `input data-bind=$title` | **enforced** by rustc: "cannot find value `titel` in module `signal`" (`compile_fail_datastar/js-data-bind.rs`) |
 | `#[serde(rename_all = "camelCase")]` on a signals struct | `#[derive(Default, Signals)]` with the field names as signal names | **enforced**: "would make the signal name differ from the field name" (`compile_fail_datastar/signals-serde-rename.rs`) |
 | an `Option<String>` signal field | a String field, empty for none | **enforced**: "`derive(Signals)` does not support `Option<String>`" (`compile_fail_datastar/signals-unsupported-type.rs`) |
-| a signal that no `js!` uses | `#[signals(server)]` on a field only the server reads | **enforced** under `-D warnings`: "is never used" (`compile_fail_datastar/signals-unused.rs`) |
+| a signal that no `js!` uses | `#[signals(server)]` on a field only the server reads | **enforced** under `-D warnings`: "is never used" (`compile_fail_datastar/signals-unused.rs`, `compile_fail_datastar/signals-unused-local.rs`) |
+| `#[signals(server)]` on a local signal (a name starting with `_`) | `#[signals(server)]` on a field without the leading `_` | **enforced**: "Datastar never sends `_menu_x` to the server" (`compile_fail_datastar/signals-server-local.rs`) |
 | a patch struct with a field no signal declares, or of another kind | `#[signals(patch)]` | **enforced**: "cannot find value `popp` in module `signal`", "this patch field is a" (`compile_fail_datastar/signals-patch.rs`) |
 
 `$name` is `signal::name` and `#name` is `id::NAME`, resolved where the template is

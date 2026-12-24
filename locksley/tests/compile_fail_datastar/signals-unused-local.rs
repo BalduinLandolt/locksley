@@ -1,7 +1,7 @@
 #![deny(dead_code)]
 
-//! `signals-unused.rs` for local signals (names starting with `_`): rustc does not
-//! report unused `_` items, so the derive's helper constant carries the error.
+//! An unused local signal (`_menu_x`) is a `dead_code` error: rustc does not report
+//! unused `_` items, so the derive's helper constant carries the error.
 
 use locksley::{Signals, js};
 
