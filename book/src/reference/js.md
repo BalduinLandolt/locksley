@@ -142,7 +142,8 @@ another is parenthesised only where the operator needs it.
 
 `@get`, `@post`, `@put`, `@patch` and `@delete` take a `locksley::js::Route`, a type
 whose `Display` gives the path (with the feature `typed-routing`, every axum-extra
-`TypedPath`). The route renders as a JSON string. `@get` states which signals it sends:
+`TypedPath`), or `&R` or `&&R` of a route `R` (dereference another pointer:
+`@post(*r)`). The route renders as a JSON string. `@get` states which signals it sends:
 `@get(route, signals = none)` or `@get(route, signals = all)`; the others send all
 signals, Datastar's default.
 

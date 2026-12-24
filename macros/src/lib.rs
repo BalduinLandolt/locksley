@@ -893,11 +893,11 @@ mod test {
             // Backend actions.
             (
                 "@post(TaskStatus { id })",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , & (TaskStatus { id }) , :: locksley :: js :: Send :: All)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , :: locksley :: macro_private :: look_through (& (TaskStatus { id })) . route_or_written () , :: locksley :: js :: Send :: All)"#.to_owned(),
             ),
             (
                 "@get(Panel, signals = none)",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , & (Panel) , :: locksley :: js :: Send :: None)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Send :: None)"#.to_owned(),
             ),
             // App functions.
             (

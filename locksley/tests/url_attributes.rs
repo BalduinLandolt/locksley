@@ -230,6 +230,36 @@ mod typed_routes {
     }
 
     #[test]
+    fn references_to_a_route_render_as_the_route() {
+        let page = &BookPage { id: 7 };
+        let none: Option<&BookPage> = None;
+        assert_eq!(
+            html! { a href=(page) {} a href=(&page) {} a href=[Some(page)] {} a href=[none] {} }
+                .into_string(),
+            r#"<a href="/books/7"></a><a href="/books/7"></a><a href="/books/7"></a><a></a>"#
+        );
+    }
+
+    #[test]
+    fn a_reference_to_a_route_with_a_rejected_scheme_renders_the_replacement() {
+        struct Script;
+
+        impl std::fmt::Display for Script {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("javascript:x")
+            }
+        }
+
+        impl locksley::js::Route for Script {}
+
+        let script = &Script;
+        assert_eq!(
+            html! { a href=(script) {} }.into_string(),
+            r#"<a href="about:invalid#locksley"></a>"#
+        );
+    }
+
+    #[test]
     fn a_block_of_literals_compiles_and_stays_constant() {
         const PAGE: Html = html! { a href={ "/books/" "7" } {} };
         assert_eq!(PAGE.into_string(), r#"<a href="/books/7"></a>"#);

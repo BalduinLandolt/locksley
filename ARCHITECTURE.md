@@ -145,7 +145,8 @@ Where to change X:
   reference through the sealed `IdRef` (an `Id`); a list through `IdRefList`, whose
   method yields `&[Id]`; Datastar values through their value traits. Among named
   attributes, URL attributes (`url_value`: `attr_text` plus the scheme check on the
-  written bytes; with `strict-values` a typed route, `js::Route`, only) and `srcdoc`
+  written bytes; with `strict-values` a typed route, `js::Route`, only; `look_through` finds the route
+  behind one or two references, for `js!`'s backend actions too) and `srcdoc`
   (rendered like an element body, then escaped once more by `srcdoc_end`) differ.
 - An unused local signal (`_name`) is reported through a private helper constant
   `local_signal_name` that only `signal::_name` uses; this relies on rustc computing

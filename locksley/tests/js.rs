@@ -484,6 +484,20 @@ fn backend_actions() {
 }
 
 #[test]
+fn backend_actions_take_a_reference_to_a_route() {
+    let plain = &Plain("/x");
+    assert_eq!(text(js! { @get(plain, signals = all) }), r#"@get("/x")"#);
+    assert_eq!(text(js! { @post(&plain) }), r#"@post("/x")"#);
+    let status = &TaskStatus { id: 7 };
+    assert_eq!(text(js! { @put(status) }), r#"@put("/tasks/7/status")"#);
+    assert_eq!(
+        text(js! { @patch(&status) }),
+        r#"@patch("/tasks/7/status")"#
+    );
+    assert_eq!(text(js! { @delete(plain) }), r#"@delete("/x")"#);
+}
+
+#[test]
 fn app_functions() {
     assert_eq!(text(js! { @menuLeft($menu_x) }), "@menuLeft($menu_x)");
     assert_eq!(

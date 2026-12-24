@@ -36,7 +36,7 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
   Leading whitespace or control characters are rejected, and inner ones only when the
   first of `:/?#` is `:`, the only case where a browser reads a scheme. No URL type.
   With `strict-values`, URL attributes take only literals and typed routes
-  (`js::Route`, so literals only without `datastar`).
+  (`js::Route`, so literals only without `datastar`; `&R` and `&&R` of a route `R` count).
 - **Animated URLs.** On SVG `animate` and `set`, a splice, an option or a block that
   holds more than literals does not compile in `values`, `to` or `from` when
   `attributeName` is a URL attribute, or is itself not a literal (the macro cannot know

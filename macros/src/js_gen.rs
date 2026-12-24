@@ -352,8 +352,16 @@ impl JsGenerator {
                 let action = Ident::new(action, span);
                 let route_span = route.node.span();
                 let route = &route.node;
-                let route = quote_spanned!(route_span=> &(#route));
-                quote_spanned!(span=> ::locksley::js::backend(::locksley::js::Action::#action, #route, ::locksley::js::Send::#send))
+                let route = quote_spanned! {route_span=>
+                    ::locksley::macro_private::look_through(&(#route)).route_or_written()
+                };
+                let import = quote!(
+                    use ::locksley::macro_private::RouteOrWritten as _;
+                );
+                quote_spanned!(span=> {
+                    #import
+                    ::locksley::js::backend(::locksley::js::Action::#action, #route, ::locksley::js::Send::#send)
+                })
             }
             JsCallArgs::Function(args) => {
                 if js::OTHER_DATASTAR_ACTIONS.contains(&name.as_str()) {
