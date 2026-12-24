@@ -31,7 +31,7 @@ Datastar code, only facts read from the release bundle in
 
 1. `just datastar-extract <version>` downloads the bundle (jsDelivr, tag `v<version>`)
    and rewrites the facts file.
-2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `label`) until
+2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `version`) until
    `cargo nextest run -p locksley-syntax --test datastar_table` passes. Modifiers are
    not in the facts; check them against the bundle by hand.
 3. Re-bless (`just bless`) if messages changed, and update the book's version mentions.

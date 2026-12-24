@@ -11,6 +11,18 @@ use crate::{
     js::{Any, Bool, Js, Num, Stmts, Str},
 };
 
+/// The Datastar version `data-*` attributes are checked against.
+///
+/// An app compares it in a test with the bundle it serves, whose first line names its
+/// version:
+///
+/// ```no_run
+/// let bundle = std::fs::read_to_string("static/js/datastar.js").unwrap();
+/// let expected = format!("// Datastar v{}", locksley::datastar::VERSION);
+/// assert_eq!(bundle.lines().next(), Some(expected.as_str()));
+/// ```
+pub const VERSION: &str = locksley_macros::datastar_version!();
+
 /// A Datastar expression `js!` cannot write: the value of the object forms without a key
 /// (`data-class`, `data-attr`, `data-style`, `data-computed`), `data-json-signals` and
 /// `data-on-signal-patch-filter`.

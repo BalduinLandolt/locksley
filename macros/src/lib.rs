@@ -21,6 +21,7 @@ use locksley_syntax::{
     Parsed,
     ast::{Element, Markups},
     check::{CheckOptions, check, check_id_macro},
+    datastar::DATASTAR,
     ids::{self, IdKind},
     js, parse_id_name, parse_tokens,
 };
@@ -69,6 +70,15 @@ pub fn js_stubs(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro_derive(Signals, attributes(signals))]
 pub fn derive_signals(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     signals::derive(input.into()).into()
+}
+
+/// The Datastar version of the attribute table, as a string literal: the value of
+/// `locksley::datastar::VERSION`.
+#[doc(hidden)]
+#[proc_macro]
+pub fn datastar_version(_input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    let version = DATASTAR.version;
+    quote!(#version).into()
 }
 
 /// `js!`: the block's checks (`#name` ids) and its value, or the diagnostics and an
