@@ -53,8 +53,9 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `syntax/src/check.rs`, `check/table.rs`: every compile error that is not rustc's
   (naming, ordering, id references, Datastar names, keys and modifiers).
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
-  function names, the id-reference, event handler and URL attribute tables, `value_rule`
-  (how an attribute's value is checked), the quoted attribute name rule.
+  function names, the id-reference, event handler and URL attribute tables, the SVG
+  animation elements and their value attributes, `value_rule` (how an attribute's value is
+  checked), the quoted attribute name rule.
 - `syntax/src/url.rs`: the scheme rule for literal URLs (the compile-time copy).
 - `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
   `ARIA_BOOLEAN_STATES`.
@@ -98,8 +99,8 @@ Where to change X:
   format templates that do not compile. The parser accepts ids, classes and attributes
   in any order and an id list on any attribute; `check` rejects what is wrong.
 - One place per rule: the naming rule, the family function-name scheme, the
-  id-reference, event handler and URL tables, `value_rule` and the quoted attribute name
-  rule in `names`; the Datastar table and its version in `datastar`
+  id-reference, event handler, URL and SVG animation tables, `value_rule` and the quoted
+  attribute name rule in `names`; the Datastar table and its version in `datastar`
   (`locksley::datastar::VERSION` is read from it through the hidden macro
   `datastar_version!`); the `js!` grammar,
   reserved words, modes and the members' names and arities in `js`, the members' text and

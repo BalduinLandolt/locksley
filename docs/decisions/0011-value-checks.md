@@ -37,6 +37,18 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
   first of `:/?#` is `:`, the only case where a browser reads a scheme. No URL type.
   With `strict-values`, URL attributes take only literals and typed routes
   (`js::Route`, so literals only without `datastar`).
+- **Animated URLs.** On SVG `animate` and `set`, a splice, an option or a block that
+  holds more than literals does not compile in `values`, `to` or `from` when
+  `attributeName` is a URL attribute, or is itself not a literal (the macro cannot know
+  what is animated). Literals are the author's and
+  stay unchecked, so `values` needs no `;`-list parser. With `datastar`, the keys
+  `data-attr:values`, `data-attr:to` and `data-attr:from` do not compile under the same
+  condition, and a `data-attr:attributename` key counts as an `attributeName` that is not
+  a literal. The keyless `data-attr=(expr)` stays the escape hatch. Without
+  `attributeName` nothing is animated and nothing is checked. The rule is syntactic and
+  does not depend on `strict-values`. `animateTransform` only animates transforms,
+  `animateMotion` has no `attributeName`, and `by` only applies to types that support
+  addition, which URLs do not.
 - **`srcdoc`** renders like an element body and is then escaped for the attribute: text
   is escaped twice, `Html` once.
 - **Not rules:** `style` (any text); quoted Datastar names (the escape hatch, a later
@@ -49,12 +61,10 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
   `locksley::macro_private::url_allowed` (the runtime never depends on the syntax
   crate), kept in sync and tested against one case table.
 - An existing app compiles unchanged unless it splices markup into an attribute value
-  or an id, sets a URL attribute with a `data-attr:` key, or hand-writes id family
-  functions that do not return an `Id`; it renders
-  byte-identically unless it renders a URL with a rejected scheme or splices a type
-  whose `Display` and `ToHtml` differ.
+  or an id, sets a URL attribute with a `data-attr:` key, sets an animated value
+  against the rule above, or hand-writes id family functions that do not return an `Id`; it
+  renders byte-identically unless it renders a URL with a rejected scheme or splices a
+  type whose `Display` and `ToHtml` differ.
 - The handler table is maintained by hand; a name it misses is unchecked.
-- Known gap: SVG `animate` `values`, `to` and `from` can carry a URL
-  (`animate attributeName="href" values=(url)`) and are not checked.
 - The lints this design leans on (`inline_handler`, `url_from_string`,
   `quoted_datastar_name`) come with `locksley check`.

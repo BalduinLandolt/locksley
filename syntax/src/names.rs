@@ -69,6 +69,26 @@ pub fn is_url_attribute(name: &str) -> bool {
     contains(URL_ATTRIBUTES, name)
 }
 
+/// The SVG elements that animate the attribute named by their `attributeName`.
+/// `animateTransform` only animates transforms, and `animateMotion` has no `attributeName`.
+const ANIMATION_ELEMENTS: &[&str] = &["animate", "set"];
+
+/// The attributes of [`ANIMATION_ELEMENTS`] that hold the animated attribute's new value.
+/// `by` is not one: it adds to a value, and URLs do not support addition.
+const ANIMATION_VALUE_ATTRIBUTES: &[&str] = &["values", "to", "from"];
+
+/// Whether `name` is an SVG element that sets the attribute named by its `attributeName`
+/// (`animate`, `set`), compared ASCII-case-insensitively.
+pub fn is_animation_element(name: &str) -> bool {
+    contains(ANIMATION_ELEMENTS, name)
+}
+
+/// Whether `name` holds the animated value on an [animation element](is_animation_element)
+/// (`values`, `to`, `from`), compared ASCII-case-insensitively.
+pub fn is_animation_value_attribute(name: &str) -> bool {
+    contains(ANIMATION_VALUE_ATTRIBUTES, name)
+}
+
 /// The event handler attributes.
 ///
 /// Lowercase and sorted, as of 2026-12. Maintained by hand from the HTML Standard and the

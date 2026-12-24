@@ -383,6 +383,45 @@ fn list_id_text(attr: &Attribute) -> String {
     }
 }
 
+/// The form of a value that is not a single literal: `(..)`, `[..]` or `{ .. }`. `None` for
+/// a literal, no value and the typed values.
+fn value_form(attr_type: &AttributeType) -> Option<&'static str> {
+    match attr_type {
+        AttributeType::Normal { value, .. } => match value {
+            Markup::Lit(_) => None,
+            Markup::Splice { .. } => Some("(..)"),
+            _ => Some("{ .. }"),
+        },
+        AttributeType::Optional { .. } => Some("[..]"),
+        _ => None,
+    }
+}
+
+/// The value's compile-time text: a literal, or a block of only literals.
+fn literal_value(attr_type: &AttributeType) -> Option<String> {
+    match attr_type {
+        AttributeType::Normal { value, .. } => url::literal_text(value),
+        _ => None,
+    }
+}
+
+/// The attribute an `animate` or `set` element animates, where its values are restricted.
+enum AnimationTarget {
+    /// A URL attribute.
+    Url(String),
+    /// Not known at compile time, with the reason.
+    Unknown(&'static str),
+}
+
+/// The restricted target that the value of `attributeName` names, if any.
+fn animation_target(attr_type: &AttributeType) -> Option<AnimationTarget> {
+    match literal_value(attr_type) {
+        Some(name) => names::is_url_attribute(&name).then_some(AnimationTarget::Url(name)),
+        None => value_form(attr_type)
+            .map(|_| AnimationTarget::Unknown("`attributeName` is not a literal")),
+    }
+}
+
 /// Whether a value is an id reference: `=#x` or `=(#a #b)`.
 fn is_id_ref_value(attr_type: &AttributeType) -> bool {
     matches!(
@@ -711,6 +750,7 @@ impl Checker {
             self.attr(attr);
         }
         self.order(element);
+        self.animation(element);
         if let ElementBody::Block(block) = &element.body {
             self.block(block);
         }
@@ -1165,18 +1205,8 @@ impl Checker {
         text: &str,
         attr_type: &AttributeType,
     ) -> bool {
-        let form = match attr_type {
-            AttributeType::Normal {
-                value: Markup::Lit(_),
-                ..
-            } => return false,
-            AttributeType::Normal {
-                value: Markup::Splice { .. },
-                ..
-            } => "(..)",
-            AttributeType::Normal { .. } => "{ .. }",
-            AttributeType::Optional { .. } => "[..]",
-            _ => return false,
+        let Some(form) = value_form(attr_type) else {
+            return false;
         };
         let diagnostic = on(
             attr,
@@ -1200,13 +1230,105 @@ impl Checker {
         true
     }
 
+    /// `animate` and `set` write `values`, `to` or `from` into the attribute named by
+    /// `attributeName`. Where that is a URL attribute, or is not known at compile time, the
+    /// three take only literals, and no `data-attr:` key sets them.
+    fn animation(&mut self, element: &Element) {
+        if !element
+            .name
+            .as_ref()
+            .is_some_and(|name| names::is_animation_element(&name.to_string()))
+        {
+            return;
+        }
+        let named = || {
+            element.attrs.iter().filter_map(|attr| match attr {
+                Attribute::Named {
+                    name, attr_type, ..
+                } => Some((attr, name, attr_type)),
+                _ => None,
+            })
+        };
+        let Some(target) = named().find_map(|(_, name, attr_type)| {
+            if name.to_string().eq_ignore_ascii_case("attributeName") {
+                animation_target(attr_type)
+            } else {
+                self.client_set_attribute(name)
+                    .filter(|key| key.eq_ignore_ascii_case("attributeName"))
+                    .map(|_| {
+                        AnimationTarget::Unknown(
+                            "`data-attr:attributename` chooses the attribute in the browser",
+                        )
+                    })
+            }
+        }) else {
+            return;
+        };
+        for (attr, name, attr_type) in named() {
+            let text = name.to_string();
+            let (written, limit, form) = if self
+                .client_set_attribute(name)
+                .is_some_and(|key| names::is_animation_value_attribute(&key))
+            {
+                let limit = "no client-side expression can set it";
+                (text.clone(), limit.to_owned(), "(..)")
+            } else if !names::has_quoted_fragment(name)
+                && names::is_animation_value_attribute(&text)
+                && literal_value(attr_type).is_none()
+                && let Some(form) = value_form(attr_type)
+            {
+                let limit = format!("`{text}` takes only a literal");
+                (format!("{text}={form}"), limit, form)
+            } else {
+                continue;
+            };
+            let (message, help) = match &target {
+                AnimationTarget::Url(url) => (
+                    format!(
+                        "`{written}` would animate `{url}` to an unchecked URL: with \
+                         `attributeName=\"{url}\"`, {limit}"
+                    ),
+                    format!(
+                        "write the URL as a literal, or set `{url}=(url)` on the animated \
+                         element, where its scheme is checked"
+                    ),
+                ),
+                AnimationTarget::Unknown(reason) => (
+                    format!(
+                        "`{written}` could animate a URL attribute to an unchecked URL: \
+                         {reason}"
+                    ),
+                    "write `attributeName` as a literal, such as `attributeName=\"opacity\"`; \
+                     use `@match` to choose between elements"
+                        .to_owned(),
+                ),
+            };
+            let diagnostic = on(attr, message).map(|diagnostic| {
+                diagnostic.help(help).help(format!(
+                    "a value you trust: quote the name, `\"{text}\"={form}` (unchecked)"
+                ))
+            });
+            self.push(diagnostic);
+        }
+    }
+
+    /// The attribute that a `data-attr:` key sets from a client-side expression. `None` for
+    /// a name with quoted parts or upper case, which the table check reports.
+    fn client_set_attribute(&self, name: &HtmlName) -> Option<String> {
+        let text = name.to_string();
+        if !self.options.datastar
+            || names::has_quoted_fragment(name)
+            || text.bytes().any(|byte| byte.is_ascii_uppercase())
+        {
+            return None;
+        }
+        datastar::attr_key(&DATASTAR, &text).map(str::to_owned)
+    }
+
     /// A URL attribute's string literal must pass the scheme rule. Reports a literal that
     /// does not and returns whether it did; other values are checked when rendered.
     fn url_literal(&mut self, attr: &Attribute, text: &str, attr_type: &AttributeType) -> bool {
-        let AttributeType::Normal { value, .. } = attr_type else {
-            return false;
-        };
-        let Some(value) = url::literal_text(value) else {
+        let Some(value) = literal_value(attr_type) else {
             return false;
         };
         if url::is_allowed_url(&value) {

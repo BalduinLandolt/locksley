@@ -150,8 +150,11 @@ error: use `data-on:click=js!{ .. }` for a handler and render `srcdoc` on the se
 that is a [URL attribute](syntax.md#attribute-values) (`data-attr:href`, `data-attr:src`,
 `data-attr:action`, `data-attr:formaction`, `data-attr:xlink:href`) is an error too, because
 nothing checks the scheme of a URL built in the browser: render the plain attribute
-`href=(url)`, which is checked. A value you trust goes in a quoted name,
-`"data-attr:href"=(expr)`, which is unchecked. The keyless object form `data-attr=(expr)`
+`href=(url)`, which is checked. For the same reason `data-attr:values`, `data-attr:to` and
+`data-attr:from` are errors on an SVG `animate` or `set` whose `attributeName` is a URL
+attribute or not a literal ([Attribute values](syntax.md#attribute-values)); a
+`data-attr:attributename` key counts as not a literal. A value you trust goes in a quoted
+name, `"data-attr:href"=(expr)`, which is unchecked. The keyless object form `data-attr=(expr)`
 can set any attribute, since the keys are in the expression, not in the name.
 
 ## Text that reaches Datastar code

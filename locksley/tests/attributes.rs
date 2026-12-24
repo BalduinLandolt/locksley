@@ -238,6 +238,11 @@ mod datastar {
             html! { a data-attr:title=js!{ "/x" } {} }.into_string(),
             r#"<a data-attr:title="&quot;/x&quot;"></a>"#
         );
+        assert_eq!(
+            html! { animate attributeName="opacity" data-attr:values=js!{ "0.5" } {} }
+                .into_string(),
+            r#"<animate attributeName="opacity" data-attr:values="&quot;0.5&quot;"></animate>"#
+        );
     }
 }
 

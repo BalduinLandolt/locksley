@@ -1281,6 +1281,61 @@ fn signals_need_a_value() {
 }
 
 #[test]
+fn data_attr_keys_that_animate_a_url_are_errors() {
+    for source in [
+        r#"animate attributeName="opacity" data-attr:values=(x) data-attr:to=(x) { }"#,
+        "animate data-attr:values=(x) { }",
+        r#"animate attributeName="href" values="/a;/b" data-attr:dur=(x) { }"#,
+        r#"animate attributeName="href" "data-attr:values"=(x) data-attr=(y) { }"#,
+        r#"animateTransform attributeName=(x) data-attr:to=(x) { }"#,
+        r#"set data-attr:attributename=(x) to="/b" { }"#,
+    ] {
+        assert_ok(source);
+    }
+    for element in ["animate", "set"] {
+        for key in ["values", "to", "from"] {
+            let diagnostic = assert_one(
+                &format!(r#"{element} attributeName="href" data-attr:{key}=(x) {{ }}"#),
+                &format!(
+                    "`data-attr:{key}` would animate `href` to an unchecked URL: with \
+                     `attributeName=\"href\"`, no client-side expression can set it"
+                ),
+            );
+            assert_eq!(
+                diagnostic.help[1],
+                format!(
+                    "a value you trust: quote the name, `\"data-attr:{key}\"=(..)` (unchecked)"
+                )
+            );
+            for (target, reason) in [
+                ("attributeName=(y)", "`attributeName` is not a literal"),
+                (
+                    r#"attributeName="opacity" data-attr:attributename=(y)"#,
+                    "`data-attr:attributename` chooses the attribute in the browser",
+                ),
+            ] {
+                assert_one(
+                    &format!("{element} {target} data-attr:{key}=(x) {{ }}"),
+                    &format!(
+                        "`data-attr:{key}` could animate a URL attribute to an unchecked URL: \
+                         {reason}"
+                    ),
+                );
+            }
+        }
+    }
+    // A client-side `attributeName` leaves the target unknown for splices too.
+    let diagnostics = checked("set data-attr:attributename=(x) to=(y) { }", &DATASTAR);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    // Upper case is one error, on the name.
+    let diagnostics = checked(
+        r#"set attributeName="href" data-attr:TO=(y) { }"#,
+        &DATASTAR,
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+}
+
+#[test]
 fn data_attr_keys_that_set_code_or_urls_are_errors() {
     assert_ok("a data-attr:hreflang=(x) data-attr:aria-label=(x) { }");
     assert_ok("a data-attr=(x) { }");
