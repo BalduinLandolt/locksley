@@ -1252,7 +1252,8 @@ pub mod macro_private {
     #[diagnostic::on_unimplemented(
         message = "with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `{Self}`",
         label = "not a typed route",
-        note = "write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `\"href\"=(..)` (unchecked)"
+        note = "write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `\"href\"=(..)` (unchecked)",
+        note = "`&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`"
     )]
     pub trait UrlValue {}
 
@@ -1275,6 +1276,117 @@ pub mod macro_private {
 
     /// Marks the block value of a URL attribute, bound by [`UrlBlock`].
     pub fn url_block<T: UrlBlock>(_marker: T) {}
+
+    /// The value `T` of a URL attribute or of a `js!` backend action, as written.
+    pub struct Written<'a, T: ?Sized>(&'a T);
+
+    /// One step of [`look_through`], tried before the step it holds.
+    pub struct Step<S>(S);
+
+    impl<S> core::ops::Deref for Step<S> {
+        type Target = S;
+
+        fn deref(&self) -> &S {
+            &self.0
+        }
+    }
+
+    /// Finds the route in a value: the value itself, or what is behind one or two references.
+    ///
+    /// The methods of `UrlOrWritten` and `RouteOrWritten` return it, or the value as
+    /// written when there is no route, so the caller's bound reports the type the template
+    /// has.
+    // `impl Route for &T` would overlap with the `TypedPath` impl, so method resolution
+    // does it: a call takes the first step (outermost first, through `Deref`) whose bound
+    // holds. A reference that is a `Route` itself is taken as written. The methods are a
+    // trait's, not inherent: rustc lists every inherent method of the same name in the
+    // error for a type it infers only after the call.
+    pub fn look_through<T: ?Sized>(value: &T) -> Step<Step<Step<Written<'_, T>>>> {
+        Step(Step(Step(Written(value))))
+    }
+
+    /// The method of [`look_through`] for a URL attribute.
+    pub trait UrlOrWritten<'a> {
+        type Value: ?Sized;
+
+        fn url_or_written(&self) -> &'a Self::Value;
+    }
+
+    impl<'a, T: UrlValue + ?Sized> UrlOrWritten<'a> for Step<Step<Step<Written<'a, T>>>> {
+        type Value = T;
+
+        fn url_or_written(&self) -> &'a T {
+            self.0.0.0.0
+        }
+    }
+
+    impl<'a, T: UrlValue + ?Sized> UrlOrWritten<'a> for Step<Step<Written<'a, &T>>> {
+        type Value = T;
+
+        fn url_or_written(&self) -> &'a T {
+            self.0.0.0
+        }
+    }
+
+    impl<'a, T: UrlValue + ?Sized> UrlOrWritten<'a> for Step<Written<'a, &&T>> {
+        type Value = T;
+
+        fn url_or_written(&self) -> &'a T {
+            self.0.0
+        }
+    }
+
+    impl<'a, T: ?Sized> UrlOrWritten<'a> for Written<'a, T> {
+        type Value = T;
+
+        fn url_or_written(&self) -> &'a T {
+            self.0
+        }
+    }
+
+    /// The method of [`look_through`] for a `js!` backend action.
+    #[cfg(feature = "datastar")]
+    pub trait RouteOrWritten<'a> {
+        type Value: ?Sized;
+
+        fn route_or_written(&self) -> &'a Self::Value;
+    }
+
+    #[cfg(feature = "datastar")]
+    impl<'a, T: crate::js::Route + ?Sized> RouteOrWritten<'a> for Step<Step<Step<Written<'a, T>>>> {
+        type Value = T;
+
+        fn route_or_written(&self) -> &'a T {
+            self.0.0.0.0
+        }
+    }
+
+    #[cfg(feature = "datastar")]
+    impl<'a, T: crate::js::Route + ?Sized> RouteOrWritten<'a> for Step<Step<Written<'a, &T>>> {
+        type Value = T;
+
+        fn route_or_written(&self) -> &'a T {
+            self.0.0.0
+        }
+    }
+
+    #[cfg(feature = "datastar")]
+    impl<'a, T: crate::js::Route + ?Sized> RouteOrWritten<'a> for Step<Written<'a, &&T>> {
+        type Value = T;
+
+        fn route_or_written(&self) -> &'a T {
+            self.0.0
+        }
+    }
+
+    #[cfg(feature = "datastar")]
+    impl<'a, T: ?Sized> RouteOrWritten<'a> for Written<'a, T> {
+        type Value = T;
+
+        fn route_or_written(&self) -> &'a T {
+            self.0
+        }
+    }
 
     /// Writes a spliced URL attribute value, escaped and scheme-checked.
     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
