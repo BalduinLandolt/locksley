@@ -311,23 +311,23 @@ pub fn unsafe_key(key: &str) -> Option<(&'static str, String)> {
     }
 }
 
+/// The key of `data-attr:<key>`, which is the HTML attribute it sets; `None` for any other
+/// name.
+pub fn attr_key<'a>(table: &AttributeTable, name: &'a str) -> Option<&'a str> {
+    let Lookup { parts, spec } = lookup(table, name)?;
+    spec.is_some_and(sets_attribute)
+        .then_some(parts.key?)
+        .map(|key| key.text)
+}
+
 /// Whether `name` is `data-attr:` with an [`unsafe_key`].
 pub fn has_unsafe_key(table: &AttributeTable, name: &str) -> bool {
-    lookup(table, name).is_some_and(|Lookup { parts, spec }| {
-        spec.is_some_and(sets_attribute)
-            && parts.key.is_some_and(|key| unsafe_key(key.text).is_some())
-    })
+    attr_key(table, name).is_some_and(|key| unsafe_key(key).is_some())
 }
 
 /// Whether `name` is `data-attr:` with one of the [`ARIA_BOOLEAN_STATES`] as its key.
 pub fn is_aria_state(table: &AttributeTable, name: &str) -> bool {
-    let Some(Lookup { parts, spec }) = lookup(table, name) else {
-        return false;
-    };
-    spec.is_some_and(sets_attribute)
-        && parts
-            .key
-            .is_some_and(|key| ARIA_BOOLEAN_STATES.contains(&key.text))
+    attr_key(table, name).is_some_and(|key| ARIA_BOOLEAN_STATES.contains(&key))
 }
 
 /// A modifier and the tags it takes.
