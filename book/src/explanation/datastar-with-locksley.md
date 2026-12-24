@@ -228,7 +228,8 @@ pub fn cart(items: &[Item]) -> Html {
   ([SSW](https://www.youtube.com/watch?v=W7Ki3aXgmZU&t=2469)).
 - Tension: the team calls the 1.0 API frozen and pinning "not as necessary"
   ([Datastar 1.0](https://www.youtube.com/watch?v=T6uwri94ylk&t=4243)); Locksley still
-  checks against one pinned version (1.0.5) so its table and the bundle stay in step.
+  checks against one pinned version (1.0.5) so its table and the bundle stay in step
+  ([Datastar versions](../reference/datastar.md#datastar-versions)).
 
 ## SPA habits
 

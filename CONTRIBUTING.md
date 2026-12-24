@@ -35,6 +35,12 @@ Datastar code, only facts read from the release bundle in
    `cargo nextest run -p locksley-syntax --test datastar_table` passes. Modifiers are
    not in the facts; check them against the bundle by hand.
 3. Re-bless (`just bless`) if messages changed, and update the book's version mentions.
+4. The commit type sets the release (the policy is in the book, "Datastar versions"). If
+   the table changed other than in `version` (a name, key, value or modifier that compiled
+   is rejected, or the reverse), it is breaking: `feat(datastar)!: ..` with a
+   `BREAKING CHANGE:` footer. If not, it is a patch: `fix(datastar): ..`. release-plz
+   turns a breaking commit into a minor version from 0.1.0 until 1.0; in 0.0.x it bumps
+   only the patch number and marks the change as breaking in the changelog.
 
 ## Git workflow
 

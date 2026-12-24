@@ -1,7 +1,7 @@
 # 0006. Datastar is known to the macro
 
-Status: accepted (2026-12-19, values revised 2026-12-20; recorded 2026-12-20,
-when the repository was created)
+Status: accepted (2026-12-19, values revised 2026-12-20, version policy
+2026-12-24; recorded 2026-12-20, when the repository was created)
 
 ## Context
 
@@ -27,12 +27,19 @@ user string runs as code.
   `data-preserve-attr`). `Expression` stays an app-implementable escape hatch only for
   the keyless object forms, `data-json-signals` and `data-on-signal-patch-filter`.
 - `data-attr:aria-*` states with a `Bool` value render `String(..)` automatically.
+- Version policy: one Datastar version per Locksley release, exposed as
+  `locksley::datastar::VERSION`; several versions at once are not supported. Apps vendor
+  exactly that bundle and compare it with `VERSION` in a test. A bump that changes the
+  attribute table (a name, key, value or modifier that compiled is rejected, or the
+  reverse) is a breaking release: a minor version from 0.1.0 until 1.0, while in 0.0.x every
+  release may break and the changelog marks it. One that leaves the table unchanged is a
+  patch release; the app's test then fails until it vendors the new bundle, as intended.
 - htmx is a later, second feature built the same way.
 
 ## Consequences
 
-- A Datastar bump is new extracted facts, a table change and a Locksley release. Apps
-  keep their vendored Datastar at Locksley's version.
+- A Datastar bump is new extracted facts, the table's version (and its rows where they
+  differ) and a Locksley release. Apps keep their vendored Datastar at Locksley's version.
 - The `datastar` feature turns on `locksley-macros/datastar`; `locksley-syntax` has no
   features, tools choose the rules with `CheckOptions::datastar`.
 - Datastar values never come from runtime strings, except through the documented escape
