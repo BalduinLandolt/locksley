@@ -80,6 +80,7 @@ mod rules {
             p "data-theme"=(theme) {}
             p title=(text) {}
             p #(row_id) {}
+            animate attributeName="href" values="/a;/b" {}
             a href="/books" {}
             a href=(page) {}
             iframe srcdoc=(html! { p { "Hi" } }) {}

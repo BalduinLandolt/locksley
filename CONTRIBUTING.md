@@ -31,10 +31,32 @@ Datastar code, only facts read from the release bundle in
 
 1. `just datastar-extract <version>` downloads the bundle (jsDelivr, tag `v<version>`)
    and rewrites the facts file.
-2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `label`) until
+2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `version`) until
    `cargo nextest run -p locksley-syntax --test datastar_table` passes. Modifiers are
    not in the facts; check them against the bundle by hand.
 3. Re-bless (`just bless`) if messages changed, and update the book's version mentions.
+4. The commit type sets the release (the policy is in the book, "Datastar versions"). If
+   the table changed other than in `version` (a name, key, value or modifier that compiled
+   is rejected, or the reverse), it is breaking: `feat(datastar)!: ..` with a
+   `BREAKING CHANGE:` footer. If not, it is a patch: `fix(datastar): ..`. release-plz
+   turns a breaking commit into a minor version from 0.1.0 until 1.0; in 0.0.x it bumps
+   only the patch number and marks the change as breaking in the changelog.
+
+## Raising the MSRV
+
+The policy is in the book
+([Crates and features](book/src/reference/crates-and-features.md#minimum-supported-rust-version)),
+its reasons in [0014](docs/decisions/0014-msrv.md). When CI's `msrv` job fails, first look
+for a way to stay: an older dependency version, or code without the new feature. If
+neither is reasonable:
+
+1. Set `rust-version` in the workspace `Cargo.toml` to the lowest version on which
+   `cargo +<version> check --workspace --all-features` passes. The CI job reads it there.
+2. Commit it with the change that needs it, or just before it as
+   `build: raise the MSRV to <version>`; the body says what requires it. It is not a
+   breaking change (no `!`).
+3. Before merging the next release PR, the maintainer checks that its changelog names the
+   raise and adds a line if not: release-plz does not list every commit.
 
 ## Git workflow
 
@@ -49,6 +71,12 @@ Datastar code, only facts read from the release bundle in
   `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`. `scripts/check-commits.sh`
   checks every commit of a PR and the PR title; `fixup!`, `squash!` and `amend!`
   commits and bare `wip` subjects fail it.
+- A breaking change is marked, also before 1.0: `!` after the type or scope and a
+  `BREAKING CHANGE:` footer that says what stops working and what to write instead.
+  Breaking is anything that makes code or a template that compiled stop compiling or
+  render differently, in any published crate: a new compile error, a removed or changed
+  public item, a trait that can no longer be implemented. Two cases have their own
+  rule: a Datastar bump ("Bumping Datastar") and an MSRV raise ("Raising the MSRV").
 - Outside contributions with messy commits may be squash-merged instead (the maintainer
   adds the `squash` label); the PR title then becomes the commit and must be a
   Conventional Commit subject.
@@ -87,7 +115,7 @@ git show <commit>^:docs/changes/<name>.md            # the plan as it was
 ## Releases
 
 release-plz keeps a release PR open; merging it tags `<crate>-vX.Y.Z` and publishes all
-six crates together. Only the maintainer merges release PRs.
+five crates together. Only the maintainer merges release PRs.
 
 Publishing uses crates.io trusted publishing: each crate trusts this repository and the
 workflow `.github/workflows/release-plz.yml`, which gets a short-lived token through

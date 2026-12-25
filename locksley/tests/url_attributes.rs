@@ -230,6 +230,36 @@ mod typed_routes {
     }
 
     #[test]
+    fn references_to_a_route_render_as_the_route() {
+        let page = &BookPage { id: 7 };
+        let none: Option<&BookPage> = None;
+        assert_eq!(
+            html! { a href=(page) {} a href=(&page) {} a href=[Some(page)] {} a href=[none] {} }
+                .into_string(),
+            r#"<a href="/books/7"></a><a href="/books/7"></a><a href="/books/7"></a><a></a>"#
+        );
+    }
+
+    #[test]
+    fn a_reference_to_a_route_with_a_rejected_scheme_renders_the_replacement() {
+        struct Script;
+
+        impl std::fmt::Display for Script {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("javascript:x")
+            }
+        }
+
+        impl locksley::js::Route for Script {}
+
+        let script = &Script;
+        assert_eq!(
+            html! { a href=(script) {} }.into_string(),
+            r#"<a href="about:invalid#locksley"></a>"#
+        );
+    }
+
+    #[test]
     fn a_block_of_literals_compiles_and_stays_constant() {
         const PAGE: Html = html! { a href={ "/books/" "7" } {} };
         assert_eq!(PAGE.into_string(), r#"<a href="/books/7"></a>"#);
@@ -262,6 +292,24 @@ fn a_typed_route_with_an_encoded_capture_is_accepted() {
     assert_eq!(
         html! { a href=(tag) {} }.into_string(),
         r#"<a href="/tags/a%20b%2Fjavascript:x"></a>"#
+    );
+}
+
+#[test]
+fn animated_values_other_than_urls_compile() {
+    let values = "0;1";
+    assert_eq!(
+        html! {
+            animate attributeName="opacity" values=(values) {}
+            animate attributeName="href" values="/a;/b" {}
+            set attributeName="href" "to"=(values) {}
+        }
+        .into_string(),
+        concat!(
+            r#"<animate attributeName="opacity" values="0;1"></animate>"#,
+            r#"<animate attributeName="href" values="/a;/b"></animate>"#,
+            r#"<set attributeName="href" to="0;1"></set>"#,
+        )
     );
 }
 

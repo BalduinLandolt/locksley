@@ -29,8 +29,9 @@ region's root element a declared id, so a Datastar patch finds it.
 ## Typed routes in `js!`
 
 `@get`, `@post`, `@put`, `@patch` and `@delete` take a route: a type that implements
-`locksley::js::Route` (`Display` gives the path). With the feature `typed-routing`, every
-axum-extra `TypedPath` is a `Route`, so the router and the templates share one type:
+`locksley::js::Route` (`Display` gives the path), or `&R` or `&&R` of such a type `R`.
+With the feature `typed-routing`, every axum-extra `TypedPath` is a `Route`, so the
+router and the templates share one type:
 
 ```rust
 use axum::Router;

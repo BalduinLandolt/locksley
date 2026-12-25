@@ -65,8 +65,8 @@ use crate::names;
 pub struct AttributeTable {
     /// The family, for messages: "Datastar".
     pub family: &'static str,
-    /// What the table describes, with the version: "Datastar 1.0.5".
-    pub label: &'static str,
+    /// The release of the family the table describes: "1.0.5".
+    pub version: &'static str,
     /// The name prefix the table owns: "data-".
     pub prefix: &'static str,
     /// The Rust module holding the value traits, for messages: "locksley::datastar".
@@ -289,29 +289,45 @@ pub fn sets_attribute(spec: &AttributeSpec) -> bool {
     spec.name == "attr"
 }
 
-/// For a `data-attr:` key that sets code (an event handler attribute or `srcdoc`), the help
-/// that points to the right tool; `None` for any other key.
-pub fn code_key_help(key: &str) -> Option<String> {
+/// What a `data-attr:` key that is an error would set, and the help that points to the
+/// right tool; `None` for any other key.
+///
+/// Event handler attributes and `srcdoc` set code, URL attributes a URL nothing checks.
+pub fn unsafe_key(key: &str) -> Option<(&'static str, String)> {
     if let Some(event) = names::handler_event(key) {
-        Some(format!(
-            "handle the event with `data-on:{event}=js!{{ .. }}`"
+        Some((
+            "code",
+            format!("handle the event with `data-on:{event}=js!{{ .. }}`"),
         ))
     } else if key.eq_ignore_ascii_case("srcdoc") {
-        Some("render `srcdoc` on the server".to_owned())
+        Some(("code", "render `srcdoc` on the server".to_owned()))
+    } else if names::is_url_attribute(key) {
+        Some((
+            "an unchecked URL",
+            format!("render the URL on the server, where its scheme is checked: `{key}=(url)`"),
+        ))
     } else {
         None
     }
 }
 
+/// The key of `data-attr:<key>`, which is the HTML attribute it sets; `None` for any other
+/// name.
+pub fn attr_key<'a>(table: &AttributeTable, name: &'a str) -> Option<&'a str> {
+    let Lookup { parts, spec } = lookup(table, name)?;
+    spec.is_some_and(sets_attribute)
+        .then_some(parts.key?)
+        .map(|key| key.text)
+}
+
+/// Whether `name` is `data-attr:` with an [`unsafe_key`].
+pub fn has_unsafe_key(table: &AttributeTable, name: &str) -> bool {
+    attr_key(table, name).is_some_and(|key| unsafe_key(key).is_some())
+}
+
 /// Whether `name` is `data-attr:` with one of the [`ARIA_BOOLEAN_STATES`] as its key.
 pub fn is_aria_state(table: &AttributeTable, name: &str) -> bool {
-    let Some(Lookup { parts, spec }) = lookup(table, name) else {
-        return false;
-    };
-    spec.is_some_and(sets_attribute)
-        && parts
-            .key
-            .is_some_and(|key| ARIA_BOOLEAN_STATES.contains(&key.text))
+    attr_key(table, name).is_some_and(|key| ARIA_BOOLEAN_STATES.contains(&key))
 }
 
 /// A modifier and the tags it takes.
@@ -452,7 +468,7 @@ const SIGNAL_NAME: Option<ValueKind> = Some(ValueKind::SignalName);
 /// Datastar 1.0.5. See the module docs for how each row was read from the bundle.
 pub const DATASTAR: AttributeTable = AttributeTable {
     family: "Datastar",
-    label: "Datastar 1.0.5",
+    version: "1.0.5",
     prefix: "data-",
     traits: "locksley::datastar",
     attributes: &[

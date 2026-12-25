@@ -1,6 +1,6 @@
 error: `@get` states which signals it sends
        help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
-       help: Datastar puts a GET's signals into the query string, which ends up in access logs and the browser history
+       help: Datastar puts a GET's signals into the query string, which ends up in server and proxy access logs
   --> tests/compile_fail_datastar/js-actions.rs:39:20
    |
 39 |     let _ = js! { @get(Panel) };
@@ -73,6 +73,22 @@ help: the trait `Route` is not implemented for `Panel`
 29 | struct Panel;
    | ^^^^^^^^^^^^
    = note: implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `typed-routing` for axum-extra's `TypedPath`
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `@post(*r)`
+note: required by a bound in `locksley::js::backend`
+  --> src/js.rs
+   |
+   | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<Stmts> {
+   |                   ^^^^^ required by this bound in `backend`
+
+error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `&Panel`
+  --> tests/compile_fail_datastar/js-actions.rs:43:20
+   |
+43 |     let _ = js! { @post(&Panel) };
+   |                    ^^^^ not a `Route`
+   |
+   = help: the trait `Route` is not implemented for `&Panel`
+   = note: implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `typed-routing` for axum-extra's `TypedPath`
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `@post(*r)`
 note: required by a bound in `locksley::js::backend`
   --> src/js.rs
    |

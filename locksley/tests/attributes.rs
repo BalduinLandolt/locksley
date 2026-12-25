@@ -233,10 +233,15 @@ mod datastar {
     }
 
     #[test]
-    fn data_attr_keys_other_than_code_compile() {
+    fn data_attr_keys_other_than_code_and_urls_compile() {
         assert_eq!(
-            html! { a data-attr:href=js!{ "/x" } {} }.into_string(),
-            r#"<a data-attr:href="&quot;/x&quot;"></a>"#
+            html! { a data-attr:title=js!{ "/x" } {} }.into_string(),
+            r#"<a data-attr:title="&quot;/x&quot;"></a>"#
+        );
+        assert_eq!(
+            html! { animate attributeName="opacity" data-attr:values=js!{ "0.5" } {} }
+                .into_string(),
+            r#"<animate attributeName="opacity" data-attr:values="&quot;0.5&quot;"></animate>"#
         );
     }
 }

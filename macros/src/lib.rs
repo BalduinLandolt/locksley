@@ -21,6 +21,7 @@ use locksley_syntax::{
     Parsed,
     ast::{Element, Markups},
     check::{CheckOptions, check, check_id_macro},
+    datastar::DATASTAR,
     ids::{self, IdKind},
     js, parse_id_name, parse_tokens,
 };
@@ -69,6 +70,15 @@ pub fn js_stubs(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro_derive(Signals, attributes(signals))]
 pub fn derive_signals(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     signals::derive(input.into()).into()
+}
+
+/// The Datastar version of the attribute table, as a string literal: the value of
+/// `locksley::datastar::VERSION`.
+#[doc(hidden)]
+#[proc_macro]
+pub fn datastar_version(_input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    let version = DATASTAR.version;
+    quote!(#version).into()
 }
 
 /// `js!`: the block's checks (`#name` ids) and its value, or the diagnostics and an
@@ -856,23 +866,23 @@ mod test {
                 "if $a { x } else if $b { y } else { z }",
                 ":: locksley :: js :: if_else (:: locksley :: js :: signal (& signal :: a) , :: locksley :: js :: stmt (& (x)) , :: locksley :: js :: if_else (:: locksley :: js :: signal (& signal :: b) , :: locksley :: js :: stmt (& (y)) , :: locksley :: js :: stmt (& (z))))".to_owned(),
             ),
-            // `evt` and `el` members: an enum variant per member, with the table's kind.
-            ("evt.key", ":: locksley :: js :: evt_str (:: locksley :: js :: EvtStr :: Key)".to_owned()),
+            // `evt` and `el` members: the runtime function of the member's name.
+            ("evt.key", ":: locksley :: js :: evt :: key ()".to_owned()),
             (
                 "evt.clientX",
-                ":: locksley :: js :: evt_num (:: locksley :: js :: EvtNum :: ClientX)".to_owned(),
+                ":: locksley :: js :: evt :: clientX ()".to_owned(),
             ),
             (
-                "evt.ctrlKey",
-                ":: locksley :: js :: evt_bool (:: locksley :: js :: EvtBool :: CtrlKey)".to_owned(),
+                "evt.preventDefault()",
+                ":: locksley :: js :: evt :: preventDefault ()".to_owned(),
             ),
-            ("el.focus()", ":: locksley :: js :: effect (:: locksley :: js :: Effect :: Focus)".to_owned()),
+            ("el.focus()", ":: locksley :: js :: el :: focus ()".to_owned()),
             // String members.
-            ("$s.trim()", ":: locksley :: js :: trim (:: locksley :: js :: signal (& signal :: s))".to_owned()),
-            ("$s.length", ":: locksley :: js :: length (".to_owned()),
+            ("$s.trim()", ":: locksley :: js :: string :: trim (:: locksley :: js :: signal (& signal :: s))".to_owned()),
+            ("$s.length", ":: locksley :: js :: string :: length (".to_owned()),
             (
                 r#"$s.startsWith("x")"#,
-                r#":: locksley :: js :: starts_with (:: locksley :: js :: signal (& signal :: s) , :: locksley :: js :: lit_str ("x"))"#.to_owned(),
+                r#":: locksley :: js :: string :: startsWith (:: locksley :: js :: signal (& signal :: s) , :: locksley :: js :: lit_str ("x"))"#.to_owned(),
             ),
             // Ids: a checked name and a splice.
             (
@@ -883,11 +893,11 @@ mod test {
             // Backend actions.
             (
                 "@post(TaskStatus { id })",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , & (TaskStatus { id }) , :: locksley :: js :: Send :: All)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , :: locksley :: macro_private :: look_through (& (TaskStatus { id })) . route_or_written () , :: locksley :: js :: Send :: All)"#.to_owned(),
             ),
             (
                 "@get(Panel, signals = none)",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , & (Panel) , :: locksley :: js :: Send :: None)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Send :: None)"#.to_owned(),
             ),
             // App functions.
             (

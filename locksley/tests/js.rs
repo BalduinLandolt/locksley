@@ -334,9 +334,16 @@ fn members() {
         r#"evt.pointerType !== "mouse""#
     );
     assert_eq!(text(js! { $menu_x = evt.clientX }), "$menu_x = evt.clientX");
+    assert_eq!(text(js! { $menu_x = evt.clientY }), "$menu_x = evt.clientY");
     assert_eq!(
         text(js! { evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey }),
         "evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey"
+    );
+    assert_eq!(
+        text(
+            js! { if evt.key == "Enter" && !evt.repeat && !evt.isComposing { evt.preventDefault() } }
+        ),
+        r#"if (evt.key === "Enter" && !evt.repeat && !evt.isComposing) { evt.preventDefault() }"#
     );
     assert_eq!(
         text(js! { evt.preventDefault(); evt.stopPropagation() }),
@@ -474,6 +481,20 @@ fn backend_actions() {
     assert_eq!(text(js! { @post(route) }), r#"@post("/tasks/5/status")"#);
     // Borrowed, not moved.
     assert_eq!(route.id, 5);
+}
+
+#[test]
+fn backend_actions_take_a_reference_to_a_route() {
+    let plain = &Plain("/x");
+    assert_eq!(text(js! { @get(plain, signals = all) }), r#"@get("/x")"#);
+    assert_eq!(text(js! { @post(&plain) }), r#"@post("/x")"#);
+    let status = &TaskStatus { id: 7 };
+    assert_eq!(text(js! { @put(status) }), r#"@put("/tasks/7/status")"#);
+    assert_eq!(
+        text(js! { @patch(&status) }),
+        r#"@patch("/tasks/7/status")"#
+    );
+    assert_eq!(text(js! { @delete(plain) }), r#"@delete("/x")"#);
 }
 
 #[test]

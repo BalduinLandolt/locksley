@@ -152,6 +152,20 @@ assert_eq!(
 let markup = html! { a href="javascript:void(0)" { "Run" } };
 ```
 
+The SVG elements `animate` and `set` write `values`, `to` or `from` into the attribute that
+`attributeName` names. When that is a URL attribute, or when `attributeName` is not a
+literal, the three take only literals, which are not checked:
+`animate attributeName="opacity" values=(x)` compiles. A value you trust goes in a quoted
+name, `"values"=(x)`. The keys `data-attr:values`, `data-attr:to` and `data-attr:from` are
+errors in the same cases ([Datastar](datastar.md#keys-that-set-code-or-a-url)).
+
+```rust,compile_fail
+# use locksley::html;
+# let url = "/books";
+// error: `values=(..)` would animate `href` to an unchecked URL
+let markup = html! { svg { a { animate attributeName="href" values=(url) {} } } };
+```
+
 With the feature `strict-values`, URL attributes take only literals and typed routes
 ([The `strict-values` feature](strict-values.md)).
 

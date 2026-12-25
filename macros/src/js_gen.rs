@@ -2,11 +2,12 @@
 //!
 //! Every node expands to an expression of type `::locksley::js::Js<K>`. Nothing is
 //! passed as JavaScript text: string literals and `#name` go to `lit_str` (JSON
-//! encoded by the runtime), numbers and booleans as typed values, `evt`/`el` members and
-//! backend actions as enum variants whose text the runtime writes. Signals, Rust values,
-//! routes and app functions are calls whose bounds carry the kind rules, so rustc checks
-//! them. Generated tokens carry the span of the source token they come from (the first
-//! one, as stable proc macros cannot join spans), so errors point into the template.
+//! encoded by the runtime), numbers and booleans as typed values, members as paths of
+//! runtime functions and backend actions as enum variants, whose text the runtime writes.
+//! Signals, Rust values, routes and app functions are calls whose bounds carry the kind
+//! rules, so rustc checks them. Generated tokens carry the span of the source token they
+//! come from (the first one, as stable proc macros cannot join spans), so errors point
+//! into the template.
 //!
 //! Where the check pass has reported an error (an unknown member, a block in a value
 //! attribute, an empty `if` body), the node expands to `::locksley::js::error`: of kind
@@ -19,7 +20,7 @@ use locksley_syntax::{
     ast::{IdRefItem, IdRefValue},
     js::{
         self, JsBinOp, JsBlock, JsCall, JsCallArgs, JsElse, JsExpr, JsIf, JsMember, JsMode,
-        JsSignal, JsSignalTarget, JsStmt, MemberKind,
+        JsSignal, JsSignalTarget, JsStmt,
     },
     names::{self, NameKind},
 };
@@ -66,28 +67,6 @@ fn operand_span(expr: &JsExpr) -> Span {
 /// `::locksley::js::lit_str("text")`: a string literal, JSON-encoded by the runtime.
 fn lit_str(text: &str, span: Span) -> TokenStream {
     quote_spanned!(span=> ::locksley::js::lit_str(#text))
-}
-
-/// A member of the `evt`/`el` table: the runtime function of its kind and the enum
-/// variant named after it (`pointerType` -> `EvtStr::PointerType`). The runtime writes
-/// the text.
-fn table_member(owner: &str, name: &str, kind: MemberKind, span: Span) -> TokenStream {
-    let (function, enumeration) = match (owner, kind) {
-        ("evt", MemberKind::Str) => ("evt_str", "EvtStr"),
-        ("evt", MemberKind::Num) => ("evt_num", "EvtNum"),
-        ("evt", MemberKind::Bool) => ("evt_bool", "EvtBool"),
-        _ => ("effect", "Effect"),
-    };
-    let mut variant = String::new();
-    let mut chars = name.chars();
-    if let Some(first) = chars.next() {
-        variant.extend(first.to_uppercase());
-        variant.extend(chars);
-    }
-    let function = Ident::new(function, span);
-    let enumeration = Ident::new(enumeration, span);
-    let variant = Ident::new(&variant, span);
-    quote_spanned!(span=> ::locksley::js::#function(::locksley::js::#enumeration::#variant))
 }
 
 /// What a value with an error (reported by the check) expands to: kind `Any`, which
@@ -288,7 +267,7 @@ impl JsGenerator {
     fn member(&self, member: &JsMember) -> TokenStream {
         let span = member.name.token.span();
         let name = member.name.token.to_string();
-        let (owner, table) = js::members_of(&member.receiver);
+        let (_, table) = js::members_of(&member.receiver);
         let Some(spec) = table.iter().find(|spec| spec.name == name) else {
             return error(span);
         };
@@ -296,25 +275,20 @@ impl JsGenerator {
         if given != spec.args {
             return error(span);
         }
-        if let JsExpr::Object(_) = member.receiver {
-            return table_member(owner, spec.name, spec.kind, span);
-        }
-        let receiver = self.value(&member.receiver);
-        let function = match name.as_str() {
-            "trim" => "trim",
-            "length" => "length",
-            "startsWith" => "starts_with",
-            "endsWith" => "ends_with",
-            "includes" => "includes",
-            _ => return error(span),
+        // The runtime function named after the member, in the module of its receiver.
+        let (module, receiver) = match &member.receiver {
+            JsExpr::Object(object) => (object.token.to_string(), None),
+            receiver => ("string".to_owned(), Some(self.value(receiver))),
         };
-        let function = Ident::new(function, span);
+        let module = Ident::new(&module, span);
+        let function = Ident::new(spec.name, span);
         let args = member
             .args
             .iter()
             .flat_map(|args| args.args.iter())
             .map(|arg| self.value(arg));
-        quote_spanned!(span=> ::locksley::js::#function(#receiver #(, #args)*))
+        let args = receiver.into_iter().chain(args);
+        quote_spanned!(span=> ::locksley::js::#module::#function(#(#args),*))
     }
 
     fn id(&self, item: &IdRefItem) -> TokenStream {
@@ -378,8 +352,16 @@ impl JsGenerator {
                 let action = Ident::new(action, span);
                 let route_span = route.node.span();
                 let route = &route.node;
-                let route = quote_spanned!(route_span=> &(#route));
-                quote_spanned!(span=> ::locksley::js::backend(::locksley::js::Action::#action, #route, ::locksley::js::Send::#send))
+                let route = quote_spanned! {route_span=>
+                    ::locksley::macro_private::look_through(&(#route)).route_or_written()
+                };
+                let import = quote!(
+                    use ::locksley::macro_private::RouteOrWritten as _;
+                );
+                quote_spanned!(span=> {
+                    #import
+                    ::locksley::js::backend(::locksley::js::Action::#action, #route, ::locksley::js::Send::#send)
+                })
             }
             JsCallArgs::Function(args) => {
                 if js::OTHER_DATASTAR_ACTIONS.contains(&name.as_str()) {

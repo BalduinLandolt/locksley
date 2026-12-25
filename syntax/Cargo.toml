@@ -1,6 +1,6 @@
 [package]
 name = "locksley-syntax"
-description = "Parser, AST and printer for Locksley templates."
+description = "Parser, AST, checks and lossless printer for Locksley templates."
 version = "0.0.2"
 edition.workspace = true
 rust-version.workspace = true

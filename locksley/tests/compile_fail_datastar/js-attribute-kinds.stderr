@@ -12,14 +12,8 @@ help: the following other types implement trait `ConditionValue`
    | impl ConditionValue for Js<Bool> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
 ...
-   | impl ConditionValue for &Js<Bool> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
-...
    | impl ConditionValue for Js<Any> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
-...
-   | impl ConditionValue for &Js<Any> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_condition`
   --> src/lib.rs
    |
@@ -34,13 +28,17 @@ error[E0277]: `data-text` and `data-style:*` take text or a number (`Js<Str>`, `
    |
    = help: the trait `TextValue` is not implemented for `Js<locksley::js::Bool>`
    = note: choose the text with `? :`: `js!{ $open ? "Zu" : "Auf" }`
-   = help: the following other types implement trait `TextValue`:
-             &Js<Num>
-             &Js<locksley::js::Any>
-             &Js<locksley::js::Str>
-             Js<Num>
-             Js<locksley::js::Any>
-             Js<locksley::js::Str>
+help: the following other types implement trait `TextValue`
+  --> src/datastar.rs
+   |
+   | impl TextValue for Js<Str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Str>`
+...
+   | impl TextValue for Js<Num> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Num>`
+...
+   | impl TextValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_text_value`
   --> src/lib.rs
    |
@@ -61,14 +59,8 @@ help: the following other types implement trait `ConditionValue`
    | impl ConditionValue for Js<Bool> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
 ...
-   | impl ConditionValue for &Js<Bool> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
-...
    | impl ConditionValue for Js<Any> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
-...
-   | impl ConditionValue for &Js<Any> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_condition`
   --> src/lib.rs
    |

@@ -401,17 +401,38 @@ const JS_KEYWORDS: &[&str] = &[
     "undefined",
 ];
 
-/// The kind of a value in the member table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MemberKind {
-    /// A boolean.
-    Bool,
-    /// A number.
-    Num,
-    /// A string.
-    Str,
-    /// A method called for its effect.
-    Stmts,
+/// JavaScript's reserved words (and the literals) that are not in `JS_KEYWORDS`: part of
+/// `js!` (`if`, `null`), or without an error of their own there.
+const JS_OTHER_RESERVED: &[&str] = &[
+    "break",
+    "continue",
+    "debugger",
+    "default",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "if",
+    "implements",
+    "import",
+    "interface",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "static",
+    "super",
+    "true",
+    "with",
+];
+
+/// Whether `word` is reserved in JavaScript (or `undefined`), so it cannot name a signal.
+pub fn is_reserved_word(word: &str) -> bool {
+    // `async` is an ordinary name in JavaScript.
+    (JS_KEYWORDS.contains(&word) && word != "async") || JS_OTHER_RESERVED.contains(&word)
 }
 
 /// One member of the table: `evt.key`, `el.focus()`, `.trim()`.
@@ -421,58 +442,50 @@ pub struct MemberSpec {
     pub name: &'static str,
     /// `None` for a property, `Some(n)` for a method taking `n` arguments.
     pub args: Option<usize>,
-    /// The kind of the property or of the method's result.
-    pub kind: MemberKind,
 }
 
-const fn property(name: &'static str, kind: MemberKind) -> MemberSpec {
-    MemberSpec {
-        name,
-        args: None,
-        kind,
-    }
+const fn property(name: &'static str) -> MemberSpec {
+    MemberSpec { name, args: None }
 }
 
-const fn method(name: &'static str, args: usize, kind: MemberKind) -> MemberSpec {
+const fn method(name: &'static str, args: usize) -> MemberSpec {
     MemberSpec {
         name,
         args: Some(args),
-        kind,
     }
 }
 
-// Keep the three member tables in sync with the "Members" table of
-// book/src/reference/js.md.
+// Each member is a function of the same name in `evt`, `el` or `string` of the runtime's
+// `locksley::js`, whose return type is the member's kind. Keep the three tables in sync
+// with the "Members" table of book/src/reference/js.md.
 
 /// The members of `evt`.
 pub const EVT_MEMBERS: &[MemberSpec] = &[
-    property("key", MemberKind::Str),
-    property("pointerType", MemberKind::Str),
-    property("clientX", MemberKind::Num),
-    property("clientY", MemberKind::Num),
-    property("ctrlKey", MemberKind::Bool),
-    property("metaKey", MemberKind::Bool),
-    property("shiftKey", MemberKind::Bool),
-    property("altKey", MemberKind::Bool),
-    method("preventDefault", 0, MemberKind::Stmts),
-    method("stopPropagation", 0, MemberKind::Stmts),
+    property("key"),
+    property("pointerType"),
+    property("clientX"),
+    property("clientY"),
+    property("ctrlKey"),
+    property("metaKey"),
+    property("shiftKey"),
+    property("altKey"),
+    property("repeat"),
+    property("isComposing"),
+    method("preventDefault", 0),
+    method("stopPropagation", 0),
 ];
 
 /// The members of `el`.
-pub const EL_MEMBERS: &[MemberSpec] = &[
-    method("focus", 0, MemberKind::Stmts),
-    method("blur", 0, MemberKind::Stmts),
-    method("remove", 0, MemberKind::Stmts),
-];
+pub const EL_MEMBERS: &[MemberSpec] = &[method("focus", 0), method("blur", 0), method("remove", 0)];
 
 /// The string members, on any `Str` value (`$title.trim()`). The kind of the receiver
 /// and of the argument is checked by rustc.
 pub const STRING_MEMBERS: &[MemberSpec] = &[
-    method("trim", 0, MemberKind::Str),
-    method("startsWith", 1, MemberKind::Bool),
-    method("endsWith", 1, MemberKind::Bool),
-    method("includes", 1, MemberKind::Bool),
-    property("length", MemberKind::Num),
+    method("trim", 0),
+    method("startsWith", 1),
+    method("endsWith", 1),
+    method("includes", 1),
+    property("length"),
 ];
 
 /// The table for a member of `receiver`: `evt`, `el`, or a string value.
@@ -1851,7 +1864,7 @@ impl JsChecker {
                         .help("write `@get(Route, signals = none)` or `@get(Route, signals = all)`")
                         .help(
                             "Datastar puts a GET's signals into the query string, which ends up \
-                             in access logs and the browser history",
+                             in server and proxy access logs",
                         ),
                     );
                 }
@@ -1895,6 +1908,16 @@ mod tests {
                 .map(|diagnostic| diagnostic.message),
         );
         all
+    }
+
+    #[test]
+    fn reserved_words() {
+        for word in ["typeof", "undefined", "static", "null"] {
+            assert!(is_reserved_word(word), "{word}");
+        }
+        for word in ["async", "title", "window"] {
+            assert!(!is_reserved_word(word), "{word}");
+        }
     }
 
     #[test]

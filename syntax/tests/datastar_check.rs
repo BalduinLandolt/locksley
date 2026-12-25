@@ -4,6 +4,7 @@
 use locksley_syntax::{
     Diagnostic,
     check::{CheckOptions, check},
+    names::URL_ATTRIBUTES,
     parse_str,
 };
 
@@ -309,8 +310,8 @@ fn value_helps_keep_the_key() {
     assert_eq!(
         diagnostic.help,
         [
-            "write the value with `js!`: `data-on:click=js!{ .. }`, or pass a value \
-             of a type that implements `locksley::datastar::StatementValue`",
+            "write the value with `js!`: `data-on:click=js!{ .. }`, \
+             or splice a `Js` value built with `js!`",
             "for a non-Datastar attribute, quote the name: `\"data-on:click\"=..`",
         ]
     );
@@ -320,8 +321,8 @@ fn value_helps_keep_the_key() {
     );
     assert_eq!(
         diagnostic.help[0],
-        "write the value with `js!`: `data-signals:open=js!{ .. }`, or pass a value \
-         of a type that implements `locksley::datastar::AttrValue`"
+        "write the value with `js!`: `data-signals:open=js!{ .. }`, \
+         or splice a `Js` value built with `js!`"
     );
     let diagnostic = assert_one(
         r#"button data-on:click={ "a" } { }"#,
@@ -329,10 +330,8 @@ fn value_helps_keep_the_key() {
     );
     assert_eq!(
         diagnostic.help,
-        [
-            "write the value with `js!`: `data-on:click=js!{ .. }`, or pass a value \
-          of a type that implements `locksley::datastar::StatementValue`"
-        ]
+        ["write the value with `js!`: `data-on:click=js!{ .. }`, \
+             or splice a `Js` value built with `js!`"]
     );
     // Not a valid name (a bad modifier): no concrete name in the help.
     let diagnostics = checked(r#"button data-on:click__bogus="x" { }"#, &DATASTAR);
@@ -342,8 +341,8 @@ fn value_helps_keep_the_key() {
         .expect("the value error");
     assert_eq!(
         value.help[0],
-        "write the value with `js!`: `=js!{ .. }`, or pass a value of a type that implements \
-         `locksley::datastar::StatementValue`"
+        "write the value with `js!`: `=js!{ .. }`, \
+         or splice a `Js` value built with `js!`"
     );
 }
 
@@ -936,8 +935,8 @@ fn string_literal_values() {
     assert_eq!(
         diagnostic.help,
         [
-            "write the value with `js!`: `data-show=js!{ .. }`, or pass a value \
-             of a type that implements `locksley::datastar::ConditionValue`",
+            "write the value with `js!`: `data-show=js!{ .. }`, \
+             or splice a `Js` value built with `js!`",
             "for a non-Datastar attribute, quote the name: `\"data-show\"=..`",
         ]
     );
@@ -1280,9 +1279,66 @@ fn signals_need_a_value() {
 }
 
 #[test]
-fn data_attr_keys_that_set_code_are_errors() {
-    assert_ok("a data-attr:href=(x) data-attr:aria-label=(x) { }");
+fn data_attr_keys_that_animate_a_url_are_errors() {
+    for source in [
+        r#"animate attributeName="opacity" data-attr:values=(x) data-attr:to=(x) { }"#,
+        "animate data-attr:values=(x) { }",
+        r#"animate attributeName="href" values="/a;/b" data-attr:dur=(x) { }"#,
+        r#"animate attributeName="href" "data-attr:values"=(x) data-attr=(y) { }"#,
+        r#"animateTransform attributeName=(x) data-attr:to=(x) { }"#,
+        r#"set data-attr:attributename=(x) to="/b" { }"#,
+    ] {
+        assert_ok(source);
+    }
+    for element in ["animate", "set"] {
+        for key in ["values", "to", "from"] {
+            let diagnostic = assert_one(
+                &format!(r#"{element} attributeName="href" data-attr:{key}=(x) {{ }}"#),
+                &format!(
+                    "`data-attr:{key}` would animate `href` to an unchecked URL: with \
+                     `attributeName=\"href\"`, no client-side expression can set it"
+                ),
+            );
+            assert_eq!(
+                diagnostic.help[1],
+                format!(
+                    "a value you trust: quote the name, `\"data-attr:{key}\"=(..)` (unchecked)"
+                )
+            );
+            for (target, reason) in [
+                ("attributeName=(y)", "`attributeName` is not a literal"),
+                (
+                    r#"attributeName="opacity" data-attr:attributename=(y)"#,
+                    "`data-attr:attributename` chooses the attribute in the browser",
+                ),
+            ] {
+                assert_one(
+                    &format!("{element} {target} data-attr:{key}=(x) {{ }}"),
+                    &format!(
+                        "`data-attr:{key}` could animate a URL attribute to an unchecked URL: \
+                         {reason}"
+                    ),
+                );
+            }
+        }
+    }
+    // A client-side `attributeName` leaves the target unknown for splices too.
+    let diagnostics = checked("set data-attr:attributename=(x) to=(y) { }", &DATASTAR);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    // Upper case is one error, on the name.
+    let diagnostics = checked(
+        r#"set attributeName="href" data-attr:TO=(y) { }"#,
+        &DATASTAR,
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+}
+
+#[test]
+fn data_attr_keys_that_set_code_or_urls_are_errors() {
+    assert_ok("a data-attr:hreflang=(x) data-attr:aria-label=(x) { }");
+    assert_ok("a data-attr=(x) { }");
     assert_ok(r#"button "data-attr:onclick"=(x) { }"#);
+    assert_ok(r#"a "data-attr:href"=(x) { }"#);
     assert_one(
         "button data-attr:onclick=(x) { }",
         "`data-attr:onclick` would set code from a client-side expression",
@@ -1295,4 +1351,48 @@ fn data_attr_keys_that_set_code_are_errors() {
         "iframe data-attr:srcdoc=(x) { }",
         "`data-attr:srcdoc` would set code from a client-side expression",
     );
+    for key in URL_ATTRIBUTES {
+        let diagnostic = assert_one(
+            &format!("a data-attr:{key}=(x) {{ }}"),
+            &format!("`data-attr:{key}` would set an unchecked URL from a client-side expression"),
+        );
+        assert_eq!(
+            diagnostic.help,
+            [
+                format!("render the URL on the server, where its scheme is checked: `{key}=(url)`"),
+                format!("a value you trust: quote the name, `\"data-attr:{key}\"=..` (unchecked)"),
+            ],
+        );
+    }
+    // The form of the value adds no second error.
+    for value in ["", "=\"/x\"", "=[x]", "=$url", "=js!{ $url }"] {
+        let source = format!("a data-attr:href{value} {{ }}");
+        let messages: Vec<String> = checked(&source, &DATASTAR)
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect();
+        assert_eq!(
+            messages,
+            ["`data-attr:href` would set an unchecked URL from a client-side expression"],
+            "{source:?}"
+        );
+    }
+    // No help suggests a name that is an error itself.
+    for source in [
+        "a data-attr:Href=(x) { }",
+        "a data-Attr:href=(x) { }",
+        "a data-atr:href=(x) { }",
+        r#"a data-attr:"href"=(x) { }"#,
+        "button data-Attr:onclick=(x) { }",
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
+        assert!(
+            !diagnostics[0]
+                .help
+                .iter()
+                .any(|help| help.contains("`data-attr:")),
+            "{source:?}: {diagnostics:?}"
+        );
+    }
 }

@@ -22,8 +22,8 @@ let markup = html! {
 # }
 ```
 
-The table follows Datastar 1.0.5; a bump to a newer release goes through
-`just datastar-extract <version>` (see `CONTRIBUTING.md`).
+The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a string
+([Datastar versions](#datastar-versions)).
 
 ## Names
 
@@ -101,7 +101,7 @@ goes through the trait of the attribute's kind, in `locksley::datastar`:
 | `data-nonce`, `data-preserve-attr` | any `Display` value, escaped (not `Html`) |
 
 - The value traits other than `Expression`, `SignalName` and `Signals` take only `js!`
-  values.
+  values. They are sealed: an app cannot implement them.
 - `Expression`, `SignalName` and `Signals` are markers with `Display` as supertrait,
   implemented by the app for its own types (`impl Expression for Expr {}`; references to
   them work too). Locksley renders the text escaped, so a value cannot break out of the
@@ -142,13 +142,20 @@ assert_eq!(
 Keep an `Expression`'s text fixed: Locksley escapes it for HTML only, so text built with
 `format!` from user input is still script ([Datastar with Locksley](../explanation/datastar-with-locksley.md#security)).
 
-## Keys that set code
+## Keys that set code or a URL
 
 `data-attr:<key>` sets an HTML attribute from a client-side expression. A key that is an
 event handler attribute (`data-attr:onclick`, `data-attr:onpointerdown`) or `srcdoc` is an
-error: use `data-on:click=js!{ .. }` for a handler and render `srcdoc` on the server. A
-URL key (`data-attr:href`) compiles. The keyless object form `data-attr=(expr)` can set any
-attribute, since the keys are in the expression, not in the name.
+error: use `data-on:click=js!{ .. }` for a handler and render `srcdoc` on the server. A key
+that is a [URL attribute](syntax.md#attribute-values) (`data-attr:href`, `data-attr:src`,
+`data-attr:action`, `data-attr:formaction`, `data-attr:xlink:href`) is an error too, because
+nothing checks the scheme of a URL built in the browser: render the plain attribute
+`href=(url)`, which is checked. For the same reason `data-attr:values`, `data-attr:to` and
+`data-attr:from` are errors on an SVG `animate` or `set` whose `attributeName` is a URL
+attribute or not a literal ([Attribute values](syntax.md#attribute-values)); a
+`data-attr:attributename` key counts as not a literal. A value you trust goes in a quoted
+name, `"data-attr:href"=(expr)`, which is unchecked. The keyless object form `data-attr=(expr)`
+can set any attribute, since the keys are in the expression, not in the name.
 
 ## Text that reaches Datastar code
 
@@ -172,3 +179,29 @@ once one crate enables `locksley/datastar`, every `html!` in the build checks `d
 names. That is the intended model (one app, one Datastar version); a crate that must
 stay unchecked writes quoted names. The table lives in `locksley_syntax::datastar`;
 tools turn the rules on with `CheckOptions { datastar: true }`.
+
+## Datastar versions
+
+Each Locksley release checks against exactly one Datastar version,
+`locksley::datastar::VERSION`. It does not support several versions at once.
+
+An app vendors the bundle of exactly that version and compares the two in a test. The
+bundle's first line names its version (`// Datastar v1.0.5`):
+
+```rust,no_run
+// In a `#[test]` function of the app; the path is relative to its Cargo.toml.
+let bundle = std::fs::read_to_string("static/js/datastar.js").unwrap();
+let expected = format!("// Datastar v{}", locksley::datastar::VERSION);
+assert_eq!(bundle.lines().next(), Some(expected.as_str()));
+```
+
+The attribute table decides what kind of release a Datastar bump is:
+
+- **The table changes** (a name, key, value or modifier that compiled is rejected, or
+  the reverse): a breaking release, marked so in the changelog; from 0.1.0 until 1.0 that is
+  a minor version (`0.1.x` to `0.2.0`).
+- **The table stays the same**: a patch release. From 0.1.0 on `cargo update` can pick it
+  up. The test above then fails, which is its purpose: vendor the new bundle.
+
+While Locksley is at 0.0.x, every release may break: only the last number changes, and
+Cargo treats each release as incompatible with the one before.

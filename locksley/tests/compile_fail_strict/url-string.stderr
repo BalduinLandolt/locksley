@@ -6,6 +6,7 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
   |
   = help: the trait `Route` is not implemented for `String`
   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+  = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
   = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
  --> src/lib.rs
@@ -21,6 +22,7 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
   |
   = help: the trait `Route` is not implemented for `String`
   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+  = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
   = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
  --> src/lib.rs
@@ -51,6 +53,7 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
   |
   = help: the trait `Route` is not implemented for `String`
   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+  = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
   = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
  --> src/lib.rs
@@ -66,6 +69,7 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
    |
    = help: the trait `Route` is not implemented for `String`
    = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
    = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
   --> src/lib.rs
@@ -81,6 +85,7 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
    |
    = help: the trait `Route` is not implemented for `String`
    = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
    = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
   --> src/lib.rs
@@ -96,6 +101,7 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
    |
    = help: the trait `Route` is not implemented for `String`
    = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
    = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
   --> src/lib.rs
@@ -167,7 +173,57 @@ error[E0277]: with the feature `strict-values`, a URL attribute takes a literal 
    |
    = help: the trait `Route` is not implemented for `&String`
    = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
    = note: required for `&String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `&String`
+  --> tests/compile_fail_strict/url-string.rs:18:29
+   |
+18 |     let _ = html! { a href=[Some(&url)] {} };
+   |                             ^^^^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `&String`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
+   = note: required for `&String` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`
+   = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `{integer}`
+  --> tests/compile_fail_strict/url-string.rs:19:29
+   |
+19 |     let _ = html! { a href=(7) {} };
+   |                             ^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `{integer}`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
+   = note: required for `{integer}` to implement `locksley::macro_private::UrlValue`
+note: required by a bound in `locksley::macro_private::url_value`
+  --> src/lib.rs
+   |
+   |     pub fn url_value<T: UrlValue + AttributeValue + ?Sized>(output: &mut Output, value: &T) {
+   |                         ^^^^^^^^ required by this bound in `url_value`
+
+error[E0277]: with the feature `strict-values`, a URL attribute takes a literal or a typed route, not `String`
+  --> tests/compile_fail_strict/url-string.rs:21:38
+   |
+21 |     let link = |url| html! { a href=(url) {} };
+   |                                      ^^^ not a typed route
+   |
+   = help: the trait `Route` is not implemented for `String`
+   = note: write a string literal, or a typed route (`locksley::js::Route`, feature `datastar`); a value you trust: quote the name, `"href"=(..)` (unchecked)
+   = note: `&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `(*r)`
+   = note: required for `String` to implement `locksley::macro_private::UrlValue`
 note: required by a bound in `locksley::macro_private::url_value`
   --> src/lib.rs
    |

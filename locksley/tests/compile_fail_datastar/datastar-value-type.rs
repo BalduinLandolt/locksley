@@ -42,4 +42,9 @@ fn main() {
         p data-text=[Some("x")] {}
         html data-nonce=(markup) {}
     };
+    // A reference to another type is not a value either.
+    let _ = html! {
+        button data-on:click=(&e) data-show=(&name) {}
+        p data-text=[Some(&name)] data-attr:title=(&name) data-attr:aria-expanded=(&name) {}
+    };
 }

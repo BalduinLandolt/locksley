@@ -15,4 +15,9 @@ fn main() {
     let _ = html! { button formaction={ "/b/" (url) } {} };
     let _ = html! { svg { a xlink:href={ "/b/" (url) } {} } };
     let _ = html! { a href=(&url) {} };
+    let _ = html! { a href=[Some(&url)] {} };
+    let _ = html! { a href=(7) {} };
+    // The type is known only after the template.
+    let link = |url| html! { a href=(url) {} };
+    let _ = link(String::new());
 }

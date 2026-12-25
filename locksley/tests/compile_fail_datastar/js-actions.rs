@@ -39,4 +39,6 @@ fn main() {
     let _ = js! { @get(Panel) };
     // A route is a `Route`.
     let _ = js! { @post(Panel) };
+    // A reference to another type is not one either.
+    let _ = js! { @post(&Panel) };
 }

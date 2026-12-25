@@ -21,12 +21,15 @@ rules on this page. In short:
   (and a type with only `ToHtml`) does not compile there. A quoted name must be a valid
   attribute name. Event handler attributes (`onclick`, ...) take a literal, never a
   splice. URL attributes (`href`, `src`, `action`, `formaction`, `xlink:href`) are
-  scheme-checked: literals when compiling, other values when rendering. `srcdoc` renders
-  like an element body (Maud writes its string as markup).
+  scheme-checked: literals when compiling, other values when rendering. On SVG
+  `animate` and `set`, `values`, `to` and `from` take only literals when `attributeName` is
+  a URL attribute or not a literal. `srcdoc` renders like an element body (Maud writes its
+  string as markup).
 - With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
   (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
-  expressions, never strings. Non-Datastar data attributes are quoted:
-  `"data-theme"="dark"`.
+  expressions, never strings. A `data-attr:` key cannot be an event handler, `srcdoc` or a
+  URL attribute, nor set the values of an SVG animation that may change a URL.
+  Non-Datastar data attributes are quoted: `"data-theme"="dark"`.
 - The feature `strict-values` (applications only) makes `#(expr)`, `#{ .. }` and `js!`'s
   `#(expr)` take an `Id` only, and URL attributes take only literals and typed routes.
   Without it they accept strings, as Maud does.
@@ -62,6 +65,7 @@ feature `datastar`.
 | `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; a planned lint `inline_handler`) |
 | `a href="javascript:void(0)"` | `a href="/books"` | **enforced**: "takes a URL with the scheme" (`compile_fail/url-literal-scheme.rs`) |
 | `a href=(user_string)` | `a href=(page)` with a typed route | convention (checked when rendered: a rejected scheme renders `about:invalid#locksley`; a planned lint `url_from_string`); an error under `strict-values` |
+| `animate attributeName="href" values=(url)` | `animate attributeName="href" values="/a;/b"` | **enforced**: "would animate `href` to an unchecked URL" (`compile_fail/attr-animated-url-splice.rs`) |
 | `iframe srcdoc="<p>Hi</p>"` | `iframe srcdoc=(html! { p { "Hi" } })` | convention (compiles; unlike Maud, `srcdoc` renders like an element body, so a string or literal is text and the frame shows `<p>Hi</p>`) |
 | `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
 
@@ -109,6 +113,8 @@ that is not Datastar's.
 | `button data-on:click__throttle.1.5s=(save)` | `button data-on:click__throttle.1500ms=(save)` | **enforced**: "`1.5s` cannot be a modifier tag" (`compile_fail_datastar/datastar-float-tag.rs`) |
 | `input data-on:input__debounse.300ms=(search)` | `input data-on:input__debounce.300ms=(search)` | **enforced**: "`__debounse` is not a modifier of `data-on`" (`compile_fail_datastar/datastar-modifiers.rs`) |
 | `button data-attr:onclick=js!{ $handler }` | `button data-on:click=(save)` | **enforced**: "would set code from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
+| `a data-attr:href=js!{ $url }` | `a href=(page)` | **enforced**: "would set an unchecked URL from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
+| `animate attributeName="href" data-attr:values=js!{ $urls }` | `animate attributeName="href" values="/a;/b"` | **enforced**: "`data-attr:values` would animate `href` to an unchecked URL" (`compile_fail_datastar/datastar-attr-key-animated-url.rs`) |
 | `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
 | `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | convention: compiles, but listens to a DOM event named `interval` that never fires |
 | `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | convention: same mistake |

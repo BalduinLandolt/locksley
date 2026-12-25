@@ -12,14 +12,8 @@ help: the following other types implement trait `ConditionValue`
    | impl ConditionValue for Js<Bool> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
 ...
-   | impl ConditionValue for &Js<Bool> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
-...
    | impl ConditionValue for Js<Any> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
-...
-   | impl ConditionValue for &Js<Any> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_condition`
   --> src/lib.rs
    |
@@ -44,14 +38,8 @@ help: the following other types implement trait `ConditionValue`
    | impl ConditionValue for Js<Bool> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
 ...
-   | impl ConditionValue for &Js<Bool> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
-...
    | impl ConditionValue for Js<Any> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
-...
-   | impl ConditionValue for &Js<Any> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_condition`
   --> src/lib.rs
    |
@@ -71,15 +59,11 @@ help: the trait `StatementValue` is not implemented for `E`
    | ^^^^^^^^
    = note: write `js!{ .. }`, or pass a `Js` value built with `js!`
    = help: the following other types implement trait `StatementValue`:
-             &Js<Num>
-             &Js<Stmts>
-             &Js<locksley::js::Any>
-             &Js<locksley::js::Bool>
-             &Js<locksley::js::Str>
              Js<Num>
              Js<Stmts>
              Js<locksley::js::Any>
-           and $N others
+             Js<locksley::js::Bool>
+             Js<locksley::js::Str>
 note: required by a bound in `locksley::macro_private::datastar_statement`
   --> src/lib.rs
    |
@@ -104,14 +88,8 @@ help: the following other types implement trait `ConditionValue`
    | impl ConditionValue for Js<Bool> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
 ...
-   | impl ConditionValue for &Js<Bool> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Bool>`
-...
    | impl ConditionValue for Js<Any> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
-...
-   | impl ConditionValue for &Js<Any> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_condition`
   --> src/lib.rs
    |
@@ -182,13 +160,17 @@ error[E0277]: `data-text` and `data-style:*` take text or a number (`Js<Str>`, `
    |
    = help: the trait `TextValue` is not implemented for `&str`
    = note: choose the text with `? :`: `js!{ $open ? "Zu" : "Auf" }`
-   = help: the following other types implement trait `TextValue`:
-             &Js<Num>
-             &Js<locksley::js::Any>
-             &Js<locksley::js::Str>
-             Js<Num>
-             Js<locksley::js::Any>
-             Js<locksley::js::Str>
+help: the following other types implement trait `TextValue`
+  --> src/datastar.rs
+   |
+   | impl TextValue for Js<Str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Str>`
+...
+   | impl TextValue for Js<Num> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Num>`
+...
+   | impl TextValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
 note: required by a bound in `locksley::macro_private::datastar_text_value`
   --> src/lib.rs
    |
@@ -207,3 +189,127 @@ note: required by a bound in `locksley::macro_private::datastar_text`
    |
    |     pub fn datastar_text<T: Display + ?Sized>(output: &mut Output, value: &T) {
    |                             ^^^^^^^ required by this bound in `datastar_text`
+
+error[E0277]: `data-on:*`, `data-init` and the other attributes that run code take `js!{ .. }`, not `&E`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:47:31
+   |
+47 |         button data-on:click=(&e) data-show=(&name) {}
+   |                               ^ not a `js!` value
+   |
+   = help: the trait `StatementValue` is not implemented for `&E`
+   = note: write `js!{ .. }`, or pass a `Js` value built with `js!`
+   = help: the following other types implement trait `StatementValue`:
+             Js<Num>
+             Js<Stmts>
+             Js<locksley::js::Any>
+             Js<locksley::js::Bool>
+             Js<locksley::js::Str>
+note: required by a bound in `locksley::macro_private::datastar_statement`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_statement<T: crate::datastar::StatementValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_statement`
+
+error[E0277]: `data-show` and `data-class:*` take a condition (`Js<Bool>`), not `&Name`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:47:46
+   |
+47 |         button data-on:click=(&e) data-show=(&name) {}
+   |                                              ^ not a condition
+   |
+   = help: the trait `ConditionValue` is not implemented for `&Name`
+   = note: compare to get a `Bool`: `js!{ $pop != "" }`; `js!` has no truthiness
+help: the following other types implement trait `ConditionValue`
+  --> src/datastar.rs
+   |
+   | impl ConditionValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl ConditionValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_condition`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_condition<T: crate::datastar::ConditionValue + ?Sized>(
+   |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_condition`
+
+error[E0277]: `data-text` and `data-style:*` take text or a number (`Js<Str>`, `Js<Num>`), not `&Name`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:48:22
+   |
+48 |         p data-text=[Some(&name)] data-attr:title=(&name) data-attr:aria-expanded=(&name) {}
+   |                      ^^^^ not text or a number
+   |
+   = help: the trait `TextValue` is not implemented for `&Name`
+   = note: choose the text with `? :`: `js!{ $open ? "Zu" : "Auf" }`
+help: the following other types implement trait `TextValue`
+  --> src/datastar.rs
+   |
+   | impl TextValue for Js<Str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Str>`
+...
+   | impl TextValue for Js<Num> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Num>`
+...
+   | impl TextValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_text_value`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_text_value<T: crate::datastar::TextValue + ?Sized>(
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_text_value`
+   = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `data-attr:*`, `data-computed:*` and `data-signals:*` take a value, not `&Name`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:48:52
+   |
+48 |         p data-text=[Some(&name)] data-attr:title=(&name) data-attr:aria-expanded=(&name) {}
+   |                                                    ^ not a value
+   |
+   = help: the trait `AttrValue` is not implemented for `&Name`
+   = note: statements (`if`, `;`, assignments) belong in `data-on:*`
+help: the following other types implement trait `AttrValue`
+  --> src/datastar.rs
+   |
+   | impl AttrValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl AttrValue for Js<Num> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Num>`
+...
+   | impl AttrValue for Js<Str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Str>`
+...
+   | impl AttrValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_attr_value`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_attr_value<T: crate::datastar::AttrValue + ?Sized>(
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_attr_value`
+
+error[E0277]: `data-attr:aria-*` takes a value, not `&Name`
+  --> tests/compile_fail_datastar/datastar-value-type.rs:48:84
+   |
+48 |         p data-text=[Some(&name)] data-attr:title=(&name) data-attr:aria-expanded=(&name) {}
+   |                                                                                    ^ not a value
+   |
+   = help: the trait `AriaValue` is not implemented for `&Name`
+   = note: statements (`if`, `;`, assignments) belong in `data-on:*`
+help: the following other types implement trait `AriaValue`
+  --> src/datastar.rs
+   |
+   | impl AriaValue for Js<Bool> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Bool>`
+...
+   | impl AriaValue for Js<Num> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Num>`
+...
+   | impl AriaValue for Js<Str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Str>`
+...
+   | impl AriaValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_aria`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_aria<T: crate::datastar::AriaValue + ?Sized>(output: &mut Output, value: &T) {
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_aria`

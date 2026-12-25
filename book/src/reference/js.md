@@ -60,9 +60,40 @@ functions with readable `on_unimplemented` messages:
 
 | Receiver | Members |
 |---|---|
-| `evt` | `key`, `pointerType` (`Str`); `clientX`, `clientY` (`Num`); `ctrlKey`, `metaKey`, `shiftKey`, `altKey` (`Bool`); `preventDefault()`, `stopPropagation()` (statements) |
+| `evt` | `key`, `pointerType` (`Str`); `clientX`, `clientY` (`Num`); `ctrlKey`, `metaKey`, `shiftKey`, `altKey`, `repeat`, `isComposing` (`Bool`); `preventDefault()`, `stopPropagation()` (statements) |
 | `el` | `focus()`, `blur()`, `remove()` (statements) |
 | a `Str` value | `trim()` (`Str`), `startsWith(v)`, `endsWith(v)`, `includes(v)` (`Bool`), `length` (`Num`) |
+
+A handler that submits on Enter checks `evt.repeat`, which is true for the repeated
+events of a held key, and `evt.isComposing`, which is true while an input method (IME)
+is composing text and Enter only confirms it:
+
+```rust
+# use locksley::{Signals, html, js::Route};
+#
+# #[derive(Default, Signals)]
+# pub(crate) struct PageSignals { pub title: String }
+# mod signal { pub(crate) use super::page_signals::*; }
+# struct Add;
+# impl std::fmt::Display for Add {
+#     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("/books") }
+# }
+# impl Route for Add {}
+# fn main() {
+let markup = html! {
+    input data-bind=$title data-on:keydown=js!{
+        if evt.key == "Enter" && !evt.repeat && !evt.isComposing { @post(Add) }
+    };
+};
+# assert_eq!(
+#     markup.into_string(),
+#     concat!(
+#         r#"<input data-bind="title" data-on:keydown="if (evt.key === &quot;Enter&quot; "#,
+#         r#"&amp;&amp; !evt.repeat &amp;&amp; !evt.isComposing) { @post(&quot;/books&quot;) }">"#,
+#     ),
+# );
+# }
+```
 
 ## Rust values
 
@@ -111,7 +142,8 @@ another is parenthesised only where the operator needs it.
 
 `@get`, `@post`, `@put`, `@patch` and `@delete` take a `locksley::js::Route`, a type
 whose `Display` gives the path (with the feature `typed-routing`, every axum-extra
-`TypedPath`). The route renders as a JSON string. `@get` states which signals it sends:
+`TypedPath`), or `&R` or `&&R` of a route `R` (dereference another pointer:
+`@post(*r)`). The route renders as a JSON string. `@get` states which signals it sends:
 `@get(route, signals = none)` or `@get(route, signals = all)`; the others send all
 signals, Datastar's default.
 
@@ -146,7 +178,7 @@ mod action {
 
 There is no way to make a `Js` from a runtime string, and its `Debug` is redacted. The
 functions `js!` expands to take typed values (literals go through the JSON of `ToJs`,
-members and actions are enums), and the traits that hand text to a `Js` (`AsSignal`,
+each member has its own function, actions are enums), and the traits that hand text to a `Js` (`AsSignal`,
 `SignalType`) are sealed. `Js` text therefore comes only from `js!`'s grammar, JSON of
 Rust values, checked signal names, routes (JSON) and `Call` stubs (checked
 identifiers).
