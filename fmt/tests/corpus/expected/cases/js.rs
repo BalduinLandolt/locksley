@@ -38,6 +38,14 @@ pub fn bell(open: bool) -> Html {
                 $menu_y = @anchorBelow();
                 @get(ItemMenu { id: item, level }, signals = none)
             } {}
+        button data-on:click=js!{ @post(SaveDraft, form, retry = always) } {}
+        button
+            data-on:click=js!{ @post(Publish { id: item }, form = #edit-(item), retry = never) } {}
+        button
+            data-on:click=js!{
+                $saving = true;
+                @post(PublishWithNotification { id: item, level }, form = # "edit.form", retry = never)
+            } {}
         p data-text=js!{ $open ? "Open" : "Shut" } data-style:--menu-x=js!{ @menuLeft($menu_x) } {}
         button
             data-on:click=js!{

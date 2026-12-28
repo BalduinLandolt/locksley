@@ -923,14 +923,63 @@ pub trait Route: fmt::Display {}
 #[diagnostic::do_not_recommend]
 impl<T: axum_extra::routing::TypedPath> Route for T {}
 
-/// The signals a backend action sends.
+/// What a backend action sends.
 #[doc(hidden)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Send {
     /// Every signal (Datastar's default).
     All,
-    /// None: `{filterSignals: {include: /^$/}}`.
+    /// Nothing: `{filterSignals: {include: /^$/}}`.
     None,
+    /// The form with the id, or the form around the element: `{contentType: "form"}`.
+    Form(Option<FormId>),
+}
+
+/// When Datastar repeats a backend action's request.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retry {
+    /// After a network error (Datastar's default).
+    Auto,
+    /// After a network error and a 4xx or 5xx answer: `{retry: "error"}`.
+    Error,
+    /// After a network error and every answer but 204, 3xx and a 200 with HTML, JSON or
+    /// JavaScript: `{retry: "always"}`.
+    Always,
+    /// Never: `{retry: "never"}`.
+    Never,
+}
+
+/// The form a backend action sends, as a CSS selector: `#` and the escaped id.
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormId(String);
+
+/// `form = #name`: the form with a literal id.
+#[doc(hidden)]
+pub fn form_name(name: &str) -> FormId {
+    let mut selector = String::from("#");
+    for (index, c) in name.char_indices() {
+        // CSS reads a digit at the start, or after a `-` there, as a number, and a lone `-`
+        // as a delimiter: https://drafts.csswg.org/cssom/#serialize-an-identifier
+        let plain = match c {
+            '0'..='9' => index > 0 && &name[..index] != "-",
+            '-' => name.len() > 1,
+            c => c.is_ascii_alphabetic() || c == '_' || !c.is_ascii(),
+        };
+        if plain {
+            selector.push(c);
+        } else {
+            selector.push_str(&format!("\\{:x} ", u32::from(c)));
+        }
+    }
+    FormId(selector)
+}
+
+/// `form = #(expr)` and `form = #family-(x)`: the form with the id of a value.
+#[doc(hidden)]
+pub fn form_id<T: JsId + fmt::Display + ?Sized>(id: &T) -> FormId {
+    form_name(&id.to_string())
 }
 
 /// Datastar's backend actions.
@@ -944,9 +993,15 @@ pub enum Action {
     Delete,
 }
 
-/// `@action("<route>")` or `@action("<route>", {filterSignals: {include: /^$/}})`.
+/// `@action("<route>")`, or `@action("<route>", {..})` with the options that are not
+/// Datastar's defaults.
 #[doc(hidden)]
-pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<Stmts> {
+pub fn backend<R: Route + ?Sized>(
+    action: Action,
+    route: &R,
+    send: Send,
+    retry: Retry,
+) -> Js<Stmts> {
     let action = match action {
         Action::Get => "get",
         Action::Post => "post",
@@ -955,9 +1010,27 @@ pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<S
         Action::Delete => "delete",
     };
     let url = json_string(&format!("{route}"));
-    let text = match send {
-        Send::All => format!("@{action}({url})"),
-        Send::None => format!("@{action}({url}, {{filterSignals: {{include: /^$/}}}})"),
+    let mut options = Vec::new();
+    match send {
+        Send::All => {}
+        Send::None => options.push("filterSignals: {include: /^$/}".to_owned()),
+        Send::Form(form) => {
+            options.push(r#"contentType: "form""#.to_owned());
+            if let Some(FormId(selector)) = form {
+                options.push(format!("selector: {}", json_string(&selector)));
+            }
+        }
+    }
+    match retry {
+        Retry::Auto => {}
+        Retry::Error => options.push(r#"retry: "error""#.to_owned()),
+        Retry::Always => options.push(r#"retry: "always""#.to_owned()),
+        Retry::Never => options.push(r#"retry: "never""#.to_owned()),
+    }
+    let text = if options.is_empty() {
+        format!("@{action}({url})")
+    } else {
+        format!("@{action}({url}, {{{}}})", options.join(", "))
     };
     Js::new(text, Prec::Postfix)
 }

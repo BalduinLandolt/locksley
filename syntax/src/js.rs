@@ -19,9 +19,11 @@
 //!            | "#" id-name | "# " string | "#(" expr ")"   -- an id
 //!            | string | number | "true" | "false" | "null"
 //!            | "evt" | "el"                     -- only with a member (the table)
-//!            | "@" name "(" .. ")"              -- an action or an app function
+//!            | "@" name "(" [value ("," value)*] ")"           -- an app function
+//!            | "@" action "(" expr ("," option)* ")"         -- a backend action, its route
 //!            | "(" expr ")"                     -- any Rust expression
 //!            | rust-chain                       -- `person.id.0`, `POP`, `x.to_string()`
+//! option     = name ["=" value]                -- `form`, `retry = never`
 //! id-name    = name ("-" (name | "(" expr ")"))*  -- `page-title`; with a hole `(expr)`
 //!                                                 -- an id family, `user-(id)-access`;
 //!                                                 -- a `:` ends the name
@@ -35,7 +37,7 @@
 //!
 //! The parser knows syntax only. The tables (`evt` and `el` members, string methods)
 //! and the rules that depend on where a block is used (a value attribute takes one
-//! value, `@get` states its signal filter) are checked by [`check`], so the formatter
+//! value, `@get` states what it sends) are checked by [`check`], so the formatter
 //! can parse blocks that would not compile.
 
 #![expect(
@@ -314,32 +316,35 @@ pub struct JsCall {
 /// The arguments of a call.
 #[derive(Debug, Clone)]
 pub enum JsCallArgs {
-    /// `@get(Route)`, `@post(Route, signals = none)`: a backend action ([`BACKEND_ACTIONS`]).
+    /// `@get(Route)`, `@post(Route, form, retry = never)`: a backend action
+    /// ([`BACKEND_ACTIONS`]).
     Backend {
         /// The Rust expression that gives the route.
         route: Rust<Expr>,
-        /// `, signals = ..`.
-        option: Option<JsSignalsOption>,
+        /// The options after the route; [`backend_options`] gives their meaning.
+        options: Vec<JsBackendOption>,
     },
     /// `@name(a, b)`: an app function.
     Function(Punctuated<JsExpr, Tok<Comma>>),
 }
 
-/// `, signals = all` or `, signals = none` after a route.
+/// `, name` or `, name = value` after a route.
 #[derive(Debug, Clone)]
-pub struct JsSignalsOption {
-    /// The `,` after the route.
+pub struct JsBackendOption {
+    /// The `,` before the option.
     pub comma: Tok<Comma>,
-    /// `signals`.
+    /// The option's name.
     pub key: Tok<Ident>,
-    /// The `=`.
-    pub eq: Tok<Eq>,
-    /// `all` or `none`.
-    pub value: Tok<Ident>,
+    /// The `=` and the value.
+    pub value: Option<(Tok<Eq>, JsExpr)>,
 }
 
 /// Datastar's backend actions: `@get(route)` and the like.
 pub const BACKEND_ACTIONS: &[&str] = &["get", "post", "put", "patch", "delete"];
+
+/// The help that lists what [`backend_options`] accepts.
+const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none`, `form`, `form = #id` \
+                                    and `retry = auto|error|always|never`";
 
 /// Datastar's other built-in actions, which `js!` does not support yet.
 pub const OTHER_DATASTAR_ACTIONS: &[&str] = &["peek", "setAll", "toggleAll"];
@@ -1359,7 +1364,7 @@ fn call(input: ParseStream) -> syn::Result<JsCall> {
     })
 }
 
-/// `Route` or `Route, signals = all|none`.
+/// `Route` and the options after it: `Route, form, retry = never`.
 fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsCallArgs> {
     if input.is_empty() {
         return Err(error(
@@ -1369,36 +1374,44 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
         ));
     }
     let route: Expr = input.parse()?;
-    let option = if input.peek(Token![,]) {
+    let mut options = Vec::new();
+    while input.peek(Token![,]) {
         let comma = tok(input)?;
-        if input.is_empty() {
+        if !input.peek(Ident::peek_any) {
+            let span = if input.is_empty() {
+                span
+            } else {
+                next_span(input)
+            };
             return Err(error(
                 span,
-                "expected `signals = all` or `signals = none` after `,`",
-                &[],
+                format!("expected an option of `@{action}` after `,`"),
+                &[BACKEND_OPTIONS_HELP],
             ));
         }
-        let key: Tok<Ident> = Tok::new(input.call(Ident::parse_any)?);
-        let eq: Tok<Eq> = tok(input)?;
-        let value: Tok<Ident> = Tok::new(input.call(Ident::parse_any)?);
-        Some(JsSignalsOption {
-            comma,
-            key,
-            eq,
-            value,
-        })
-    } else {
-        None
-    };
+        let key = Tok::new(input.call(Ident::parse_any)?);
+        let value = if input.peek(Token![=]) && !input.peek(Token![==]) {
+            Some((tok(input)?, value(input)?))
+        } else {
+            None
+        };
+        options.push(JsBackendOption { comma, key, value });
+    }
     if !input.is_empty() {
-        return Err(input.error(format!(
-            "unexpected token in `@{action}(..)`\nhelp: write `@{action}(Route)` or \
-             `@{action}(Route, signals = none)`"
-        )));
+        let last = options.last().and_then(|option| option.value.as_ref());
+        return Err(last
+            .and_then(|(_, value)| colon_after_id(input, value))
+            .unwrap_or_else(|| {
+                error(
+                    next_span(input),
+                    format!("unexpected token in `@{action}(..)`"),
+                    &[BACKEND_OPTIONS_HELP],
+                )
+            }));
     }
     Ok(JsCallArgs::Backend {
         route: Rust::new(route),
-        option,
+        options,
     })
 }
 
@@ -1589,13 +1602,15 @@ impl Walk for JsCall {
         self.name.walk(visit);
         crate::walk::open(&mut self.paren, visit);
         match &mut self.args {
-            JsCallArgs::Backend { route, option } => {
+            JsCallArgs::Backend { route, options } => {
                 route.walk(visit);
-                if let Some(option) = option {
+                for option in options {
                     option.comma.walk(visit);
                     option.key.walk(visit);
-                    option.eq.walk(visit);
-                    option.value.walk(visit);
+                    if let Some((eq, value)) = &mut option.value {
+                        eq.walk(visit);
+                        value.walk(visit);
+                    }
                 }
             }
             JsCallArgs::Function(values) => walk_values(values, visit),
@@ -1669,6 +1684,166 @@ pub fn check(block: &JsBlock, mode: JsMode, attribute: &str) -> Vec<Diagnostic> 
     };
     checker.block(block, statements);
     checker.diagnostics
+}
+
+/// What the options of a backend action say, from [`backend_options`].
+#[derive(Debug, Clone, Copy)]
+pub struct BackendOptions<'a> {
+    /// What the request sends.
+    pub send: BackendSend<'a>,
+    /// When Datastar repeats the request.
+    pub retry: BackendRetry,
+}
+
+/// What a backend action sends.
+#[derive(Debug, Clone, Copy)]
+pub enum BackendSend<'a> {
+    /// Every signal (Datastar's default).
+    AllSignals,
+    /// `signals = none`.
+    NoSignals,
+    /// `form` (the form around the element) or `form = #id`.
+    Form(Option<&'a IdRefItem>),
+}
+
+/// When Datastar repeats a backend action's request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendRetry {
+    /// `retry = auto`: after a network error (Datastar's default).
+    Auto,
+    /// `retry = error`: after a network error and a 4xx or 5xx answer.
+    Error,
+    /// `retry = always`: after a network error and every answer but 204, 3xx and a 200 with
+    /// HTML, JSON or JavaScript.
+    Always,
+    /// `retry = never`.
+    Never,
+}
+
+/// The meaning of the options of the backend action `action`.
+///
+/// # Errors
+///
+/// An unknown or repeated option, a wrong value, `form` with `signals`, and `@get` without
+/// either. The id of `form = #id` is not checked here.
+pub fn backend_options<'a>(
+    action: &Ident,
+    options: &'a [JsBackendOption],
+) -> Result<BackendOptions<'a>, Vec<Diagnostic>> {
+    let mut diagnostics = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut send = None;
+    let mut retry = BackendRetry::Auto;
+    for option in options {
+        let key = option.key.token.to_string();
+        let value = option.value.as_ref().map(|(_, value)| value);
+        let wrong = |message: String, help: &str| {
+            let start = option.key.token.span();
+            let end = value
+                .and_then(|value| span_range(&mut value.clone()))
+                .map_or(start, |(_, end)| end);
+            Diagnostic::spanning(start, end, message).help(help)
+        };
+        if seen.contains(&key) {
+            diagnostics.push(Diagnostic::new(
+                option.key.token.span(),
+                format!("`{key}` is given twice"),
+            ));
+            continue;
+        }
+        let sends = match key.as_str() {
+            "signals" => match value.and_then(word).as_deref() {
+                Some("all") => Some(BackendSend::AllSignals),
+                Some("none") => Some(BackendSend::NoSignals),
+                _ => {
+                    diagnostics.push(wrong(
+                        format!("`@{action}` takes `signals = all` or `signals = none`"),
+                        "`all` sends every signal (Datastar's default), `none` sends none",
+                    ));
+                    None
+                }
+            },
+            "form" => match value {
+                None => Some(BackendSend::Form(None)),
+                Some(JsExpr::Id(item)) => Some(BackendSend::Form(Some(item))),
+                Some(_) => {
+                    diagnostics.push(wrong(
+                        format!("`@{action}` takes `form` or `form = #id`"),
+                        "`form` sends the form around the element, `form = #id` the form with \
+                         that id",
+                    ));
+                    None
+                }
+            },
+            "retry" => {
+                match value.and_then(word).as_deref() {
+                    Some("auto") => retry = BackendRetry::Auto,
+                    Some("error") => retry = BackendRetry::Error,
+                    Some("always") => retry = BackendRetry::Always,
+                    Some("never") => retry = BackendRetry::Never,
+                    _ => diagnostics.push(wrong(
+                        format!("`@{action}` takes `retry = auto`, `error`, `always` or `never`"),
+                        "`auto` (Datastar's default) repeats a request after a network error, \
+                         `error` also after a 4xx or 5xx answer, `always` after every answer \
+                         but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after \
+                         an empty 200)",
+                    )),
+                }
+                None
+            }
+            _ => {
+                diagnostics.push(
+                    Diagnostic::new(
+                        option.key.token.span(),
+                        format!("`@{action}` has no option `{key}`"),
+                    )
+                    .help(BACKEND_OPTIONS_HELP),
+                );
+                None
+            }
+        };
+        if sends.is_some() {
+            if send.is_some() {
+                diagnostics.push(wrong(
+                    format!("`@{action}` sends a form or signals, not both"),
+                    "leave out `signals`: with `form`, Datastar sends the form's fields and no \
+                     signals",
+                ));
+            }
+            send = sends;
+        }
+        seen.push(key);
+    }
+    if diagnostics.is_empty() && send.is_none() && action == "get" {
+        diagnostics.push(
+            Diagnostic::new(action.span(), "`@get` states which signals it sends")
+                .help("write `@get(Route, signals = none)` or `@get(Route, signals = all)`")
+                .help("or send a form's fields and no signals: `@get(Route, form)`")
+                .help(
+                    "Datastar puts a GET's signals into the query string, which ends up in \
+                     server and proxy access logs",
+                ),
+        );
+    }
+    if diagnostics.is_empty() {
+        Ok(BackendOptions {
+            send: send.unwrap_or(BackendSend::AllSignals),
+            retry,
+        })
+    } else {
+        Err(diagnostics)
+    }
+}
+
+/// The single identifier a value is written as: `never`.
+fn word(value: &JsExpr) -> Option<String> {
+    match value {
+        JsExpr::Rust(Rust {
+            node: Expr::Path(path),
+            ..
+        }) if path.qself.is_none() => path.path.get_ident().map(Ident::to_string),
+        _ => None,
+    }
 }
 
 struct JsChecker {
@@ -1888,44 +2063,14 @@ impl JsChecker {
     fn call(&mut self, call: &JsCall) {
         let name = call.name.token.to_string();
         match &call.args {
-            JsCallArgs::Backend { option, .. } => {
-                if let Some(option) = option {
-                    let key = option.key.token.to_string();
-                    let value = option.value.token.to_string();
-                    if key != "signals" || !matches!(value.as_str(), "all" | "none") {
-                        let mut option = option.clone();
-                        let range = {
-                            let mut first = option.key.clone();
-                            let start = span_range(&mut first).map(|(start, _)| start);
-                            let end = span_range(&mut option.value).map(|(_, end)| end);
-                            start.zip(end)
-                        };
-                        if let Some((start, end)) = range {
-                            self.diagnostics.push(
-                                Diagnostic::spanning(
-                                    start,
-                                    end,
-                                    format!("`@{name}` takes `signals = all` or `signals = none`"),
-                                )
-                                .help(
-                                    "`all` sends every signal (Datastar's default), `none` \
-                                     sends none",
-                                ),
-                            );
-                        }
+            JsCallArgs::Backend { options, .. } => {
+                if let Err(diagnostics) = backend_options(&call.name.token, options) {
+                    self.diagnostics.extend(diagnostics);
+                }
+                for option in options {
+                    if let Some((_, JsExpr::Id(item))) = &option.value {
+                        self.id(item);
                     }
-                } else if name == "get" {
-                    self.diagnostics.push(
-                        Diagnostic::new(
-                            call.name.token.span(),
-                            "`@get` states which signals it sends",
-                        )
-                        .help("write `@get(Route, signals = none)` or `@get(Route, signals = all)`")
-                        .help(
-                            "Datastar puts a GET's signals into the query string, which ends up \
-                             in server and proxy access logs",
-                        ),
-                    );
                 }
             }
             JsCallArgs::Function(args) => {
@@ -2009,6 +2154,15 @@ mod tests {
             "$open ? # \"a:b\" : # \"c:d\"",
             "@focusId($open ? #row : #other)",
             "$open ? # \"row\" : \"\"",
+            "@post(X, form)",
+            "$menu_from = $open ? #row : #other; @post(X, form = #edit, retry = never)",
+            "@get(X, form)",
+            "@put(X, retry = never, form = #edit-(id))",
+            "@patch(X, form = #(id))",
+            "@delete(X, signals = none, retry = never)",
+            "@post(X, retry = auto)",
+            "@post(X, retry = error)",
+            "@post(X, retry = always)",
         ] {
             assert_eq!(messages(source), Vec::<String>::new(), "{source}");
         }
@@ -2034,6 +2188,52 @@ mod tests {
             (
                 "@post(X, signals = some)",
                 "`@post` takes `signals = all` or `signals = none`",
+            ),
+            (
+                "@post(X, signals)",
+                "`@post` takes `signals = all` or `signals = none`",
+            ),
+            ("@post(X, form = #a:b)", "id name `a:b` cannot be checked"),
+            // The conditional parses, its ids end at the `:`; the option does not take it.
+            (
+                "@post(X, form = $open ? #a : #b)",
+                "`@post` takes `form` or `form = #id`",
+            ),
+            ("@post(X, headers = h)", "`@post` has no option `headers`"),
+            (
+                "@post(X, form = \"#edit\")",
+                "`@post` takes `form` or `form = #id`",
+            ),
+            ("@post(X, form = #Edit)", "id name `Edit` cannot be checked"),
+            (
+                "@post(X, retry = sometimes)",
+                "`@post` takes `retry = auto`, `error`, `always` or `never`",
+            ),
+            (
+                "@post(X, retry = \"never\")",
+                "`@post` takes `retry = auto`, `error`, `always` or `never`",
+            ),
+            (
+                "@post(X, retry)",
+                "`@post` takes `retry = auto`, `error`, `always` or `never`",
+            ),
+            (
+                "@post(X, signals = none, form)",
+                "`@post` sends a form or signals, not both",
+            ),
+            ("@post(X, form, form = #a)", "`form` is given twice"),
+            ("@post(X,)", "expected an option of `@post` after `,`"),
+            (
+                "@post(X, { retry })",
+                "expected an option of `@post` after `,`",
+            ),
+            (
+                "@post(X, form signals = all)",
+                "unexpected token in `@post(..)`",
+            ),
+            (
+                "@get(X, retry = never)",
+                "`@get` states which signals it sends",
             ),
             ("$a ?? 1", "`??` is not part of `js!`"),
             ("x = 1", "only signals can be assigned in `js!`"),

@@ -16,3 +16,5 @@ p data-text=js!{ #notif-bell == #(row) || # "free" != (format!("{a}")) } { }
 p data-show=js!{ $new_assignee == person.id.0 && $(input.signal) >= 1.5 && $n <= (-1) } { }
 div data-init=js!{ $x = null; $y = true; $z = false; el.remove(); } { }
 div data-on:click=js!{} { }
+button data-on:click=js!{ @post(Publish{id},form , retry=never) } { }
+button data-on:click=js!{ @put(Publish, /* that one */ form = #edit-(id), signals) } { }

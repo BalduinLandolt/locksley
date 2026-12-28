@@ -507,6 +507,88 @@ fn backend_actions() {
 }
 
 #[test]
+fn backend_action_options() {
+    let r = Plain("/r");
+    assert_eq!(
+        text(js! { @post(r, form) }),
+        r#"@post("/r", {contentType: "form"})"#
+    );
+    assert_eq!(
+        text(js! { @get(r, form) }),
+        r#"@get("/r", {contentType: "form"})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, retry = never) }),
+        r#"@post("/r", {retry: "never"})"#
+    );
+    assert_eq!(
+        text(js! { @put(r, signals = all, retry = never) }),
+        r#"@put("/r", {retry: "never"})"#
+    );
+    assert_eq!(
+        text(js! { @delete(r, signals = none, retry = never) }),
+        r#"@delete("/r", {filterSignals: {include: /^$/}, retry: "never"})"#
+    );
+    // Datastar's default is not written.
+    assert_eq!(text(js! { @post(r, retry = auto) }), r#"@post("/r")"#);
+    assert_eq!(
+        text(js! { @post(r, retry = error) }),
+        r#"@post("/r", {retry: "error"})"#
+    );
+    assert_eq!(
+        text(js! { @get(r, signals = all, retry = always) }),
+        r#"@get("/r", {retry: "always"})"#
+    );
+    // One order in the output, whatever the order in the template.
+    let expected = r#"@post("/r", {contentType: "form", retry: "never"})"#;
+    assert_eq!(text(js! { @post(r, form, retry = never) }), expected);
+    assert_eq!(text(js! { @post(r, retry = never, form) }), expected);
+}
+
+#[test]
+fn backend_action_form_ids() {
+    let r = Plain("/r");
+    let selector = |id: &str| format!(r#"@post("/r", {{contentType: "form", selector: "{id}"}})"#);
+    let task = 7;
+    let id = Id::new("row-1");
+    assert_eq!(
+        text(js! { @post(r, form = #notif-bell) }),
+        selector("#notif-bell")
+    );
+    assert_eq!(
+        text(js! { @post(r, form = #row-more-(task)) }),
+        selector("#row-more-7")
+    );
+    assert_eq!(text(js! { @post(r, form = #(id)) }), selector("#row-1"));
+    // Escaped as CSS identifiers, then as JSON strings.
+    assert_eq!(
+        text(js! { @post(r, form = # "a.b:c") }),
+        selector(r"#a\\2e b\\3a c")
+    );
+    assert_eq!(
+        text(js! { @post(r, form = # "7a7") }),
+        selector(r"#\\37 a7")
+    );
+    assert_eq!(text(js! { @post(r, form = # "-7") }), selector(r"#-\\37 "));
+    assert_eq!(text(js! { @post(r, form = # "-") }), selector(r"#\\2d "));
+    assert_eq!(text(js! { @post(r, form = # "é_1") }), selector("#é_1"));
+}
+
+#[test]
+fn backend_action_options_in_an_attribute() {
+    let result = html! {
+        button data-on:click=js!{ @post(Plain("/r"), form = #notif-bell, retry = never) } { "Save" }
+    };
+    assert_eq!(
+        result.into_string(),
+        concat!(
+            r#"<button data-on:click="@post(&quot;/r&quot;, {contentType: &quot;form&quot;, "#,
+            r##"selector: &quot;#notif-bell&quot;, retry: &quot;never&quot;})">Save</button>"##,
+        )
+    );
+}
+
+#[test]
 fn backend_actions_take_a_reference_to_a_route() {
     let plain = &Plain("/x");
     assert_eq!(text(js! { @get(plain, signals = all) }), r#"@get("/x")"#);

@@ -756,3 +756,14 @@ fn runs_at_the_top_level_and_in_attribute_values_and_control_flow() {
         "html! {\n    a\n        title={\n            \"A book from \"\n            (name)\n        }\n        href=\"/\" {}\n}\n",
     );
 }
+
+#[test]
+fn backend_action_options_print_on_one_line() {
+    assert_fmt(
+        "html! {\n    button data-on:click=js!{ @post( Save ,form=# edit,retry  =never ) } {}\n}\n",
+        "html! {\n    button data-on:click=js!{ @post(Save, form = #edit, retry = never) } {}\n}\n",
+    );
+    // A comment between options stays where it is.
+    let input = "html! {\n    button\n        data-on:click=js!{\n            @post(Save, /* that one */ form = #edit, retry = never)\n        } {}\n}\n";
+    assert_fmt(input, input);
+}

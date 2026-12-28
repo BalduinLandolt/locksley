@@ -893,11 +893,19 @@ mod test {
             // Backend actions.
             (
                 "@post(TaskStatus { id })",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , :: locksley :: macro_private :: look_through (& (TaskStatus { id })) . route_or_written () , :: locksley :: js :: Send :: All)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , :: locksley :: macro_private :: look_through (& (TaskStatus { id })) . route_or_written () , :: locksley :: js :: Send :: All , :: locksley :: js :: Retry :: Auto)"#.to_owned(),
             ),
             (
                 "@get(Panel, signals = none)",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Send :: None)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Send :: None , :: locksley :: js :: Retry :: Auto)"#.to_owned(),
+            ),
+            (
+                "@post(Panel, form, retry = never)",
+                ":: locksley :: js :: Send :: Form (:: core :: option :: Option :: None) , :: locksley :: js :: Retry :: Never)".to_owned(),
+            ),
+            (
+                "@post(Panel, form = #(x))",
+                ":: locksley :: js :: Send :: Form (:: core :: option :: Option :: Some (:: locksley :: js :: form_id (& (x))))".to_owned(),
             ),
             // App functions.
             (
