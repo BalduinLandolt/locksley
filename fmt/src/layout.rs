@@ -73,26 +73,27 @@ pub(crate) fn template(template: &Template, cx: &Context<'_>) -> Result<String> 
     if !cx.multi_line {
         // `first: false`: the whitespace after the macro's `{` is checked too.
         let mut flat = Flat {
-            text: String::new(),
+            text: Code::default(),
             first: false,
             ok: true,
         };
         flat_top(&mut flat, markups);
         flat.tok(&template.trailing, "}", Sep::Space);
         if flat.ok {
-            let line = format!("{{{}", flat.text);
+            let line = format!("{{{}", &*flat.text);
             if cx.open_column + width(&line) + cx.rest_of_line <= cx.max_width {
                 return Ok(line);
             }
         }
     }
     let mut printer = Printer {
-        out: String::from("{"),
+        out: Code::default(),
         cx,
     };
+    printer.push("{");
     let inner = deeper(cx.base_indent);
     printer.children(markups, &template.trailing, &inner, cx.base_indent)?;
-    Ok(printer.out)
+    Ok(printer.out.text)
 }
 
 /// The separator before a node's first token.
@@ -114,33 +115,93 @@ fn width(text: &str) -> usize {
     text.chars().count()
 }
 
-/// Appends `text`, with a space first where gluing the two would lex differently in Rust
-/// 2024: an identifier or number followed by another word, a quote or `#` (one token,
-/// a literal suffix, or a reserved prefix such as `section#id`), `#` followed by `"` or
-/// `#` (a reserved guarded string), a literal followed by a word (a suffix), or a digit,
-/// `.` and a digit (a float).
-fn glue(out: &mut String, text: &str) {
-    let (Some(prev), Some(next)) = (out.chars().next_back(), text.chars().next()) else {
-        out.push_str(text);
-        return;
+/// Rust source under construction. Text is appended with a space only where gluing it
+/// could lex differently in Rust 2024.
+#[derive(Default)]
+struct Code {
+    text: String,
+    /// `text` ends with a `.` token directly after an integer: whether the two lex as a
+    /// float depends on what follows.
+    dot_after_integer: bool,
+}
+
+impl Code {
+    /// Appends `text`, with a space first where gluing would lex differently: an identifier
+    /// or number followed by another word, a quote or `#` (one token, a literal suffix, or
+    /// a reserved prefix such as `section#id`), `#` followed by `"` or `#` (a reserved
+    /// guarded string), a literal followed by a word (a suffix), `.` followed by `.` (a
+    /// range), or an integer followed by a `.` that would make it a float (see
+    /// [`dot_makes_float`]).
+    fn push(&mut self, text: &str) {
+        let Some(next) = text.chars().next() else {
+            return;
+        };
+        self.settle_dot(next);
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let clash = self.text.chars().next_back().is_some_and(|prev| {
+            (word(prev) && (word(next) || matches!(next, '#' | '"' | '\'')))
+                || (prev == '#' && matches!(next, '"' | '#'))
+                || (matches!(prev, '"' | '\'') && word(next))
+                || (prev == '.' && next == '.')
+        });
+        let dot = text
+            .strip_prefix('.')
+            .filter(|_| ends_with_integer(&self.text));
+        if clash || dot.is_some_and(|rest| rest.chars().next().is_some_and(dot_makes_float)) {
+            self.text.push(' ');
+        }
+        self.text.push_str(text);
+        self.dot_after_integer = dot == Some("");
+    }
+
+    /// Ends the line (and leaves a blank one if `blank`) and starts the next at `indent`.
+    fn newline(&mut self, indent: &str, blank: bool) {
+        self.settle_dot('\n');
+        let trimmed = self.text.trim_end_matches([' ', '\t']).len();
+        self.text.truncate(trimmed);
+        self.text.push_str(if blank { "\n\n" } else { "\n" });
+        self.text.push_str(indent);
+    }
+
+    /// Moves a final `.` away from the integer before it if `next` would make them a float.
+    fn settle_dot(&mut self, next: char) {
+        if std::mem::take(&mut self.dot_after_integer) && dot_makes_float(next) {
+            self.text.pop();
+            self.text.push_str(" .");
+        }
+    }
+}
+
+impl std::ops::Deref for Code {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+/// Whether an integer, `.` and `next` lex as a float: `2.5`, but also `2.` before a
+/// parenthesis, a quote, whitespace or a comment. Only a name (`2.on`) or another `.` keeps
+/// the integer apart.
+fn dot_makes_float(next: char) -> bool {
+    !(next.is_alphabetic() || matches!(next, '_' | '.'))
+}
+
+/// Whether `text` ends with an integer without a suffix: `mt-2`, but not `h2` or `2px`.
+/// The digits after the `.` of a float count too, which costs at most a space.
+fn ends_with_integer(text: &str) -> bool {
+    let word = text
+        .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or_default();
+    // rustc also reads `0x1.` as a float, and rejects it.
+    let (digits, radix) = match word.get(..2) {
+        Some("0x") => (&word[2..], 16),
+        Some("0o" | "0b") => (&word[2..], 10),
+        _ => (word, 10),
     };
-    let word = |c: char| c.is_alphanumeric() || c == '_';
-    let clash = (word(prev) && (word(next) || matches!(next, '#' | '"' | '\'')))
-        || (prev == '#' && matches!(next, '"' | '#'))
-        || (matches!(prev, '"' | '\'') && word(next));
-    // A digit, `.` and a digit would lex as a float (`.a-1.2`): the `.` moves away.
-    let mut tail = out.chars().rev();
-    if next.is_ascii_digit()
-        && tail.next() == Some('.')
-        && tail.next().is_some_and(|c| c.is_ascii_digit())
-    {
-        out.pop();
-        out.push_str(" .");
-    }
-    if clash {
-        out.push(' ');
-    }
-    out.push_str(text);
+    word.starts_with(|c: char| c.is_ascii_digit())
+        && digits.chars().all(|c| c == '_' || c.is_digit(radix))
 }
 
 fn token_text(tokens: &impl ToTokens) -> String {
@@ -355,7 +416,7 @@ fn is_empty_block<E>(block: &Block<E>) -> bool {
 
 /// The flat (one-line) layout of a node, or a failure.
 pub(crate) struct Flat {
-    text: String,
+    text: Code,
     /// No token printed yet: the next token's trivia is the caller's and no separator is
     /// printed before it.
     first: bool,
@@ -365,7 +426,7 @@ pub(crate) struct Flat {
 impl Flat {
     fn new() -> Self {
         Self {
-            text: String::new(),
+            text: Code::default(),
             first: true,
             ok: true,
         }
@@ -384,10 +445,10 @@ impl Flat {
             return;
         }
         if !self.first && sep == Sep::Space {
-            self.text.push(' ');
+            self.text.push(" ");
         }
         self.first = false;
-        glue(&mut self.text, text);
+        self.text.push(text);
     }
 
     fn rust<T>(&mut self, rust: &Rust<T>, sep: Sep) {
@@ -449,7 +510,7 @@ fn piece<E: Elem>(markup: &Markup<E>) -> Option<String> {
     }
     let mut flat = Flat::new();
     flat_markup(&mut flat, markup, Sep::Lead);
-    flat.ok.then_some(flat.text)
+    flat.ok.then_some(flat.text.text)
 }
 
 /// The flat text of `markups[index]` if it and the child before it are both pieces.
@@ -1060,13 +1121,13 @@ fn flat_if<E: Elem>(flat: &mut Flat, if_expr: &IfExpr<E>, sep: Sep) {
 
 /// The broken layout: prints into `out` (which starts with the template's `{`).
 pub(crate) struct Printer<'a> {
-    out: String,
+    out: Code,
     cx: &'a Context<'a>,
 }
 
 impl Printer<'_> {
     fn push(&mut self, text: &str) {
-        glue(&mut self.out, text);
+        self.out.push(text);
     }
 
     fn current_line(&self) -> Option<&str> {
@@ -1101,13 +1162,7 @@ impl Printer<'_> {
     }
 
     fn newline(&mut self, indent: &str, blank: bool) {
-        let trimmed = self.out.trim_end_matches([' ', '\t']).len();
-        self.out.truncate(trimmed);
-        self.out.push('\n');
-        if blank {
-            self.out.push('\n');
-        }
-        self.out.push_str(indent);
+        self.out.newline(indent, blank);
     }
 
     /// Places the comments of trivia that is not between block children: each one
@@ -1535,7 +1590,7 @@ impl Printer<'_> {
     fn id_ref_list(&mut self, items: &[IdRefItem], close_trivia: &str, cont: &str) -> Result {
         // `first: false`: the trivia before the first item is checked for comments too.
         let mut flat = Flat {
-            text: String::new(),
+            text: Code::default(),
             first: false,
             ok: true,
         };
