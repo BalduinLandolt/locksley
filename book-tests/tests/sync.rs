@@ -171,6 +171,10 @@ mod ds {
         pub(crate) use super::page_signals::*;
     }
 
+    mod id {
+        locksley::ids! { edit }
+    }
+
     /// The app's JS functions: stubs written by hand in the shape `js_stubs!` expands
     /// to.
     #[expect(non_snake_case, reason = "the stubs keep the JS functions' names")]
@@ -218,6 +222,7 @@ mod ds {
             p data-show=js!{ $open } {}
             input data-on:keydown=js!{ if evt.key == "Enter" { el.blur() } };
             div data-on-intersect=js!{ @get(Route::Search, signals = none) } {}
+            button data-on:click=js!{ @post(Route::Save, form = #edit) } {}
         }
     }
 

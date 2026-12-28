@@ -139,6 +139,7 @@ is the plugin `on-interval`. Locksley does not check `data-on` keys against even
 | `input data-on:keydown=js!{ evt.target.blur() }` | `input data-on:keydown=js!{ if evt.key == "Enter" { el.blur() } }` | **enforced**: "is not in `js!`'s table for evt" (`compile_fail_datastar/js-members.rs`) |
 | `button data-on:click=js!{ (format!("$title = '{name}'")) }` | `button data-on:click=js!{ $title = name }` | **enforced**: "is a value, not a statement" (`compile_fail_datastar/js-value-as-statement.rs`) |
 | `div data-on-intersect=js!{ @get(Route::Search) }` | `div data-on-intersect=js!{ @get(Route::Search, signals = none) }` | **enforced**: "`@get` states which signals it sends" (`compile_fail_datastar/js-actions.rs`) |
+| `button data-on:click=js!{ @post(Route::Save, form = "#edit") }` | `button data-on:click=js!{ @post(Route::Save, form = #edit) }` | **enforced**: "`@post` takes `form` or `form = #id`" (`compile_fail_datastar/js-action-options.rs`) |
 | `input data-bind=$titel` | `input data-bind=$title` | **enforced** by rustc: "cannot find value `titel` in module `signal`" (`compile_fail_datastar/js-data-bind.rs`) |
 | `#[serde(rename_all = "camelCase")]` on a signals struct | `#[derive(Default, Signals)]` with the field names as signal names | **enforced**: "would make the signal name differ from the field name" (`compile_fail_datastar/signals-serde-rename.rs`) |
 | an `Option<String>` signal field | a String field, empty for none | **enforced**: "`derive(Signals)` does not support `Option<String>`" (`compile_fail_datastar/signals-unsupported-type.rs`) |

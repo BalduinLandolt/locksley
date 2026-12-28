@@ -83,6 +83,12 @@ Where to change X:
   Codegen emits the path, so a row without a function fails only where a template uses
   the member: use each one in the test `members` of `locksley/tests/js.rs`. The book
   lists the members in `book/src/reference/js.md`.
+- **An option of the backend actions** (`form`, `retry`): `backend_options` in
+  `syntax/src/js.rs` (name, values, what excludes what; the check and codegen both use its
+  result) and `backend` in `locksley/src/js.rs` (its JavaScript text). `extract_facts` in
+  `syntax/tests/datastar_table.rs` asserts that the bundle has it. The parser and the
+  formatter take any `name` or `name = value`. The book lists the options in
+  `book/src/reference/js.md`.
 - **A formatter rule:** `fmt/src/layout.rs`, a case in `fmt/tests/rules.rs`, re-bless
   the corpus, and the book's "Formatting" chapter.
 - **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
@@ -103,7 +109,8 @@ Where to change X:
   attribute name rule in `names`; the Datastar table and its version in `datastar`
   (`locksley::datastar::VERSION` is read from it through the hidden macro
   `datastar_version!`); the `js!` grammar,
-  reserved words, modes and the members' names and arities in `js`, the members' text and
+  reserved words, modes, the backend actions' options and the members' names and arities
+  in `js`, the members' text and
   kinds in the functions of `locksley::js::{evt, el, string}`; what counts as a JS export
   and its arguments in `locksley::js::export_arity`; the stub line and the stub's shape in
   `macros/src/stubs.rs`. Nothing else duplicates them.
