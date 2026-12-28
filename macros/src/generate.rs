@@ -103,7 +103,7 @@ impl Generator {
     /// `data-preserve-attr`. `None` for other attributes, quoted names and names the table
     /// does not know (those are check errors).
     fn value_helper(&self, name: &HtmlName) -> Option<&'static str> {
-        if !self.datastar || names::has_quoted_fragment(name) {
+        if !self.datastar || names::is_unchecked_attribute(name) {
             return None;
         }
         let text = name.to_string();
@@ -411,7 +411,7 @@ impl Generator {
         // Id-reference attributes render their values through `id_ref` (one id) or
         // `id_ref_list` (list-valued); a quoted name is not one (the unchecked escape
         // hatch).
-        let rule = if names::has_quoted_fragment(&name) {
+        let rule = if names::is_unchecked_attribute(&name) {
             ValueRule::Plain
         } else {
             names::value_rule(&name.to_string())

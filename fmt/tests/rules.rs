@@ -120,6 +120,11 @@ fn datastar_modifiers_print_glued() {
         "html! {\n    div data-ignore__self .card {}\n}\n",
         "html! {\n    div data-ignore__self.card {}\n}\n",
     );
+    // After another tag, `."x"` is a class.
+    assert_fmt(
+        "html! {\n    x-y data-bind:tags__prop . \"selected-tags\" {}\n    p data-on-intersect__threshold.25 .\"md:flex\" {}\n}\n",
+        "html! {\n    x-y data-bind:tags__prop.\"selected-tags\" {}\n    p data-on-intersect__threshold.25 .\"md:flex\" {}\n}\n",
+    );
     // Signal paths in keys print glued; a class after a keyed attribute is part of the key.
     assert_fmt(
         "html! {\n    input data-bind:form . title;\n    div data-indicator:busy .card {}\n}\n",
@@ -490,6 +495,36 @@ fn a_dot_stays_glued_where_no_float_can_form() {
         ("p.mt-2[a] .(x) {}", "p.mt-2[a].(x) {}"),
     ] {
         assert_fmt_line(input, expected);
+    }
+}
+
+#[test]
+fn quoted_tags_after_numbers() {
+    for (input, expected) in [
+        (
+            "x-y data-bind:tag2__prop  .\"sel\" {}",
+            "x-y data-bind:tag2__prop.\"sel\" {}",
+        ),
+        (
+            "x-y data-bind:item-2__prop  .\"sel\" {}",
+            "x-y data-bind:item-2__prop.\"sel\" {}",
+        ),
+        (
+            "x-y data-bind:n__event.x-2__prop  .\"sel\" {}",
+            "x-y data-bind:n__event.x-2__prop.\"sel\" {}",
+        ),
+        // A class: glued, `25.` would be a float.
+        (
+            "p data-on-intersect__threshold.25  .\"sel\" {}",
+            "p data-on-intersect__threshold.25 .\"sel\" {}",
+        ),
+        (
+            "p data-x__y.25__  .\"sel\" {}",
+            "p data-x__y.25__ .\"sel\" {}",
+        ),
+    ] {
+        assert_fmt_line(input, expected);
+        assert_fmt_line(expected, expected);
     }
 }
 

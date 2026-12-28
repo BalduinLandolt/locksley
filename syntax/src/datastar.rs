@@ -49,8 +49,8 @@
 //!   milliseconds), and flags with `me` (`leading`, `notrailing`, `noleading`,
 //!   `trailing`); `threshold` takes a number clamped to 0..100; `case` one of the
 //!   conversions (`camel`, `snake`, `pascal`, and `kebab`, which leaves the key as is);
-//!   `bind` reads one property name from `prop` (`[...a][0]`) and a list of event names
-//!   from `event`.
+//!   `bind` reads one property name from `prop` (`[...a][0]`), of which the table allows
+//!   only [`HARMLESS_PROPERTIES`], and a list of event names from `event`.
 //!   The bundle splits tags at `.`, so `1.5s` cannot be written.
 //!
 //! `syntax/tests/datastar_table.rs` compares the key and value rules with the facts
@@ -154,9 +154,18 @@ pub enum ModifierRole {
     Plain,
     /// It converts the key (`__case`); the tags of the conversions.
     KeyCase(CaseTags),
-    /// Its tag names a property, which the bundle converts from kebab-case to camelCase
-    /// (`__prop.value-as-number` is `valueAsNumber`).
-    PropertyName,
+    /// Its tag names a DOM property in kebab-case (see [`property_name`]); the properties
+    /// it may name.
+    PropertyName(PropertyNames),
+}
+
+/// The properties a property-name modifier may name.
+#[derive(Debug)]
+pub struct PropertyNames {
+    /// The properties, in camelCase.
+    pub allowed: &'static [&'static str],
+    /// The page that lists them, for the help.
+    pub docs: &'static str,
 }
 
 /// The tags of a key-case modifier the check suggests.
@@ -283,6 +292,188 @@ pub const ARIA_BOOLEAN_STATES: &[&str] = &[
     "aria-required",
     "aria-selected",
 ];
+
+/// The DOM properties `data-bind` may set with `__prop`.
+///
+/// The bundle assigns the signal to the property unchecked. A property belongs here when any
+/// value, on any element (also `script`, `iframe` and `link`), runs no code, injects no markup
+/// or CSS, loads or navigates to no URL the value chooses, does not change where or how a form
+/// is sent and weakens no security setting. `textContent` does not qualify: on a `script` it
+/// is code. Ids, names and classes (`id`, `name`, `className`) are left out, and so are
+/// doubtful properties (decision record 0011).
+///
+/// The list is meant to be complete: add a harmless property that is missing, here and in the
+/// book's table.
+pub const HARMLESS_PROPERTIES: &[&str] = &[
+    // Values and states of form controls.
+    "value",
+    "valueAsNumber",
+    "defaultValue",
+    "checked",
+    "defaultChecked",
+    "indeterminate",
+    "selected",
+    "defaultSelected",
+    "selectedIndex",
+    "disabled",
+    "readOnly",
+    "required",
+    // Limits, hints and layout of form controls.
+    "min",
+    "max",
+    "step",
+    "minLength",
+    "maxLength",
+    "multiple",
+    "size",
+    "rows",
+    "cols",
+    "wrap",
+    "placeholder",
+    "label",
+    "accept",
+    "noValidate",
+    "formNoValidate",
+    "alpha",
+    "colorSpace",
+    // Text selection.
+    "selectionStart",
+    "selectionEnd",
+    "selectionDirection",
+    // `progress` and `meter`.
+    "low",
+    "high",
+    "optimum",
+    // `details` and `dialog`.
+    "open",
+    "returnValue",
+    "closedBy",
+    // Media and `track`.
+    "currentTime",
+    "volume",
+    "muted",
+    "defaultMuted",
+    "playbackRate",
+    "defaultPlaybackRate",
+    "preservesPitch",
+    "autoplay",
+    "controls",
+    "loop",
+    "playsInline",
+    "preload",
+    "controlsList",
+    "disablePictureInPicture",
+    "disableRemotePlayback",
+    "kind",
+    "srclang",
+    "default",
+    // Images, links and sizes.
+    "alt",
+    "width",
+    "height",
+    "loading",
+    "decoding",
+    "fetchPriority",
+    "shape",
+    "coords",
+    "hreflang",
+    // Tables, lists and `time`.
+    "colSpan",
+    "rowSpan",
+    "span",
+    "scope",
+    "abbr",
+    "start",
+    "reversed",
+    "dateTime",
+    // Any element.
+    "title",
+    "lang",
+    "dir",
+    "translate",
+    "hidden",
+    "inert",
+    "popover",
+    "tabIndex",
+    "accessKey",
+    "autofocus",
+    "draggable",
+    "spellcheck",
+    "inputMode",
+    "enterKeyHint",
+    "autocapitalize",
+    "autocorrect",
+    "writingSuggestions",
+    "scrollTop",
+    "scrollLeft",
+    "headingOffset",
+    "headingReset",
+    // ARIA states and texts.
+    "role",
+    "ariaAtomic",
+    "ariaAutoComplete",
+    "ariaBrailleLabel",
+    "ariaBrailleRoleDescription",
+    "ariaBusy",
+    "ariaChecked",
+    "ariaColCount",
+    "ariaColIndex",
+    "ariaColIndexText",
+    "ariaColSpan",
+    "ariaCurrent",
+    "ariaDescription",
+    "ariaDisabled",
+    "ariaExpanded",
+    "ariaHasPopup",
+    "ariaHidden",
+    "ariaInvalid",
+    "ariaKeyShortcuts",
+    "ariaLabel",
+    "ariaLevel",
+    "ariaLive",
+    "ariaModal",
+    "ariaMultiLine",
+    "ariaMultiSelectable",
+    "ariaOrientation",
+    "ariaPlaceholder",
+    "ariaPosInSet",
+    "ariaPressed",
+    "ariaReadOnly",
+    "ariaRelevant",
+    "ariaRequired",
+    "ariaRoleDescription",
+    "ariaRowCount",
+    "ariaRowIndex",
+    "ariaRowIndexText",
+    "ariaRowSpan",
+    "ariaSelected",
+    "ariaSetSize",
+    "ariaSort",
+    "ariaValueMax",
+    "ariaValueMin",
+    "ariaValueNow",
+    "ariaValueText",
+];
+
+/// The property a `__prop` tag names: `value-as-number` is `valueAsNumber`.
+///
+/// Keep in sync with the bundle's `Nt` (which calls `ge`), for the characters a tag can have
+/// (`[a-z0-9-]`): the character after a `-` and a letter after a digit become upper case.
+pub fn property_name(tag: &str) -> String {
+    let mut property = String::new();
+    let mut chars = tag.chars();
+    let mut after_digit = false;
+    while let Some(c) = chars.next() {
+        let next = if c == '-' { chars.next() } else { None };
+        match next {
+            Some(next) => property.push(next.to_ascii_uppercase()),
+            None if after_digit => property.push(c.to_ascii_uppercase()),
+            None => property.push(c),
+        }
+        after_digit = next.unwrap_or(c).is_ascii_digit();
+    }
+    property
+}
 
 /// Whether the attribute sets an HTML attribute named by its key (`data-attr:title`).
 pub fn sets_attribute(spec: &AttributeSpec) -> bool {
@@ -496,7 +687,11 @@ pub const DATASTAR: AttributeTable = AttributeTable {
             &[
                 CASE,
                 ModifierSpec {
-                    role: ModifierRole::PropertyName,
+                    role: ModifierRole::PropertyName(PropertyNames {
+                        allowed: HARMLESS_PROPERTIES,
+                        docs: "https://balduinlandolt.github.io/locksley/reference/datastar.html\
+                               #properties-data-bind-may-set",
+                    }),
                     ..modifier("prop", TagRule::Name)
                 },
                 modifier("event", TagRule::Names),

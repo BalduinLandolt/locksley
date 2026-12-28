@@ -14,8 +14,9 @@
 use std::{fs, path::PathBuf};
 
 use locksley_syntax::datastar::{
-    DATASTAR, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole, Part, TagRule, ValueKind,
-    ValueRule, find, is_aria_state, lookup, split_name, value_kind,
+    DATASTAR, HARMLESS_PROPERTIES, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole, Part,
+    TagRule, ValueKind, ValueRule, find, is_aria_state, lookup, property_name, split_name,
+    value_kind,
 };
 
 /// The path of the facts file.
@@ -521,13 +522,115 @@ fn key_kinds_and_modifier_roles() {
                 ("case", ModifierRole::KeyCase(tags)) => {
                     tags.as_written == "kebab" && tags.camel == "camel" && tags.pascal == "pascal"
                 }
-                ("prop", ModifierRole::PropertyName) => true,
+                ("prop", ModifierRole::PropertyName(names)) => names.allowed == HARMLESS_PROPERTIES,
                 (name, ModifierRole::Plain) => name != "case" && name != "prop",
                 _ => false,
             };
             assert!(role_ok, "{}: {}", attribute.name, modifier.name);
         }
     }
+}
+
+/// The expected names are the output of the bundle's `Nt`.
+#[test]
+fn property_names_convert_like_the_bundle() {
+    for (tag, property) in [
+        ("href", "href"),
+        ("form-action", "formAction"),
+        ("inner-h-t-m-l", "innerHTML"),
+        ("value-as-number", "valueAsNumber"),
+        ("innerhtml", "innerhtml"),
+        ("val-ue", "valUe"),
+        ("value-", "value-"),
+        ("-value", "Value"),
+        ("a--b", "a-b"),
+        ("a-1", "a1"),
+        ("x2y", "x2Y"),
+        ("va1ue", "va1Ue"),
+    ] {
+        assert_eq!(property_name(tag), property, "{tag}");
+    }
+}
+
+#[test]
+fn harmless_properties_hold_no_code_or_url() {
+    for property in [
+        "href",
+        "src",
+        "srcset",
+        "sizes",
+        "srcdoc",
+        "srcObject",
+        "action",
+        "formAction",
+        "data",
+        "cite",
+        "background",
+        "longDesc",
+        "poster",
+        "ping",
+        "innerHTML",
+        "outerHTML",
+        "text",
+        "textContent",
+        "innerText",
+        "outerText",
+        "style",
+        "cssText",
+        "media",
+        "target",
+        "formTarget",
+        "method",
+        "formMethod",
+        "enctype",
+        "formEnctype",
+        "dirName",
+        "id",
+        "name",
+        "className",
+        "classList",
+        "htmlFor",
+        "headers",
+        "slot",
+        "nonce",
+        "type",
+        "rel",
+        "sandbox",
+        "allow",
+        "csp",
+        "crossOrigin",
+        "referrerPolicy",
+        "integrity",
+        "content",
+        "httpEquiv",
+        "pattern",
+        "autocomplete",
+        "contentEditable",
+    ] {
+        assert!(!HARMLESS_PROPERTIES.contains(&property), "{property}");
+    }
+}
+
+/// The book's table lists the allowed properties, in the same order.
+#[test]
+fn the_book_lists_the_harmless_properties() {
+    let chapter = fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../book/src/reference/datastar.md"),
+    )
+    .expect("the Datastar chapter");
+    let (_, section) = chapter
+        .split_once("\n## Properties `data-bind` may set\n")
+        .expect("the section on properties");
+    let section = section.split("\n## ").next().unwrap_or_default();
+    // The odd pieces between backticks are the code spans; the header names `__prop.`.
+    let listed: Vec<String> = section
+        .lines()
+        .filter(|line| line.starts_with('|') && !line.contains("`__prop.`"))
+        .filter_map(|line| line.split('|').nth(2))
+        .flat_map(|cell| cell.split('`').skip(1).step_by(2))
+        .map(property_name)
+        .collect();
+    assert_eq!(listed, HARMLESS_PROPERTIES);
 }
 
 /// The generic checker (`src/check/table.rs`) names no Datastar attribute, modifier or

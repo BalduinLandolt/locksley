@@ -5,7 +5,9 @@
 //! the prefix's word (`data`, compared case-insensitively) followed by `-`. A name that
 //! is entirely quoted (`"data-theme"`) is the unchecked escape hatch. Checked, in order:
 //!
-//! 1. Quoted parts (`data-on:"click"`): Datastar names are written unquoted.
+//! 1. Quoted parts (`data-on:"click"`): Datastar names are written unquoted, except the tag
+//!    of a property-name modifier (`__prop."selected-tags"`), which skips the list of allowed
+//!    properties.
 //! 2. Upper case anywhere: the browser lowercases attribute names.
 //! 3. The attribute is in the table (with a did-you-mean for typos and for `-` written
 //!    where a `:` belongs, `data-on-click`).
@@ -26,8 +28,8 @@ use crate::{
     },
     datastar::{
         AttributeSpec, AttributeTable, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole,
-        NameParts, Part, TagRule, ValueKind, ValueRule, did_you_mean, find, has_unsafe_key,
-        is_time, sets_attribute, split_name, unsafe_key,
+        ModifierSpec, NameParts, Part, PropertyNames, TagRule, ValueKind, ValueRule, did_you_mean,
+        find, has_unsafe_key, is_time, property_name, sets_attribute, split_name, unsafe_key,
     },
     diagnostic::Diagnostic,
 };
@@ -37,14 +39,14 @@ use crate::{
 struct NameText {
     text: String,
     pieces: Vec<(Range<usize>, Span)>,
-    quoted: bool,
+    quoted: Vec<Range<usize>>,
 }
 
 impl NameText {
     fn new(name: &HtmlName) -> Self {
         let mut text = String::new();
         let mut pieces = Vec::new();
-        let mut quoted = false;
+        let mut quoted = Vec::new();
         let mut push = |text: &mut String, piece: String, span: Span| {
             let start = text.len();
             text.push_str(&piece);
@@ -63,8 +65,9 @@ impl NameText {
                     push(&mut text, lit.token.to_string(), lit.token.span());
                 }
                 HtmlNameFragment::LitStr(lit) => {
-                    quoted = true;
+                    let start = text.len();
                     push(&mut text, lit.token.value(), lit.token.span());
+                    quoted.push(start..text.len());
                 }
                 HtmlNameFragment::Empty => {}
             }
@@ -88,12 +91,72 @@ impl NameText {
         }
     }
 
+    /// A name as a help writes it: a quoted tag in quotes.
+    fn from_written(written: &str) -> Self {
+        let mut text = String::new();
+        let mut quoted = Vec::new();
+        for (index, piece) in written.split('"').enumerate() {
+            let start = text.len();
+            text.push_str(piece);
+            if index % 2 == 1 {
+                quoted.push(start..text.len());
+            }
+        }
+        Self {
+            pieces: vec![(0..text.len(), Span::call_site())],
+            text,
+            quoted,
+        }
+    }
+
+    fn written(&self) -> String {
+        self.written_part(0..self.text.len())
+    }
+
+    /// A part of the name as written. `range` does not cut a quoted fragment.
+    fn written_part(&self, range: Range<usize>) -> String {
+        let mut written = String::new();
+        let mut end = range.start;
+        for quoted in &self.quoted {
+            if range.start <= quoted.start && quoted.end <= range.end {
+                written.push_str(&self.text[end..quoted.start]);
+                written.push_str(&quoted_text(&self.text[quoted.clone()]));
+                end = quoted.end;
+            }
+        }
+        written.push_str(&self.text[end..range.end]);
+        written
+    }
+
+    fn is_quoted(&self, part: &Part) -> bool {
+        self.quoted.contains(&part.range)
+    }
+
+    /// Whether a quoted fragment is anything but the tag of a property-name modifier. A tag
+    /// of an unknown attribute or modifier does not count: the unknown name is the error.
+    fn has_stray_quotes(&self, table: &AttributeTable) -> bool {
+        let lower = self.text.to_ascii_lowercase();
+        let Some(parts) = split_name(table, &lower) else {
+            return !self.quoted.is_empty();
+        };
+        let spec = find(table, parts.plugin.text);
+        self.quoted.iter().any(|quoted| {
+            !parts.modifiers.iter().any(|modifier| {
+                modifier.tags.iter().any(|tag| tag.range == *quoted)
+                    && spec
+                        .and_then(|spec| spec.modifier(modifier.name.text))
+                        .is_none_or(|spec| matches!(spec.role, ModifierRole::PropertyName(_)))
+            })
+        })
+    }
+
     /// The first and last span of the pieces overlapping `bytes`.
     fn spans(&self, bytes: &Range<usize>) -> Option<(Span, Span)> {
         let mut overlapping = self.pieces.iter().filter(|(piece, _)| {
             piece.start < bytes.end.max(bytes.start + 1) && bytes.start < piece.end
         });
-        let first = overlapping.next()?;
+        // An empty part (`.""`) overlaps nothing.
+        let first = overlapping.next().or_else(|| self.pieces.last())?;
         let last = overlapping.next_back().unwrap_or(first);
         Some((first.1, last.1))
     }
@@ -128,6 +191,9 @@ fn display_name(table: &AttributeTable, spec: &AttributeSpec) -> String {
     format!("{}{}", table.prefix, spec.name)
 }
 
+const CLASS_HINT: &str = "classes come before attributes, so a `.` after a modifier is one of \
+                          its tags; write a class before the attribute";
+
 /// `name=(expr)` with the placeholder of the attribute's kind.
 fn with_value(name: &str, spec: &AttributeSpec, keyed: bool) -> String {
     match spec.kind_for(keyed) {
@@ -154,7 +220,7 @@ impl Checker {
         let text = name_text.text.as_str();
         let whole = 0..text.len();
 
-        if name_text.quoted {
+        if name_text.has_stray_quotes(table) {
             self.table_quoted(table, &name_text);
             return;
         }
@@ -332,9 +398,23 @@ impl Checker {
                 table.family
             )
         };
+        // A quoted tag may be a class written after the attribute (`__once ."md:flex"`).
+        let tag = split_name(table, text).is_some_and(|parts| {
+            parts
+                .modifiers
+                .iter()
+                .any(|modifier| modifier.tags.iter().any(|tag| name_text.is_quoted(tag)))
+        });
         let diagnostic = self
             .name_diagnostic(name_text, &whole, message)
-            .map(|diagnostic| diagnostic.help(help));
+            .map(|diagnostic| {
+                let diagnostic = diagnostic.help(help);
+                if tag {
+                    diagnostic.help(CLASS_HINT)
+                } else {
+                    diagnostic
+                }
+            });
         self.push(diagnostic);
     }
 
@@ -352,7 +432,7 @@ impl Checker {
             None => return,
         };
 
-        for help in uppercase_help(table, text, &lower) {
+        for help in uppercase_help(table, name_text, &lower) {
             diagnostic = diagnostic.help(help);
         }
         self.diagnostics.push(diagnostic);
@@ -363,7 +443,7 @@ impl Checker {
         let text = &name_text.text;
         let plugin = parts.plugin.text;
         let written = format!("{}{plugin}", table.prefix);
-        let suggestion = suggest(table, text, parts);
+        let suggestion = suggest(table, name_text, parts);
 
         let mut diagnostic = match self.name_diagnostic(
             name_text,
@@ -499,7 +579,7 @@ impl Checker {
                 continue;
             }
 
-            self.table_tags(table, name_text, modifier, &modifier_spec.tags);
+            self.table_tags(table, name_text, modifier, modifier_spec);
         }
     }
 
@@ -509,7 +589,7 @@ impl Checker {
         table: &AttributeTable,
         name_text: &NameText,
         modifier: &ModifierParts,
-        rule: &TagRule,
+        spec: &ModifierSpec,
     ) {
         let name = modifier.name.text;
         let tags = &modifier.tags;
@@ -519,31 +599,29 @@ impl Checker {
                 .map_or(modifier.range.end, |tag| tag.range.start - 1);
             start..modifier.range.end
         };
-        let class_hint = "classes come before attributes, so a `.` after a modifier is one of \
-                          its tags; write a class before the attribute";
         // An error on the last tag of a modifier may be a class written after the
         // attribute (`__debounce.300ms.leading .card`): state the rule.
         let report =
             |checker: &mut Self, bytes: Range<usize>, message: String, mut help: Vec<String>| {
                 if !tags.is_empty()
                     && bytes.end == modifier.range.end
-                    && !help.iter().any(|line| line == class_hint)
+                    && !help.iter().any(|line| line == CLASS_HINT)
                 {
-                    help.push(class_hint.to_owned());
+                    help.push(CLASS_HINT.to_owned());
                 }
                 let diagnostic = checker
                     .name_diagnostic(name_text, &bytes, message)
                     .map(|diagnostic| help.into_iter().fold(diagnostic, Diagnostic::help));
                 checker.push(diagnostic);
             };
-        match rule {
+        match &spec.tags {
             TagRule::None => {
                 if !tags.is_empty() {
                     report(
                         self,
                         all_tags(),
                         format!("`__{name}` takes no tags"),
-                        vec![format!("write `__{name}` alone"), class_hint.to_owned()],
+                        vec![format!("write `__{name}` alone"), CLASS_HINT.to_owned()],
                     );
                 }
             }
@@ -668,21 +746,61 @@ impl Checker {
                         format!("`__{name}` needs a name: `__{name}.value`"),
                         help,
                     ),
-                    [tag] if is_tag_name(tag) => {}
-                    [tag] => report(
+                    [tag] if !is_tag_name(tag.text) => report(
                         self,
                         tag.range.clone(),
                         format!("`{}` is not a name for `__{name}`", tag.text),
                         help,
                     ),
-                    [_, ..] => report(
+                    [tag] if name_text.is_quoted(tag) => {}
+                    [tag] => {
+                        if let Some(names) = refused_property(spec, tag.text) {
+                            let kebab: Vec<String> = names
+                                .allowed
+                                .iter()
+                                .map(|property| kebab_key(property).0)
+                                .collect();
+                            let mut help = Vec::new();
+                            if let Some(suggestion) =
+                                did_you_mean(tag.text, kebab.iter().map(String::as_str))
+                            {
+                                help.push(format!("did you mean `__{name}.{suggestion}`?"));
+                            }
+                            help.push(properties_help(names));
+                            help.push(quoted_property_help(
+                                name,
+                                tag.text,
+                                modifier.range.end == name_text.text.len(),
+                            ));
+                            let message = format!(
+                                "`__{name}.{}` would set the unchecked property `{}` from a signal",
+                                tag.text,
+                                property_name(tag.text)
+                            );
+                            let diagnostic = self
+                                .name_diagnostic(name_text, &tag.range, message)
+                                .map(|diagnostic| {
+                                    help.into_iter().fold(diagnostic, Diagnostic::help)
+                                });
+                            self.push(diagnostic);
+                        }
+                    }
+                    [first, ..] => report(
                         self,
                         all_tags(),
                         format!("`__{name}` takes exactly one name"),
-                        vec![format!(
-                            "{} reads only the first: `__{name}.{}`",
-                            table.family, tags[0].text
-                        )],
+                        vec![match refused_property(spec, first.text) {
+                            Some(names) if !name_text.is_quoted(first) => properties_help(names),
+                            _ => format!(
+                                "{} reads only the first: `__{name}.{}`",
+                                table.family,
+                                if name_text.is_quoted(first) {
+                                    quoted_text(first.text)
+                                } else {
+                                    first.text.to_owned()
+                                }
+                            ),
+                        }],
                     ),
                 }
             }
@@ -700,7 +818,7 @@ impl Checker {
                     return;
                 }
                 for tag in tags {
-                    if !is_tag_name(tag) {
+                    if !is_tag_name(tag.text) {
                         report(
                             self,
                             tag.range.clone(),
@@ -738,7 +856,7 @@ impl Checker {
                     let whole = 0..name_text.text.len();
                     // The examples name the attribute as written (with key and
                     // modifiers) when that is a valid name.
-                    let written = &name_text.text;
+                    let written = &name_text.written();
                     let (message, example_help) = if key_or_value {
                         let keyed_form = format!("{attribute}:{}", spec.key_example);
                         let value_form = with_value(written, spec, false);
@@ -797,7 +915,7 @@ impl Checker {
                 return;
             }
             ValueRule::Denied => {
-                let written = &name_text.text;
+                let written = &name_text.written();
                 let help = if is_valid_name(table, written) {
                     format!("write `{written}` alone, or `{written}[condition]` to toggle it")
                 } else {
@@ -810,7 +928,7 @@ impl Checker {
             }
             ValueRule::Exclusive if keyed => {
                 // The key form as written (`data-bind:email`) when it is a valid name.
-                let written = &name_text.text;
+                let written = &name_text.written();
                 let key_form = if is_valid_name(table, written) {
                     written.clone()
                 } else {
@@ -840,7 +958,7 @@ impl Checker {
         let Some(kind) = spec.kind_for(keyed) else {
             return;
         };
-        self.table_value_form(table, &attribute, &name_text.text, kind, value);
+        self.table_value_form(table, &attribute, &name_text.written(), kind, value);
     }
 
     /// The form of a written `=value`: a splice, or a string literal where allowed.
@@ -855,6 +973,7 @@ impl Checker {
         kind: ValueKind,
         value: &Markup<NoElement>,
     ) {
+        let unquoted = written.replace('"', "");
         let placeholder = kind.placeholder();
         let example = if is_valid_name(table, written) {
             format!("`{written}={placeholder}`")
@@ -893,7 +1012,7 @@ impl Checker {
                                  built with `js!`"
                             ))
                             .help(format!(
-                                "for a non-{} attribute, quote the name: `\"{written}\"=..`",
+                                "for a non-{} attribute, quote the name: `\"{unquoted}\"=..`",
                                 table.family
                             ))
                     }),
@@ -915,7 +1034,7 @@ impl Checker {
                                     table.traits
                                 ))
                                 .help(format!(
-                                    "for a non-{} attribute, quote the name: `\"{written}\"=..`",
+                                    "for a non-{} attribute, quote the name: `\"{unquoted}\"=..`",
                                     table.family
                                 ))
                         })
@@ -951,6 +1070,34 @@ impl Checker {
         };
         self.push(diagnostic);
     }
+}
+
+/// The allowed properties, if `tag` names a property outside them.
+fn refused_property<'s>(spec: &'s ModifierSpec, tag: &str) -> Option<&'s PropertyNames> {
+    let ModifierRole::PropertyName(names) = &spec.role else {
+        return None;
+    };
+    (!names.allowed.contains(&property_name(tag).as_str())).then_some(names)
+}
+
+fn properties_help(names: &PropertyNames) -> String {
+    format!(
+        "only properties that take any value safely are allowed: {}",
+        names.docs
+    )
+}
+
+/// The help that suggests quoting the tag; unless `last`, the tag has to move to the end.
+fn quoted_property_help(modifier: &str, tag: &str, last: bool) -> String {
+    let place = if last { "" } else { " at the end of the name" };
+    format!(
+        "a signal you trust: quote the property, `__{modifier}.{}`{place} (unchecked)",
+        quoted_text(tag)
+    )
+}
+
+fn quoted_text(text: &str) -> String {
+    format!("\"{text}\"")
 }
 
 /// `myKey` -> (`my-key`, false), `MyKey` -> (`my-key`, true): the kebab form of a key
@@ -1033,9 +1180,10 @@ fn convert(kebab: &str, pascal: bool) -> String {
 ///   attribute name (`viewBox`) can be set with the `attr` object form, offered first.
 /// - Anything else: the lowercase name.
 ///
-/// Every concrete name in a help passes [`is_valid_name`]; when one would not, the help
-/// is "write the name in lower case" plus the quoted escape hatch.
-fn uppercase_help(table: &AttributeTable, text: &str, lower: &str) -> Vec<String> {
+/// Every concrete unquoted name in a help passes [`is_valid_name`]; when one would not, the
+/// help is "write the name in lower case" plus the quoted escape hatch.
+fn uppercase_help(table: &AttributeTable, name_text: &NameText, lower: &str) -> Vec<String> {
+    let text = name_text.text.as_str();
     let quoted = format!(
         "a data attribute that is not {}'s is written quoted: `\"{text}\"=(..)`",
         table.family
@@ -1055,7 +1203,12 @@ fn uppercase_help(table: &AttributeTable, text: &str, lower: &str) -> Vec<String
     };
     let Some(spec) = find(table, lower_parts.plugin.text) else {
         // Unknown in lower case too (`data-Txt`): the did-you-mean, in lower case.
-        return match suggest(table, lower, &lower_parts) {
+        let lower_text = NameText {
+            text: lower.to_owned(),
+            pieces: Vec::new(),
+            quoted: name_text.quoted.clone(),
+        };
+        return match suggest(table, &lower_text, &lower_parts) {
             Some(suggestion) => vec![format!(
                 "did you mean `{suggestion}`? (attribute names are lowercase)"
             )],
@@ -1066,19 +1219,43 @@ fn uppercase_help(table: &AttributeTable, text: &str, lower: &str) -> Vec<String
 
     // The modifiers, lowercased; property-name tags (`__prop`) in kebab-case.
     let mut prop_changed: Option<String> = None;
+    let mut prop_refused: Option<Vec<String>> = None;
     let mut modifiers = String::new();
     for modifier in &parts.modifiers {
         let name = modifier.name.text.to_ascii_lowercase();
-        let role = spec.modifier(&name).map(|m| &m.role);
+        let modifier_spec = spec.modifier(&name);
         modifiers.push_str("__");
         modifiers.push_str(&name);
-        for tag in &modifier.tags {
+        for (index, tag) in modifier.tags.iter().enumerate() {
             modifiers.push('.');
-            if matches!(role, Some(ModifierRole::PropertyName))
-                && tag.text.bytes().any(|byte| byte.is_ascii_uppercase())
+            if let Some(modifier_spec) = modifier_spec
+                && matches!(modifier_spec.role, ModifierRole::PropertyName(_))
             {
-                prop_changed = Some(name.clone());
-                modifiers.push_str(&kebab_key(tag.text).0);
+                let kebab = if tag.text.bytes().any(|byte| byte.is_ascii_lowercase()) {
+                    kebab_key(tag.text).0
+                } else {
+                    tag.text.to_ascii_lowercase()
+                };
+                if kebab != tag.text {
+                    prop_changed = Some(name.clone());
+                }
+                if name_text.is_quoted(tag) {
+                    modifiers.push_str(&quoted_text(&kebab));
+                    continue;
+                }
+                // Only the first tag counts; more than one is an error of its own.
+                if index == 0 && refused_property(modifier_spec, &kebab).is_some() {
+                    let last = modifier.range.end == text.len();
+                    let mut help = vec![format!(
+                        "write the name in lower case, the key and the `__{name}` name in \
+                         kebab-case"
+                    )];
+                    if is_tag_name(&kebab) {
+                        help.push(quoted_property_help(&name, &kebab, last));
+                    }
+                    prop_refused = Some(help);
+                }
+                modifiers.push_str(&kebab);
             } else {
                 modifiers.push_str(&tag.text.to_ascii_lowercase());
             }
@@ -1103,6 +1280,7 @@ fn uppercase_help(table: &AttributeTable, text: &str, lower: &str) -> Vec<String
             }
         )
     };
+    let fallback = prop_refused.unwrap_or(fallback);
     let write_lower = |key: &str| {
         let name = lower_name(key);
         vec![(name.clone(), format!("write `{name}`{prop_note}"))]
@@ -1147,7 +1325,8 @@ fn uppercase_help(table: &AttributeTable, text: &str, lower: &str) -> Vec<String
             case_tags.camel
         };
         (
-            format!("{kebab_name}__{}.{tag}", case_spec.name),
+            // Before the other modifiers: a quoted tag ends the name.
+            format!("{base}:{kebab}__{}.{tag}{modifiers}", case_spec.name),
             format!("__{}.{tag}", case_spec.name),
         )
     });
@@ -1240,7 +1419,7 @@ fn gate(
 /// suggestion keeps the key only when the attribute takes one and only the modifiers
 /// the attribute has (`data-txt:x__once` -> `data-text`), and it is offered only when it
 /// passes the name checks itself (key rule, modifiers, tags) and lexes unquoted.
-fn suggest(table: &AttributeTable, text: &str, parts: &NameParts) -> Option<String> {
+fn suggest(table: &AttributeTable, name_text: &NameText, parts: &NameParts) -> Option<String> {
     let plugin = parts.plugin.text;
     let (spec, key) = match did_you_mean(
         plugin,
@@ -1267,16 +1446,25 @@ fn suggest(table: &AttributeTable, text: &str, parts: &NameParts) -> Option<Stri
     }
     for modifier in &parts.modifiers {
         if spec.modifier(modifier.name.text).is_some() {
-            suggestion.push_str(&text[modifier.range.clone()]);
+            suggestion.push_str(&name_text.written_part(modifier.range.clone()));
         }
     }
     is_valid_name(table, &suggestion).then_some(suggestion)
 }
 
-/// Whether `text` passes the name checks of [`Checker::table_attribute`] (a known
-/// attribute in lower case, its key rule and unsafe keys, modifiers and tags) and lexes
-/// unquoted.
-fn is_valid_name(table: &AttributeTable, text: &str) -> bool {
+/// Whether `written` (a quoted tag in quotes) passes the name checks of
+/// [`Checker::table_attribute`] (a known attribute in lower case, its key rule and unsafe
+/// keys, modifiers and tags) and lexes as the name it is.
+fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
+    let name_text = NameText::from_written(written);
+    let text = name_text.text.as_str();
+    let quoted_tag_is_last = name_text
+        .quoted
+        .iter()
+        .all(|quoted| quoted.end == text.len());
+    if name_text.has_stray_quotes(table) || !quoted_tag_is_last {
+        return false;
+    }
     if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
         return false;
     }
@@ -1303,11 +1491,6 @@ fn is_valid_name(table: &AttributeTable, text: &str) -> bool {
         return false;
     }
     // The modifier rules, on a name text with one piece (the span is not used).
-    let name_text = NameText {
-        text: text.to_owned(),
-        pieces: vec![(0..text.len(), Span::call_site())],
-        quoted: false,
-    };
     let mut checker = Checker {
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
@@ -1370,8 +1553,8 @@ fn dotted_key(spec: &AttributeSpec, parts: &NameParts) -> Option<usize> {
 }
 
 /// A `__prop`/`__event` tag: `[a-z][a-z0-9-]*`.
-fn is_tag_name(tag: &Part) -> bool {
-    let mut bytes = tag.text.bytes();
+fn is_tag_name(tag: &str) -> bool {
+    let mut bytes = tag.bytes();
     bytes.next().is_some_and(|first| first.is_ascii_lowercase())
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }

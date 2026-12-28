@@ -114,6 +114,7 @@ that is not Datastar's.
 | `input data-on:input__debounse.300ms=(search)` | `input data-on:input__debounce.300ms=(search)` | **enforced**: "`__debounse` is not a modifier of `data-on`" (`compile_fail_datastar/datastar-modifiers.rs`) |
 | `button data-attr:onclick=js!{ $handler }` | `button data-on:click=(save)` | **enforced**: "would set code from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
 | `a data-attr:href=js!{ $url }` | `a href=(page)` | **enforced**: "would set an unchecked URL from a client-side expression" (`compile_fail_datastar/datastar-attr-key-unsafe.rs`) |
+| `a data-bind:url__prop.href` | `a href=(page)` | **enforced**: "would set the unchecked property `href` from a signal" (`compile_fail_datastar/datastar-bind-prop.rs`) |
 | `animate attributeName="href" data-attr:values=js!{ $urls }` | `animate attributeName="href" values="/a;/b"` | **enforced**: "`data-attr:values` would animate `href` to an unchecked URL" (`compile_fail_datastar/datastar-attr-key-animated-url.rs`) |
 | `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
 | `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | convention: compiles, but listens to a DOM event named `interval` that never fires |
