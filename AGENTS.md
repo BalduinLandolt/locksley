@@ -16,8 +16,8 @@ syntax/    locksley-syntax   parser with recovery, AST with trivia, lossless pri
                              URL scheme rule (url)
 macros/    locksley-macros   html!, html_lazy!, ids!, id!, js!, js_stubs!,
                              derive(Signals): proc macros and code generation
-locksley/  locksley          runtime: Html, ToHtml, Id, IdRef, IdRefList, escaping,
-                             axum, Datastar value traits, js (Js<K>, kinds, Signal,
+locksley/  locksley          runtime: Html, ToHtml, Id, IdRef, IdRefList, Trusted,
+                             json, escaping, axum, Datastar value traits, js (Js<K>, kinds, Signal,
                              the JS export scan of js_stubs!)
 fmt/       locksley-fmt      formatter library
 cli/       locksley-cli      the `locksley` binary (fmt today; check, list, migrate later)
@@ -82,6 +82,7 @@ just datastar-extract 1.0.5  # regenerate syntax/tests/data/datastar.facts (netw
   `class` and `id` modules in scope; ids are declared with `locksley::ids!`.
 - An element's `#id` and `.class`es come before its named attributes.
 - Id-reference attributes (`for`, `aria-labelledby`, ...) take ids, never strings.
+- Directly in `script` and `style`, strings do not compile: `json(&value)` or `Trusted(code)`.
 - With `datastar`, `data-*` names are checked and values are `js!{ .. }` or typed values.
 
 Every rule with its error: [Coming from Maud](book/src/reference/coming-from-maud.md).

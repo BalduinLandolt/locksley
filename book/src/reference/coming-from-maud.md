@@ -25,6 +25,9 @@ rules on this page. In short:
   `animateTransform` and `set`, the attributes `values`, `to`, `from` and `by` take only
   literals when `attributeName` is a URL attribute or not a literal. `srcdoc` renders like
   an element body (Maud writes its string as markup).
+- Directly in `script` and `style`, a value is a number, a `bool`, `json(&value)` (`script`
+  only), `Trusted(code)` or HTML, never a string, and literals are not escaped ([`script` and
+  `style`](syntax.md#script-and-style)).
 - With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
   (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
   expressions, never strings. A `data-attr:` key cannot be an event handler, `srcdoc` or a
@@ -68,6 +71,16 @@ feature `datastar`.
 | `animate attributeName="href" values=(url)` | `animate attributeName="href" values="/a;/b"` | **enforced**: "would animate `href` to an unchecked URL" (`compile_fail/attr-animated-url-splice.rs`) |
 | `iframe srcdoc="<p>Hi</p>"` | `iframe srcdoc=(html! { p { "Hi" } })` | convention (compiles; unlike Maud, `srcdoc` renders like an element body, so a string or literal is text and the frame shows `<p>Hi</p>`) |
 | `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
+
+## `script` and `style`
+
+| Wrong | Right | Check |
+|---|---|---|
+| `script { "let x = \"" (name) "\";" }` | `script { "let x = " (json(name)) ";" }` | **enforced**: "cannot be spliced directly into `script` or `style`" (`compile_fail/raw-text-values.rs`) |
+| `style { (css_string) }` | `style { (Trusted(CSS)) }` | **enforced**: "JavaScript or CSS you vouch for" (`compile_fail/raw-text-values.rs`) |
+| `script { "let x = '</script>';" }` | `script { r"let x = '<\/script>';" }` | **enforced**: "`</script` can end the element" (`compile_fail/raw-text-literals.rs`) |
+| `script src="/app.js";` | `script src="/app.js" {}` | **enforced**: "has no end tag" (`compile_fail/raw-text-unclosed.rs`) |
+| `script { "let x = \"" (json(name)) "\";" }` | `script { "let x = " (json(name)) ";" }` | convention (compiles, and the value runs as code: `json` brings its own quotes; a planned lint) |
 
 ## Id references
 

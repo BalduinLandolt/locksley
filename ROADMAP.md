@@ -24,8 +24,9 @@ Locksley 0.1 is the first release meant for use:
 2. **CLI and lints**: `locksley check` with lint levels, `locksley.toml`, suppressions,
    `--fix`; `locksley list`; `--strict-html`.
    Plan: [docs/changes/cli-check.md](docs/changes/cli-check.md).
-3. **Context escaping** in `script` and `style` (escape `</`, so JSON in
-   `script type="application/json"` stays valid).
+3. **`script` and `style`** (done): a value there is a number, a `bool`, `json(..)`,
+   `Trusted(..)` or HTML, never a string.
+   Decision: [docs/decisions/0015-raw-text.md](docs/decisions/0015-raw-text.md).
 4. **Framework features**: `axum` with typed routes, then others by demand.
 5. **`locksley migrate`**: Maud to Locksley, best effort.
 6. **Security review** of escaping, `js!` codegen, the render-time checks and the

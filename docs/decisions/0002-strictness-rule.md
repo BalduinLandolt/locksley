@@ -1,6 +1,6 @@
 # 0002. Strict about names, permissive about values
 
-Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created; amended 2026-12-28)
 
 ## Context
 
@@ -21,7 +21,9 @@ leave applications that want them without a way to opt in.
   - through the `strict-values` feature, for value checks that need types (an element
     id must be an `Id`; with the planned value checks, URL attributes take only
     literals and routes). Only an application enables it.
-- A new strictness about values is a lint first.
+- A new strictness about values is a lint first. The exception is a place where any string
+  runs as code: event handler attributes ([0011](0011-value-checks.md)), `script` and `style`
+  ([0015](0015-raw-text.md)).
 
 ## Consequences
 

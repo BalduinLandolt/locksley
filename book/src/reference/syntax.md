@@ -11,6 +11,7 @@ listed on this page and in [Classes, ids and id references](classes-and-ids.md) 
 | `html! { .. }` | a template, evaluated to `Html` (a `const` when it has no splices) |
 | `html_lazy! { .. }` | a template rendered when it is spliced or written, as `HtmlLazy` |
 | `Html` | rendered HTML: `into_string`, `from_already_escaped`, `from_already_escaped_const` |
+| `Trusted`, `json` | code and data for [`script` and `style`](#script-and-style) |
 | `ToHtml` | what a splice `(x)` takes; implemented for strings, numbers, `Html`, ... |
 | `Output`, `display`, `DOCTYPE` | Maud's names and meaning |
 | `ids!`, `id!`, `Id`, `IdRef`, `IdRefList` | ids ([Classes, ids and id references](classes-and-ids.md)) |
@@ -190,7 +191,104 @@ assert_eq!(
 ## Splices and text
 
 Text is a string literal. `(expr)` splices any `ToHtml` value, escaped; a spliced `Html`
-is not escaped again. `@let x = ..;` binds a value inside a block.
+is not escaped again. `@let x = ..;` binds a value inside a block. In `script` and `style`
+other rules hold.
+
+## `script` and `style`
+
+A browser takes the text in `script` and `style` as code and decodes no entities in it. So a
+value directly inside them says what it is:
+
+| Value | `script` | `style` | Written as |
+|---|---|---|---|
+| a number (`u32`, `f64`, ...), a `bool` | yes | yes | itself |
+| `json(&value)`: data | yes | no | JSON (feature `json`; needs `serde::Serialize`) |
+| `Trusted(text)`: code you vouch for | yes | yes | itself, end tags escaped |
+| `Html`, `html!`, `html_lazy!` | yes | yes | its HTML |
+| a string, any other type | no | no | |
+
+```rust
+# use locksley::html;
+use locksley::{Trusted, json};
+
+const THEME: &str = "nav > a { color: teal }"; // or include_str!("theme.css")
+let (title, width) = ("Dune </script>", 120);
+let markup = html! {
+    style { (Trusted(THEME)) " .cover > img { width: " (width) "px }" }
+    script type="application/json" { (json(&[title])) }
+    script { "let title = " (json(title)) ";" }
+    script type="text/template" { p { (title) } }
+};
+assert_eq!(
+    markup.into_string(),
+    concat!(
+        "<style>nav > a { color: teal } .cover > img { width: 120px }</style>",
+        r#"<script type="application/json">["Dune \u003c\/script\u003e"]</script>"#,
+        r#"<script>let title = "Dune \u003c\/script\u003e";</script>"#,
+        r#"<script type="text/template"><p>Dune &lt;/script&gt;</p></script>"#,
+    ),
+);
+```
+
+A string does not compile, because it would run as code:
+
+```rust,compile_fail
+# use locksley::html;
+let name = "Ada";
+// error: `str` cannot be spliced directly into `script` or `style`
+let markup = html! { script { "greet(\"" (name) "\");" } };
+```
+
+- **`json`** brings the quotes of a string itself: write none around it. It panics if the
+  value does not serialize (a map with struct keys, for example); to handle that, call
+  `serde_json::to_value` first and pass its result. `<`, `>`, `&`, `'`, `/`, U+2028 and
+  U+2029 are written as JSON escapes, so a value cannot end the element or a JavaScript
+  comment.
+- **`Trusted`** is for JavaScript, JSON and CSS from your code or your files, never for text
+  from a user. A `</script`, `</style` or `</noscript` in it is written `<\/script` and so
+  on, and in a `script`, `<script` is written `<\u0073cript`: the same text in a string. Only
+  code that reads its own source (`String.raw`) sees the difference. `Trusted` compiles
+  nowhere else; HTML you vouch for is `Html::from_already_escaped`.
+- **A string in a stylesheet:** set a custom property on an element,
+  `div style={ "--accent: " (color) } {}`, and use `var(--accent)` in the CSS. The value is
+  still CSS: check it if it comes from a user.
+- **Literals** are written as they are. One with an end tag, or in a `script` with `<!--` or
+  `<script`, is an error that shows the escaped form.
+- **Nested elements and templates** are HTML, with HTML's escaping, as in the
+  `text/template` above.
+- **`script;` and `style;`** do not compile, since they write no end tag: `script src="/app.js" {}`.
+- In an `svg` or `math` of the same template the browser does decode entities, so literals
+  and `Trusted` are escaped as HTML there (not in `foreignObject`, `desc` and `title`, whose
+  content is HTML again). The accepted values are the same. Put no `script` or `style` in
+  MathML: Locksley applies SVG's three exceptions there too (`math { desc { style { .. } } }`,
+  `math { svg { title { style { .. } } } }`), while the browser reads tags in such code, and it
+  escapes the code in `mtext` and the like, where the browser decodes nothing.
+
+### What the compiler does not catch
+
+These compile and are probably mistakes:
+
+- **Quotes around `json`:** `"let x = \"" (json(name)) "\";"` ends the string at once, and
+  the value runs as code. In a template literal (backticks) a `${..}` in the value runs.
+  Write `"let x = " (json(name)) ";"`.
+- **`json` in a regular expression literal:** a `[` in the value makes your closing `/` part
+  of the expression. Write `"new RegExp(" (json(pattern)) ")"`, with a pattern that is yours.
+- **`Trusted` around text that is not yours:** `Trusted(format!(..))`, `Trusted(&user.css)`.
+- **`(html! { (name) })` as code:** the text runs as code, HTML-escaped or not. Use
+  `json(name)`.
+- **`Html::from_already_escaped` as code:** an end tag in it ends the element. Use `Trusted`.
+- **`Trusted` in `script type="text/template"`:** its escapes are JavaScript's, not HTML's.
+  Use a nested element or `html!`.
+- **A `script` in a `script`, or a `style` in a `style`:** the inner end tag ends the outer
+  element.
+- **A tag split over two `Trusted` values or two literals** (`"</" "script>"`): each piece is
+  checked alone.
+- **A float in a `script`:** an infinite one is written `inf` or `-inf`, which is not a JavaScript
+  number.
+  `json` writes `null`.
+- **A template with a `script` or `style`, spliced into an `svg` or `math` of another
+  template:** the browser reads tags in its code there, such as the `<a` in `i<a`. Write
+  the `svg` in the same template.
 
 ## Control flow
 
