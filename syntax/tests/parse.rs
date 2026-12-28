@@ -8,6 +8,7 @@ use locksley_syntax::{
         HtmlNameFragment, HtmlNameOrMarkup, IdFragment, IdRefItem, IdRefValue, IfOrBlock, Markup,
         NoElement,
     },
+    js::{self, JsStmt},
     parse_str, parse_tokens, print,
 };
 use proc_macro2::{Delimiter, Group};
@@ -988,6 +989,204 @@ fn recovery_resumes_after_the_failed_markup() {
         kinds,
         ["error", "element", "error", "element", "error", "element"]
     );
+}
+
+fn named_type(attr: &Attribute) -> &AttributeType {
+    match attr {
+        Attribute::Named { attr_type, .. } => attr_type,
+        other => panic!("expected a named attribute, got {other:?}"),
+    }
+}
+
+/// `!` marks the leftover token. `syn` alone reports it only at the end of the input.
+#[test]
+fn leftover_tokens_inside_rust_code_stay_local() {
+    for failed in [
+        // Togglers and optional attributes, directly and in an index.
+        "p.x[a !] { }",
+        "p.x[a[b !]] { }",
+        "p hidden[a !];",
+        "p hidden[a[b !]];",
+        "p title=[a !] { }",
+        "p title=[a[b !]] { }",
+        // Splices.
+        "(a[b !]);",
+        "(a[b[c !]]);",
+        "(f(a[b !], c));",
+        "(a[(b)][c !].d);",
+        "(x as [T; n !]);",
+        "p title=(a[b !]) { }",
+        "p #(a[b !]) { }",
+        "p #row-(a[b !]) { }",
+        "p for=#(a[b !]) { }",
+        "p aria-describedby=(#a #(b[c !])) { }",
+        // Control flow heads.
+        "@if a[b !] { } @else { }",
+        "@for x in a[b !] { }",
+        "@for (const { a[b !] }, d) in x { }",
+        "@while a[b !] { }",
+        "@match a[b !] { _ => { } }",
+        "@match a { _ if b[c !] => { } }",
+        "@match a { S { b: const { c[d !] } } => { } }",
+        "@let x = a[b !];",
+    ] {
+        for template in [
+            format!(r#"p {{ "before" }} {failed} p {{ "after" }}"#),
+            format!(r#"div {{ p {{ "before" }} {failed} p {{ "after" }} }}"#),
+        ] {
+            let source = template.replace('!', "extra");
+            let at = template.find('!').expect("marked");
+            let parsed = parse(&source);
+            assert_eq!(print(&parsed.template), source);
+            assert_eq!(
+                unique_diagnostics(&parsed),
+                [(
+                    "unexpected token, expected `]`".to_owned(),
+                    at..at + "extra".len()
+                )],
+                "{source}"
+            );
+            let mut markups = parsed.template.markups.markups;
+            if markups.len() == 1 {
+                let ElementBody::Block(block) = element(only(markups)).body else {
+                    panic!("expected a block for {source}");
+                };
+                markups = block.markups.markups;
+            }
+            let [Markup::Element(_), Markup::Error(error), Markup::Element(_)] = markups.as_slice()
+            else {
+                panic!("expected an error node between two elements for {source}: {markups:?}");
+            };
+            assert_eq!(error.text, Some(failed.replace('!', "extra")));
+        }
+    }
+}
+
+#[test]
+fn a_leftover_token_in_an_index_keeps_the_markup_before() {
+    let source = r#"p { "x" } (a[b c])"#;
+    let parsed = parse(source);
+    assert_eq!(print(&parsed.template), source);
+    assert_eq!(
+        unique_diagnostics(&parsed),
+        [("unexpected token, expected `]`".to_owned(), 15..16)]
+    );
+    let markups = parsed.template.markups.markups;
+    assert!(matches!(
+        markups.as_slice(),
+        [Markup::Element(_), Markup::Error(_)]
+    ));
+
+    let parsed = parse_tokens(quote! { p { "x" } (a[b c]) });
+    assert_eq!(
+        messages(&parsed.diagnostics),
+        ["unexpected token, expected `]`"]
+    );
+    assert_eq!(parsed.template.markups.markups.len(), 2);
+}
+
+#[test]
+fn leftover_tokens_inside_rust_code_stay_in_their_js_statement() {
+    for failed in [
+        "@f((a[b c]))",
+        "$(a[b c]) = 1",
+        "@post(R[b c])",
+        "@f(#(a[b c]))",
+        "@f(#row-(a[b c]))",
+        "@f(x.g::<[u8; b c]>())",
+        // An error in the body of an `if` fails the whole `if`.
+        "if $a { $b = 1; @f((a[b c])) }",
+    ] {
+        let source = format!("p data-on:click=js!{{ $a = 1; {failed}; $b = 2 }} {{ }}");
+        let parsed = parse(&source);
+        assert_eq!(print(&parsed.template), source);
+        let at = source.find("c]").expect("the leftover token");
+        assert_eq!(
+            unique_diagnostics(&parsed),
+            [("unexpected token, expected `]`".to_owned(), at..at + 1)]
+        );
+        let p = element(only(parsed.template.markups.markups));
+        let [
+            Attribute::Named {
+                attr_type: AttributeType::Js { js, .. },
+                ..
+            },
+        ] = p.attrs.as_slice()
+        else {
+            panic!("expected one `js!` attribute for {source}");
+        };
+        let failed: Vec<bool> = js
+            .block
+            .stmts
+            .iter()
+            .map(|item| matches!(item.stmt, JsStmt::Error(_)))
+            .collect();
+        assert_eq!(failed, [false, true, false], "{source}");
+    }
+
+    // The body of a standalone `js!`.
+    let parsed = js::parse_tokens(quote! { $a = 1; @f((a[b c])); $b = 2 });
+    assert_eq!(
+        messages(&parsed.diagnostics),
+        ["unexpected token, expected `]`"]
+    );
+    assert_eq!(parsed.block.stmts.len(), 3);
+}
+
+/// The tokens of a macro call are not leftover tokens, also when a leftover elsewhere
+/// makes the parser look for them.
+#[test]
+fn macro_bodies_next_to_a_leftover_token_are_valid() {
+    for source in ["(m!(a b)) (x[y z])", "(vec![a; n]) (x[y z])"] {
+        let parsed = parse(source);
+        assert_eq!(print(&parsed.template), source);
+        let at = source.find("z]").expect("the leftover token");
+        assert_eq!(
+            unique_diagnostics(&parsed),
+            [("unexpected token, expected `]`".to_owned(), at..at + 1)]
+        );
+        assert!(matches!(
+            parsed.template.markups.markups.as_slice(),
+            [Markup::Splice { .. }, Markup::Error(_)]
+        ));
+    }
+}
+
+#[test]
+fn leftover_tokens_in_js_and_in_the_template_are_both_reported() {
+    let source = "p data-on:click=js!{ @f((a[b c])) } { (x[y z]) }";
+    let parsed = parse(source);
+    assert_eq!(print(&parsed.template), source);
+    let message = "unexpected token, expected `]`".to_owned();
+    assert_eq!(
+        unique_diagnostics(&parsed),
+        [(message.clone(), 29..30), (message, 43..44)]
+    );
+    let p = element(only(parsed.template.markups.markups));
+    let AttributeType::Js { js, .. } = named_type(&p.attrs[0]) else {
+        panic!("expected a `js!` value");
+    };
+    assert!(matches!(
+        only(js.block.stmts.clone()).stmt,
+        JsStmt::Error(_)
+    ));
+    let ElementBody::Block(block) = p.body else {
+        panic!("expected a block");
+    };
+    assert!(matches!(only(block.markups.markups), Markup::Error(_)));
+}
+
+#[test]
+fn a_failed_parse_does_not_affect_the_next_one() {
+    fn valid() -> String {
+        let parsed = parse_tokens(quote! { p.x[a[b]] { (m!(a b)) (f(c[d])) } });
+        assert!(parsed.diagnostics.is_empty());
+        format!("{:?}", parsed.template)
+    }
+    let fresh = std::thread::spawn(valid).join().expect("parses");
+    let failed = parse_tokens(quote! { (x[y z]) });
+    assert_eq!(failed.diagnostics.len(), 1);
+    assert_eq!(valid(), fresh);
 }
 
 #[test]
