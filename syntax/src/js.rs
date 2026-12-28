@@ -23,7 +23,8 @@
 //!            | "(" expr ")"                     -- any Rust expression
 //!            | rust-chain                       -- `person.id.0`, `POP`, `x.to_string()`
 //! id-name    = name ("-" (name | "(" expr ")"))*  -- `page-title`; with a hole `(expr)`
-//!                                                 -- an id family, `user-(id)-access`
+//!                                                 -- an id family, `user-(id)-access`;
+//!                                                 -- a `:` ends the name
 //! ```
 //!
 //! `(` `)` are never JavaScript grouping, they are always Rust. A chain that starts with
@@ -54,10 +55,10 @@ use syn::{
 };
 
 use crate::{
-    ast::{Delim, ErrorNode, IdRefItem, IdRefValue, Rust, Tok},
+    ast::{Delim, ErrorNode, HtmlName, IdName, IdRefItem, IdRefValue, Rust, Tok},
     diagnostic::Diagnostic,
     names::{self, NameKind},
-    parse::DiagnosticParse,
+    parse::{DiagnosticParse, js_id},
     walk::{Visit, Walk, span_range},
 };
 
@@ -590,7 +591,13 @@ impl DiagnosticParse for JsBlock {
                 if fork.is_empty() || fork.peek(Token![;]) || matches!(stmt, JsStmt::If(_)) {
                     Ok(stmt)
                 } else {
-                    Err(unexpected_after_statement(&fork))
+                    Err(match &stmt {
+                        JsStmt::Expr(value) | JsStmt::Assign { value, .. } => {
+                            colon_after_id(&fork, value)
+                        }
+                        _ => None,
+                    }
+                    .unwrap_or_else(|| unexpected_after_statement(&fork)))
                 }
             });
             let stmt = match parsed {
@@ -629,6 +636,55 @@ fn skip_statement(input: ParseStream, reached: Cursor) -> syn::Result<ErrorNode>
         trivia: String::new(),
         text: None,
     })
+}
+
+/// The error for an unquoted id with a `:` (`#a:b`), which ends at the `:` in `js!`: the
+/// input is at a `:` that no conditional takes, and `value` is what precedes it.
+fn colon_after_id(input: ParseStream, value: &JsExpr) -> Option<Error> {
+    if !input.peek(Token![:]) {
+        return None;
+    }
+    if let Some(name) = last_id(value) {
+        let fork = input.fork();
+        fork.parse::<Token![:]>().ok()?;
+        let rest = HtmlName::diagnostic_parse(&fork, &mut Vec::new()).ok()?;
+        let text = format!("{name}:{rest}");
+        return Some(error(
+            names::first_span_of_id(name),
+            format!("id name `{text}` cannot be checked"),
+            &[
+                names::ID_RULE_HELP,
+                &format!(
+                    "for a name outside that rule write `{}` (unchecked)",
+                    names::quoted("#", &text)
+                ),
+            ],
+        ));
+    }
+    // `$open ? #a:b : #c`: the first `:` ended the first branch.
+    if let JsExpr::Ternary(ternary) = value
+        && last_id(&ternary.then).is_some()
+    {
+        return Some(error(
+            next_span(input),
+            "a second `:` in `cond ? a : b`",
+            &["an id that contains `:` is written quoted: `# \"a:b\"` (unchecked)"],
+        ));
+    }
+    None
+}
+
+/// The name of the id without holes that `value` ends with.
+fn last_id(value: &JsExpr) -> Option<&IdName> {
+    match value {
+        JsExpr::Id(IdRefItem {
+            value: IdRefValue::Name(name),
+            ..
+        }) if !name.has_holes() => Some(name),
+        JsExpr::Binary(binary) => last_id(&binary.right),
+        JsExpr::Ternary(ternary) => last_id(&ternary.otherwise),
+        _ => None,
+    }
 }
 
 /// The error for a token after a complete statement.
@@ -696,11 +752,13 @@ fn js_if(input: ParseStream) -> syn::Result<JsIf> {
     let if_token = tok(input)?;
     let cond = value(input)?;
     if !input.peek(Brace) {
-        return Err(error(
-            next_span(input),
-            "expected `{` after the condition of `if`",
-            &["write `if cond { .. }`"],
-        ));
+        return Err(colon_after_id(input, &cond).unwrap_or_else(|| {
+            error(
+                next_span(input),
+                "expected `{` after the condition of `if`",
+                &["write `if cond { .. }`"],
+            )
+        }));
     }
     let then_branch = braced(input)?;
     let else_branch = if input.peek(Token![else]) {
@@ -929,12 +987,13 @@ fn args(input: ParseStream) -> syn::Result<JsArgs> {
 fn values(input: ParseStream) -> syn::Result<Punctuated<JsExpr, Tok<Comma>>> {
     let mut list = Punctuated::new();
     while !input.is_empty() {
-        list.push_value(value(input)?);
+        let item = value(input)?;
+        if !input.is_empty() && !input.peek(Token![,]) {
+            return Err(colon_after_id(input, &item).unwrap_or_else(|| unexpected_in_value(input)));
+        }
+        list.push_value(item);
         if input.is_empty() {
             break;
-        }
-        if !input.peek(Token![,]) {
-            return Err(unexpected_in_value(input));
         }
         list.push_punct(tok(input)?);
     }
@@ -1219,7 +1278,7 @@ fn id(input: ParseStream) -> syn::Result<IdRefItem> {
         ));
     }
     let mut diagnostics = Vec::new();
-    let item = IdRefItem::diagnostic_parse(input, &mut diagnostics)?;
+    let item = js_id(input, &mut diagnostics)?;
     match combine(diagnostics) {
         Some(error) => Err(error),
         None => Ok(item),
@@ -1943,6 +2002,13 @@ mod tests {
             "#user-(user)-access == $menu_from",
             "@focusId(#row-(level.key())-(task))",
             "$pop == # a-(1)-(2)",
+            "$open ? #row : #other",
+            "$open?#row:#other",
+            "$open ? #row-(task) : #row-(task)-more",
+            "$a ? $b ? #x : #y : #z",
+            "$open ? # \"a:b\" : # \"c:d\"",
+            "@focusId($open ? #row : #other)",
+            "$open ? # \"row\" : \"\"",
         ] {
             assert_eq!(messages(source), Vec::<String>::new(), "{source}");
         }
@@ -2000,6 +2066,28 @@ mod tests {
                 "#Task-(1) == $a",
                 "id family name `Task-(1)` cannot be checked",
             ),
+            ("#a:b", "id name `a:b` cannot be checked"),
+            ("#a::b", "id name `a::b` cannot be checked"),
+            ("$x = #a:b-c", "id name `a:b-c` cannot be checked"),
+            ("@focusId(#a:b)", "id name `a:b` cannot be checked"),
+            (
+                "if $x == #a:b { el.focus() }",
+                "id name `a:b` cannot be checked",
+            ),
+            ("$open ? #a : #b:c", "id name `b:c` cannot be checked"),
+            ("$open ? #a:b : #c", "a second `:` in `cond ? a : b`"),
+            ("$a : $b", "expected `;` between statements in `js!`"),
+            ("@focusId(a : 1)", "expected `,` or `)`"),
+            (
+                "$open ? #row-",
+                "unexpected end of input, expected a name or a hole `(expr)` after the `-` of an id",
+            ),
+            (
+                "$open ? #row- : #other",
+                "expected a name or a hole `(expr)` after the `-` of an id",
+            ),
+            ("$open ? #row", "expected `:` in `cond ? a : b`"),
+            ("$open ? #row::x", "expected `:` in `cond ? a : b`"),
         ] {
             let found = messages(source);
             assert!(
@@ -2007,6 +2095,26 @@ mod tests {
                 "{source}: {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_colon_ends_an_id_name() {
+        let parsed = parse("$open ? #row-(task) : #other");
+        let [item] = parsed.block.stmts.as_slice() else {
+            panic!("one statement");
+        };
+        let JsStmt::Expr(JsExpr::Ternary(ternary)) = &item.stmt else {
+            panic!("a conditional: {:?}", item.stmt);
+        };
+        let name = |expr: &JsExpr| match expr {
+            JsExpr::Id(IdRefItem {
+                value: IdRefValue::Name(name),
+                ..
+            }) => name.to_string(),
+            other => panic!("an id: {other:?}"),
+        };
+        assert_eq!(name(&ternary.then), "row-(task)");
+        assert_eq!(name(&ternary.otherwise), "other");
     }
 
     #[test]

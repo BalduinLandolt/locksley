@@ -620,38 +620,71 @@ impl DiagnosticParse for HtmlName {
 }
 
 impl DiagnosticParse for IdName {
-    /// An id name: fragments separated by `-` (or `:`, which the check reports), where a
-    /// `-` may be followed by a hole in parentheses (an id family, `task-(id)`).
+    /// An id name in a template or in `id!`: a `:` continues the name, and the check
+    /// reports it.
     fn diagnostic_parse(
         input: ParseStream,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> syn::Result<Self> {
-        let mut name = Punctuated::new();
-        loop {
-            // A hole only follows a `-`, never starts a name (`#(expr)` is a splice).
-            let fragment = if !name.is_empty() && input.peek(Paren) {
-                IdFragment::Hole(id_hole(input)?)
-            } else {
-                IdFragment::Name(input.diagnostic_parse(diagnostics)?)
-            };
-            let hole = matches!(fragment, IdFragment::Hole(_));
-            name.push_value(fragment);
-            if hole && input.peek(Paren) {
-                // Two holes side by side would render ambiguously (`1` `23` and `12` `3`).
-                // `id!` rewrites the form in the example (`parse_id_name`).
-                let so_far = IdName { name: name.clone() };
-                return Err(input.error(format!(
-                    "holes of an id family are separated by `-`: write `#{so_far}-(..)`"
-                )));
-            }
-            if input.peek(Minus) || input.peek(Colon) {
-                name.push_punct(input.diagnostic_parse(diagnostics)?);
-            } else {
-                break;
-            }
-        }
-        Ok(Self { name })
+        id_name(input, diagnostics, true)
     }
+}
+
+/// Parses an id name: fragments separated by `-` (or `:`, with `colons`), where a `-` may
+/// be followed by a hole in parentheses (an id family, `task-(id)`).
+///
+/// No unquoted id with a `:` passes the check, so `colons` only decides which error such a
+/// name gets, and whether a `:` after an id is left for the caller.
+fn id_name(
+    input: ParseStream,
+    diagnostics: &mut Vec<Diagnostic>,
+    colons: bool,
+) -> syn::Result<IdName> {
+    let mut name = Punctuated::new();
+    loop {
+        // A hole only follows a `-`, never starts a name (`#(expr)` is a splice).
+        let fragment = if !name.is_empty() && input.peek(Paren) {
+            IdFragment::Hole(id_hole(input)?)
+        } else if !colons && !name.is_empty() && (input.is_empty() || input.peek(Colon)) {
+            // An `HtmlNameFragment` may be empty before a `:`, but here the `:` is not part
+            // of the name.
+            return Err(input.error("expected a name or a hole `(expr)` after the `-` of an id"));
+        } else {
+            IdFragment::Name(input.diagnostic_parse(diagnostics)?)
+        };
+        let hole = matches!(fragment, IdFragment::Hole(_));
+        name.push_value(fragment);
+        if hole && input.peek(Paren) {
+            // Two holes side by side would render ambiguously (`1` `23` and `12` `3`).
+            // `id!` rewrites the form in the example (`parse_id_name`).
+            let so_far = IdName { name: name.clone() };
+            return Err(input.error(format!(
+                "holes of an id family are separated by `-`: write `#{so_far}-(..)`"
+            )));
+        }
+        if input.peek(Minus) || (colons && input.peek(Colon)) {
+            name.push_punct(input.diagnostic_parse(diagnostics)?);
+        } else {
+            break;
+        }
+    }
+    Ok(IdName { name })
+}
+
+/// Parses an id in `js!`: `#name`, `# "name"` or `#(expr)`. A `:` ends the name, because it
+/// separates the branches of a conditional (`$open ? #row : #other`).
+pub(crate) fn js_id(
+    input: ParseStream,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> syn::Result<IdRefItem> {
+    Ok(IdRefItem {
+        pound: tok(input)?,
+        value: if input.peek(Paren) {
+            input.diagnostic_parse(diagnostics)?
+        } else {
+            IdRefValue::Name(id_name(input, diagnostics, false)?)
+        },
+    })
 }
 
 /// A hole of an id family: `(expr)`, or an empty `()` that the check reports.

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 mod id {
     locksley::ids! {
         notif-bell,
+        page-title,
         row-more-(i64),
         user-(i64)-access,
         row-(&'static str)-(i64),
@@ -414,6 +415,28 @@ fn id_families() {
     assert_eq!(
         text(js! { $menu_from = trigger }),
         r#"$menu_from = "row-more-12""#
+    );
+}
+
+#[test]
+fn ids_in_conditionals() {
+    let task = 12;
+    assert_eq!(
+        text(js! { $open ? #notif-bell : #page-title }),
+        r#"$open ? "notif-bell" : "page-title""#
+    );
+    assert_eq!(
+        text(js! { $open ? #row-more-(task) : # "a:b" }),
+        r#"$open ? "row-more-12" : "a:b""#
+    );
+    assert_eq!(
+        text(js! { $open ? # "a:b" : #notif-bell }),
+        r#"$open ? "a:b" : "notif-bell""#
+    );
+    assert_eq!(
+        html! { p data-attr:aria-controls=js!{ $open ? #notif-bell : #page-title } {} }
+            .into_string(),
+        r#"<p data-attr:aria-controls="$open ? &quot;notif-bell&quot; : &quot;page-title&quot;"></p>"#
     );
 }
 

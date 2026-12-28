@@ -96,6 +96,11 @@ fn id_families_print_glued() {
         "html! {\n    button data-on:click=js!{ @focusId(#user - (id) - access) } {}\n}\n",
         "html! {\n    button data-on:click=js!{ @focusId(#user-(id)-access) } {}\n}\n",
     );
+    // Before the `:` of a conditional.
+    assert_fmt(
+        "html! {\n    p data-attr:aria-controls=js!{ $open?#row:#other - (id) } {}\n}\n",
+        "html! {\n    p data-attr:aria-controls=js!{ $open ? #row : #other-(id) } {}\n}\n",
+    );
     // In a wrapped head, and in a list that does not fit.
     let input = "html! {\n    button #row - (level.key()) - (task) data-on:click=(a_long_handler_name) aria-describedby=(#hint #price-desc-(key)) { \"x\" }\n}\n";
     let expected = "html! {\n    button #row-(level.key())-(task)\n        data-on:click=(a_long_handler_name)\n        aria-describedby=(#hint #price-desc-(key))\n    {\n        \"x\"\n    }\n}\n";
