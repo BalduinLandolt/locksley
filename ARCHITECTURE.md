@@ -73,7 +73,8 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   (modules `evt`, `el`, `string`), `Signal`, `Call`, `Route`, `export_arity` (the scan
   behind `js_stubs!`).
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check;
-  `joins.rs`: the glued tokens that only rustc's lexer rejects.
+  `joins.rs`: the glued tokens that only rustc's lexer rejects; `comments.rs`: what
+  whitespace and a comment are.
 
 Where to change X:
 
@@ -158,6 +159,9 @@ Where to change X:
   compared: the printer changes it, and the parse check catches a change that matters.
   `joins.rs` repeats rules of the printer's `Code::push` on purpose, so that a mistake in
   one shows in the other.
+- Whitespace between tokens is what Rust treats as such, `comments::is_whitespace`, never
+  `char::is_whitespace`. The fallback lexer also skips characters like U+00A0; a template
+  with one is reported.
 - Attribute values are text: every splice inside a named attribute's value, a class
   splice and an element id (`#(expr)`, `#{ .. }`) goes through `macro_private::attr_text`
   (bound `AttributeValue`, `Display`), never `render_to!`; `#(expr)` also goes through

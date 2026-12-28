@@ -615,6 +615,59 @@ fn numbers_and_dots_in_js() {
 }
 
 #[test]
+fn whitespace_is_what_rust_treats_as_whitespace() {
+    for c in "\u{b}\u{c}\u{85}\u{200e}\u{200f}\u{2028}\u{2029}".chars() {
+        assert_fmt_line(&format!("p{c}{{ \"a\"{c}}}{c}"), "p { \"a\" }");
+        assert_fmt_line(&format!("p {{ \"{c}\" }}"), &format!("p {{ \"{c}\" }}"));
+    }
+}
+
+#[test]
+fn unusual_whitespace_at_the_end_of_a_comment_is_kept() {
+    for c in ['\u{a0}', '\u{3000}', '\u{200e}', '\u{200f}', '\u{2028}'] {
+        assert_fmt(
+            &format!("html! {{\n    p  {{}} // a{c}  \n}}\n"),
+            &format!("html! {{\n    p {{}} // a{c}\n}}\n"),
+        );
+    }
+}
+
+#[test]
+fn characters_that_are_no_whitespace_in_rust_are_reported() {
+    // `char::is_whitespace` accepts these and `proc-macro2` skips them; rustc does not.
+    for c in ['\u{a0}', '\u{1680}', '\u{2003}', '\u{202f}', '\u{3000}'] {
+        for line in [
+            format!("p  /* c */{c}{{ \"a\" }}"),
+            format!("p  {{ (f({c}x)) }}"),
+        ] {
+            let input = format!("html! {{\n    {line}\n}}\n");
+            let formatted = format_file(&input, &Options::default()).expect("lexes");
+            assert_eq!(formatted.output, input);
+            let [problem] = &formatted.problems[..] else {
+                panic!("{:?}", formatted.problems);
+            };
+            let column = 5 + line
+                .chars()
+                .position(|other| other == c)
+                .expect("in the line");
+            assert_eq!((problem.line, problem.column), (2, column));
+            assert_eq!(
+                problem.message,
+                format!(
+                    "U+{:04X} is not whitespace in Rust; the template is left unchanged",
+                    u32::from(c)
+                )
+            );
+        }
+        // Text is no trivia.
+        assert_fmt_line(
+            &format!("p  {{ \"{c}\" }} /* {c} */"),
+            &format!("p {{ \"{c}\" }} /* {c} */"),
+        );
+    }
+}
+
+#[test]
 fn files_that_cannot_be_formatted() {
     let options = Options::default();
     assert_eq!(
