@@ -17,7 +17,8 @@ user string runs as code.
   modifiers and their tags. Names are unquoted and lowercase; modifiers need no quotes.
   Unknown `data-*` names are errors. Non-Datastar data attributes are written quoted
   (`"data-theme"=(..)`), which is also the escape hatch for Datastar names Locksley
-  does not know (Pro attributes, own plugins, a newer Datastar).
+  does not know (Pro attributes, own plugins, a newer Datastar). One part of a name can be
+  quoted on its own: the property of `data-bind`'s `__prop` (0011).
 - The table lives only in `locksley_syntax::datastar` (`DATASTAR`). A test compares it
   with facts extracted from the Datastar release bundle (`just datastar-extract`).
 - Values are typed: each attribute has a value kind with a trait (`StatementValue`,
