@@ -40,7 +40,10 @@
               pkgs.cargo-nextest
               pkgs.cargo-deny
               pkgs.mdbook
-            ];
+              pkgs.firefox
+            ]
+            # nixpkgs has no Chromium for darwin.
+            ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.chromium;
           };
         }
       );
