@@ -73,8 +73,8 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
 - **`srcdoc`** renders like an element body and is then escaped for the attribute: text
   is escaped twice, `Html` once.
 - **Not rules:** `style` (any text); quoted Datastar names (the escape hatch, a later
-  lint); the CSP nonce (dropped); splices inside `script` and `style` (a later lint and
-  context escaping).
+  lint); the CSP nonce (dropped); splices inside `script` and `style`
+  (decided in [0015](0015-raw-text.md)).
 
 ## Consequences
 

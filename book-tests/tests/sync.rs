@@ -17,10 +17,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The right forms of "Maud and HTML habits", "Id references" and "Quoted escape
-/// hatches", and the wrong forms of those tables marked as conventions.
+/// The right forms of "Maud and HTML habits", "`script` and `style`", "Id references" and
+/// "Quoted escape hatches", and the wrong forms of those tables marked as conventions.
 mod rules {
-    use locksley::{Html, Id, html};
+    use locksley::{Html, Id, Trusted, html, json};
+
+    const CSS: &str = "a > b {}";
 
     mod id {
         locksley::ids! { new-title, books, books-title, books-hint, title-hint, legacy, book-(u32) }
@@ -52,6 +54,7 @@ mod rules {
         let theme = "dark";
         let text = "Note";
         let id = number;
+        let name = "Dune";
         html! {
             p #book-(id) {}
             div.book-list {}
@@ -84,10 +87,15 @@ mod rules {
             a href="/books" {}
             a href=(page) {}
             iframe srcdoc=(html! { p { "Hi" } }) {}
+            script { "let x = " (json(name)) ";" }
+            style { (Trusted(CSS)) }
+            script { r"let x = '<\/script>';" }
+            script src="/app.js" {}
         }
     }
 
     pub fn conventions(open: bool) -> Html {
+        let name = "Dune";
         html! {
             div.(if open { class::OPEN } else { class::CLOSED }) {}
             p #(Id::new("legacy")) {}
@@ -96,6 +104,7 @@ mod rules {
             button "data-on:click"="save()" {}
             button onclick="history.back()" {}
             iframe srcdoc="<p>Hi</p>" {}
+            script { "let x = \"" (json(name)) "\";" }
         }
     }
 
@@ -249,6 +258,10 @@ fn forms_render() {
     ));
     assert!(html.contains(r#"<div class="md:flex"></div><p id="Legacy-Note"></p>"#));
     assert!(html.contains(r#"<html data-theme="dark"></html>"#));
+    assert!(html.contains(concat!(
+        r#"<script>let x = "Dune";</script><style>a > b {}</style>"#,
+        r"<script>let x = '<\/script>';</script>"
+    )));
     let conventions = rules::conventions(true).into_string();
     assert!(conventions.starts_with(r#"<div class="open"></div><p id="legacy"></p>"#));
 

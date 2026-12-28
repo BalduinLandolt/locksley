@@ -231,7 +231,7 @@ change, and listed in the registry from then on.
 | `id_family_overlap` | id families | two families in one `ids!` that can render the same id | warn |
 | `url_from_string` | value checks | a non-literal, non-route value in `href`, `src`, `action`, `formaction`, `xlink:href` | warn |
 | `inline_handler` | value checks | a literal event handler attribute value (`onclick="..."`) | warn |
-| `script_style_splice` (working name) | value checks | a splice inside `<script>` or `<style>` | warn |
+| `script_style_splice` (working name) | [0015](../decisions/0015-raw-text.md) | what compiles inside `script` and `style` and is probably a mistake: the list in the book, `reference/syntax.md`, "What the compiler does not catch" | warn |
 
 `id_from_string` and `url_from_string` are about the *type* of a spliced value, which
 the CLI cannot see. They stay syntax approximations at warn level (a string literal,

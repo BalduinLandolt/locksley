@@ -55,7 +55,8 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
   function names, the id-reference, event handler and URL attribute tables, the SVG
   animation elements and their value attributes, `value_rule` (how an attribute's value is
-  checked), the quoted attribute name rule.
+  checked), `TextContext` (how the text of an element's body is written: HTML, or raw text
+  in `script` and `style`), the quoted attribute name rule.
 - `syntax/src/url.rs`: the scheme rule for literal URLs (the compile-time copy).
 - `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
   `ARIA_BOOLEAN_STATES`, `HARMLESS_PROPERTIES` (what `data-bind` may set with `__prop`).
@@ -67,7 +68,8 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   `family.rs`: id families; `stubs.rs`: `js_stubs!` (the stub line's grammar and kinds,
   the stub's shape).
 - `locksley/src/lib.rs`: runtime and `macro_private` (the functions generated code
-  calls); `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, the members
+  calls); `raw_text.rs`: `Trusted`, `json` and `RawTextValue`, the values that go directly
+  into `script` and `style`; `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, the members
   (modules `evt`, `el`, `string`), `Signal`, `Call`, `Route`, `export_arity` (the scan
   behind `js_stubs!`).
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check.
@@ -160,6 +162,13 @@ Where to change X:
   written bytes; with `strict-values` a typed route, `js::Route`, only; `look_through` finds the route
   behind one or two references, for `js!`'s backend actions too) and `srcdoc`
   (rendered like an element body, then escaped once more by `srcdoc_end`) differ.
+- Directly in `script` and `style` (`names::TextContext`, followed by the check and by
+  codegen) a splice goes through `macro_private::raw_text` (bound `RawTextValue`: no strings,
+  no app types), and a literal is written as it is after the check (escaped in `svg` and
+  `math`). The tags that end the element or hide its end tag have two copies, kept in sync:
+  `RAW_TEXT_TAGS` in `syntax/src/check.rs` (literals) and `write_code` in
+  `locksley/src/raw_text.rs` (`Trusted`, without `<!--`).
+  `compile_fail/raw-text-values.rs` and `raw-text-literals.rs` pin the rule.
 - An unused local signal (`_name`) is reported through a private helper constant
   `local_signal_name` that only `signal::_name` uses; this relies on rustc computing
   the liveness of `_` items and only not reporting them (0013).
