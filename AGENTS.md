@@ -54,6 +54,16 @@ just datastar-extract 1.0.5  # regenerate syntax/tests/data/datastar.facts (netw
   with `TRYBUILD=overwrite` and review the diff.
 - `strict-values` changes behaviour: test both ways (`just test` does). Tests that need
   strings in `#(..)` are `cfg(not(feature = "strict-values"))`.
+- Browser behaviour that Locksley relies on is checked in both Chromium and Firefox (the dev
+  shell has both; Chromium on Linux only). Have the page write its result into the DOM and
+  `console.log` it: Chromium prints the DOM, Firefox the console. Firefox does not exit
+  by itself, so `timeout` ends it (exit code 124):
+
+  ```sh
+  chromium --headless --virtual-time-budget=5000 --dump-dom "file://$PWD/page.html"
+  p=$(mktemp -d); echo 'user_pref("devtools.console.stdout.content", true);' > "$p/user.js"
+  timeout 15 firefox --headless --no-remote --profile "$p" "file://$PWD/page.html"
+  ```
 
 ## Where things live
 
