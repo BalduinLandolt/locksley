@@ -1,5 +1,6 @@
 error: `@get` states which signals it sends
        help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
+       help: or send a form's fields and no signals: `@get(Route, form)`
        help: Datastar puts a GET's signals into the query string, which ends up in server and proxy access logs
   --> tests/compile_fail_datastar/js-actions.rs:39:20
    |
@@ -77,7 +78,7 @@ help: the trait `Route` is not implemented for `Panel`
 note: required by a bound in `locksley::js::backend`
   --> src/js.rs
    |
-   | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<Stmts> {
+   | pub fn backend<R: Route + ?Sized>(
    |                   ^^^^^ required by this bound in `backend`
 
 error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `&Panel`
@@ -92,5 +93,5 @@ error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route
 note: required by a bound in `locksley::js::backend`
   --> src/js.rs
    |
-   | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, send: Send) -> Js<Stmts> {
+   | pub fn backend<R: Route + ?Sized>(
    |                   ^^^^^ required by this bound in `backend`

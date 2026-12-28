@@ -905,21 +905,19 @@ fn js_expr<S: Sink>(sink: &mut S, expr: &JsExpr, sep: Sep) -> Result {
             sink.tok(&call.name.trivia, &call.name.token.to_string(), Sep::Tight)?;
             sink.tok(&call.paren.open_trivia, "(", Sep::Tight)?;
             match &call.args {
-                JsCallArgs::Backend { route, option } => {
+                JsCallArgs::Backend { route, options } => {
                     sink.rust(route, Sep::Tight)?;
-                    if let Some(option) = option {
+                    for option in options {
                         sink.tok(&option.comma.trivia, ",", Sep::Tight)?;
                         sink.tok(
                             &option.key.trivia,
                             &option.key.token.to_string(),
                             Sep::Space,
                         )?;
-                        sink.tok(&option.eq.trivia, "=", Sep::Space)?;
-                        sink.tok(
-                            &option.value.trivia,
-                            &option.value.token.to_string(),
-                            Sep::Space,
-                        )?;
+                        if let Some((eq, value)) = &option.value {
+                            sink.tok(&eq.trivia, "=", Sep::Space)?;
+                            js_expr(sink, value, Sep::Space)?;
+                        }
                     }
                 }
                 JsCallArgs::Function(args) => js_values(sink, args)?,

@@ -1,0 +1,142 @@
+error: `@post` has no option `contentType`
+       help: the options are `signals = all|none`, `form`, `form = #id` and `retry = auto|error|always|never`
+  --> tests/compile_fail_datastar/js-action-options.rs:19:31
+   |
+19 |     let _ = js! { @post(Save, contentType = "form") };
+   |                               ^^^^^^^^^^^
+
+error: `@post` has no option `from`
+       help: the options are `signals = all|none`, `form`, `form = #id` and `retry = auto|error|always|never`
+  --> tests/compile_fail_datastar/js-action-options.rs:20:31
+   |
+20 |     let _ = js! { @post(Save, from) };
+   |                               ^^^^
+
+error: expected an option of `@post` after `,`
+       help: the options are `signals = all|none`, `form`, `form = #id` and `retry = auto|error|always|never`
+  --> tests/compile_fail_datastar/js-action-options.rs:22:31
+   |
+22 |     let _ = js! { @post(Save, { retry: "never" }) };
+   |                               ^^^^^^^^^^^^^^^^^^
+
+error: expected an option of `@post` after `,`
+       help: the options are `signals = all|none`, `form`, `form = #id` and `retry = auto|error|always|never`
+  --> tests/compile_fail_datastar/js-action-options.rs:24:24
+   |
+24 |     let _ = js! { @post(Save,) };
+   |                        ^^^^^^^
+
+error: `@post` takes `signals = all` or `signals = none`
+       help: `all` sends every signal (Datastar's default), `none` sends none
+  --> tests/compile_fail_datastar/js-action-options.rs:26:31
+   |
+26 |     let _ = js! { @post(Save, signals = some) };
+   |                               ^^^^^^^^^^^^^^
+
+error: `@post` takes `form` or `form = #id`
+       help: `form` sends the form around the element, `form = #id` the form with that id
+  --> tests/compile_fail_datastar/js-action-options.rs:27:31
+   |
+27 |     let _ = js! { @post(Save, form = "#edit") };
+   |                               ^^^^^^^^^^^^^^
+
+error: `@post` takes `retry = auto`, `error`, `always` or `never`
+       help: `auto` (Datastar's default) repeats a request after a network error, `error` also after a 4xx or 5xx answer, `always` after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after an empty 200)
+  --> tests/compile_fail_datastar/js-action-options.rs:28:31
+   |
+28 |     let _ = js! { @post(Save, retry = sometimes) };
+   |                               ^^^^^^^^^^^^^^^^^
+
+error: `@post` takes `retry = auto`, `error`, `always` or `never`
+       help: `auto` (Datastar's default) repeats a request after a network error, `error` also after a 4xx or 5xx answer, `always` after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after an empty 200)
+  --> tests/compile_fail_datastar/js-action-options.rs:29:31
+   |
+29 |     let _ = js! { @post(Save, retry = "never") };
+   |                               ^^^^^^^^^^^^^^^
+
+error: `@post` takes `retry = auto`, `error`, `always` or `never`
+       help: `auto` (Datastar's default) repeats a request after a network error, `error` also after a 4xx or 5xx answer, `always` after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after an empty 200)
+  --> tests/compile_fail_datastar/js-action-options.rs:30:31
+   |
+30 |     let _ = js! { @post(Save, retry) };
+   |                               ^^^^^
+
+error: unexpected end of input, expected a value
+       help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
+  --> tests/compile_fail_datastar/js-action-options.rs:31:37
+   |
+31 |     let _ = js! { @post(Save, form =) };
+   |                                     ^
+
+error: `@post` sends a form or signals, not both
+       help: leave out `signals`: with `form`, Datastar sends the form's fields and no signals
+  --> tests/compile_fail_datastar/js-action-options.rs:33:37
+   |
+33 |     let _ = js! { @post(Save, form, signals = none) };
+   |                                     ^^^^^^^^^^^^^^
+
+error: `retry` is given twice
+  --> tests/compile_fail_datastar/js-action-options.rs:34:46
+   |
+34 |     let _ = js! { @post(Save, retry = never, retry = never) };
+   |                                              ^^^^^
+
+error: unexpected token in `@post(..)`
+       help: the options are `signals = all|none`, `form`, `form = #id` and `retry = auto|error|always|never`
+  --> tests/compile_fail_datastar/js-action-options.rs:36:36
+   |
+36 |     let _ = js! { @post(Save, form retry = never) };
+   |                                    ^^^^^
+
+error: `@get` states which signals it sends
+       help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
+       help: or send a form's fields and no signals: `@get(Route, form)`
+       help: Datastar puts a GET's signals into the query string, which ends up in server and proxy access logs
+  --> tests/compile_fail_datastar/js-action-options.rs:38:20
+   |
+38 |     let _ = js! { @get(Save, retry = never) };
+   |                    ^^^
+
+error: id name `Edit` cannot be checked
+       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: for a name outside that rule write `# "Edit"` (unchecked)
+  --> tests/compile_fail_datastar/js-action-options.rs:41:39
+   |
+41 |     let _ = js! { @post(Save, form = #Edit) };
+   |                                       ^^^^
+
+error: a hole holds a value: write an expression in the parentheses
+       help: write `#row-(id)`
+  --> tests/compile_fail_datastar/js-action-options.rs:42:43
+   |
+42 |     let _ = js! { @post(Save, form = #row-()) };
+   |                                           ^^
+
+error[E0425]: cannot find value `EDTI` in module `id`
+  --> tests/compile_fail_datastar/js-action-options.rs:40:39
+   |
+ 4 |     locksley::ids! { edit, row-(u32) }
+   |                      ---- similarly named constant `EDIT` defined here
+...
+40 |     let _ = js! { @post(Save, form = #edti) };
+   |                                       ^^^^
+   |
+help: a constant with a similar name exists
+   |
+40 -     let _ = js! { @post(Save, form = #edti) };
+40 +     let _ = js! { @post(Save, form = #EDIT) };
+   |
+
+error[E0308]: mismatched types
+  --> tests/compile_fail_datastar/js-action-options.rs:43:44
+   |
+43 |     let _ = js! { @post(Save, form = #row-("x")) };
+   |                                       ---  ^^^ expected `u32`, found `&str`
+   |                                       |
+   |                                       arguments to this function are incorrect
+   |
+note: function defined here
+  --> tests/compile_fail_datastar/js-action-options.rs:4:28
+   |
+ 4 |     locksley::ids! { edit, row-(u32) }
+   |                            ^^^  ---

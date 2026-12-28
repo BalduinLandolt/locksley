@@ -210,6 +210,39 @@ fn extract_facts() {
     fs::write(&path, facts.render())
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
     assert_eq!(Facts::parse(&facts.render()), facts, "the facts round-trip");
+    // The options `locksley::js::backend` writes: the names the bundle's backend actions
+    // destructure, and the words they compare with.
+    for text in [
+        "contentType:",
+        "filterSignals:{include:",
+        "===\"form\"",
+        "===\"error\"",
+        "===\"always\"",
+        "===\"never\"",
+    ] {
+        assert!(
+            bundle.contains(text) || bundle.contains(&text.replace("===", "!==")),
+            "`{text}` is not in the bundle: its backend actions take other options"
+        );
+    }
+    // The bundle has other `selector`s: this one stands before `contentType`.
+    let (before, _) = bundle.split_once("contentType:").unwrap_or_default();
+    assert!(
+        before
+            .rsplit('{')
+            .next()
+            .is_some_and(|names| names.starts_with("selector:")),
+        "the backend actions of the bundle do not take `selector`"
+    );
+    // `retry = auto` is not written, so it has to be the bundle's default.
+    assert!(
+        bundle
+            .split("retry:")
+            .skip(1)
+            .filter_map(|rest| rest.split(',').next())
+            .any(|default| default.ends_with("=\"auto\"")),
+        "`auto` is not the default of `retry` in the bundle"
+    );
 }
 
 #[test]

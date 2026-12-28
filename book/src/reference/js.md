@@ -21,7 +21,7 @@ Rust code, where it is a `locksley::js::Js<K>`.
 | `if c { .. } else if c { .. } else { .. }` | statements by condition |
 | `a; b` | a sequence of statements |
 | `evt.key`, `el.focus()`, `$title.trim()` | members from the tables below |
-| `@get(route)` `@post` `@put` `@patch` `@delete` | Datastar's backend actions with a typed route |
+| `@get(route, ..)` `@post` `@put` `@patch` `@delete` | Datastar's backend actions with a typed route and [options](#backend-actions) |
 | `@name(args)` | the app's JS function, the stub `action::name` |
 | `name`, `book.id.0`, `(expr)` | a Rust value, JSON-encoded |
 
@@ -143,9 +143,77 @@ another is parenthesised only where the operator needs it.
 `@get`, `@post`, `@put`, `@patch` and `@delete` take a `locksley::js::Route`, a type
 whose `Display` gives the path (with the feature `typed-routing`, every axum-extra
 `TypedPath`), or `&R` or `&&R` of a route `R` (dereference another pointer:
-`@post(*r)`). The route renders as a JSON string. `@get` states which signals it sends:
-`@get(route, signals = none)` or `@get(route, signals = all)`; the others send all
-signals, Datastar's default.
+`@post(*r)`). The route renders as a JSON string.
+
+Options follow the route, in any order: `@post(route, form, retry = never)`.
+
+| Option | Meaning |
+|---|---|
+| `signals = all` | send every signal (Datastar's default) except the local ones, `$_name` |
+| `signals = none` | send no signals |
+| `form` | send the fields of the form around the element, and no signals |
+| `form = #id` | send the fields of the form with that id: `#edit`, `#edit-(id)`, `# "x"` or `#(expr)` |
+| `retry = auto` | repeat the request after a network error (Datastar's default) |
+| `retry = error` | repeat it after a network error and after a 4xx or 5xx answer |
+| `retry = always` | repeat it after a network error and after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript |
+| `retry = never` | never repeat it: for a write that must not run twice |
+
+- `@get` states what it sends, `signals = ..` or `form`, because it ends up in the query
+  string and so in access logs. `@delete` uses the query string too.
+- `form` and `signals` exclude each other: Datastar sends no signals with a form.
+- `always` is for a long-lived event stream, which it opens again when it ends. Datastar
+  reads a 200 of any other or no content type as an event stream, so it also repeats an
+  action whose handler answers with an empty 200 (`()` or `StatusCode::OK` in axum). Answer
+  with 204 to end it.
+- Datastar stops after 10 repeats. Whatever `retry` says, it sends a `@get` again when a
+  tab that was hidden during the request is shown again.
+
+### A form with several submit buttons
+
+Each button carries its own action, so the routes stay typed and no `formaction` is read:
+
+```rust
+# use locksley::{html, js::Route};
+#
+# struct SaveDraft;
+# impl std::fmt::Display for SaveDraft {
+#     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("/draft") }
+# }
+# impl Route for SaveDraft {}
+# struct Publish;
+# impl std::fmt::Display for Publish {
+#     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("/publish") }
+# }
+# impl Route for Publish {}
+let markup = html! {
+    form {
+        input name="title" aria-label="Title" required;
+        button data-on:click=js!{ @post(SaveDraft, form) } { "Save draft" }
+        button data-on:click=js!{ @post(Publish, form, retry = never) } { "Publish" }
+    }
+};
+# assert_eq!(
+#     markup.into_string(),
+#     concat!(
+#         r#"<form><input name="title" aria-label="Title" required>"#,
+#         r#"<button data-on:click="@post(&quot;/draft&quot;, {contentType: &quot;form&quot;})">Save draft</button>"#,
+#         r#"<button data-on:click="@post(&quot;/publish&quot;, {contentType: &quot;form&quot;, retry: &quot;never&quot;})">Publish</button></form>"#,
+#     ),
+# );
+```
+
+- Datastar validates the form first, unless it has `novalidate`: an invalid form shows the
+  browser's messages and is not sent. In 1.0.5 a `data-indicator` signal of the button
+  then stays true, also after a later request that succeeds.
+- The clicked button's `name` and `value` are sent with the fields. The body is
+  URL-encoded, or multipart if the form has `enctype="multipart/form-data"`.
+- While it sends the form, Datastar keeps the browser from submitting it as well. That
+  covers a click that runs the action at once, on the button's own form. Write
+  `data-on:click__prevent` for any other: the action is in an `if`, the handler has
+  `__debounce`, `__delay`, `__throttle` or `__viewtransition`, `form = #id` names another
+  form, or the button has `formnovalidate`. With `__once` write `type="button"`: after the
+  first click no handler is left to prevent anything.
+- A button outside the form needs `form = #id`; its HTML attribute `form` does not count.
 
 ## App functions
 

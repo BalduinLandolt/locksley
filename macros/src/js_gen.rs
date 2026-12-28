@@ -17,10 +17,10 @@
 use std::cell::RefCell;
 
 use locksley_syntax::{
-    ast::{IdRefItem, IdRefValue},
+    ast::{HtmlName, IdRefItem, IdRefValue},
     js::{
-        self, JsBinOp, JsBlock, JsCall, JsCallArgs, JsElse, JsExpr, JsIf, JsMember, JsMode,
-        JsSignal, JsSignalTarget, JsStmt,
+        self, BackendRetry, BackendSend, JsBinOp, JsBlock, JsCall, JsCallArgs, JsElse, JsExpr,
+        JsIf, JsMember, JsMode, JsSignal, JsSignalTarget, JsStmt,
     },
     names::{self, NameKind},
 };
@@ -222,7 +222,9 @@ impl JsGenerator {
                 let signal = self.signal_ref(signal);
                 quote_spanned!(span=> ::locksley::js::signal(#signal))
             }
-            JsExpr::Id(item) => self.id(item),
+            JsExpr::Id(item) => self
+                .id(item, "lit_str", "id")
+                .unwrap_or_else(|| error(item.pound.token.span)),
             JsExpr::Lit(lit) => {
                 let span = lit.token.span();
                 match &lit.token {
@@ -291,41 +293,45 @@ impl JsGenerator {
         quote_spanned!(span=> ::locksley::js::#module::#function(#(#args),*))
     }
 
-    fn id(&self, item: &IdRefItem) -> TokenStream {
+    /// An id: a literal one goes to the runtime function `literal` as its text, any other
+    /// to `value` as a reference. `None` for an id the check reports.
+    fn id(&self, item: &IdRefItem, literal: &str, value: &str) -> Option<TokenStream> {
         let span = item.pound.token.span;
-        match &item.value {
-            IdRefValue::Name(name) => {
-                let Some(plain) = name.plain() else {
-                    // A family: the call of its function (nothing for one the check reports).
-                    return match family::call(name) {
-                        Some(call) => quote_spanned!(span=> ::locksley::js::id(&(#call))),
-                        None => error(span),
-                    };
-                };
-                let name = &plain;
-                let text = match names::classify(name) {
-                    NameKind::Checked(text) => {
-                        if let Some(constant) = names::const_name(&text) {
-                            let name_span = names::first_span(name);
-                            let constant = Ident::new(&constant, name_span);
-                            let module = Ident::new("id", name_span);
-                            self.checks.borrow_mut().extend(quote_spanned! {name_span=>
-                                const _: () = ::locksley::macro_private::check_id(#module::#constant, #text);
-                            });
-                        }
-                        text
-                    }
-                    NameKind::Quoted => name.to_string(),
-                    // Reported by the check.
-                    NameKind::Uncheckable(_) | NameKind::Mixed(_) => return error(span),
-                };
-                lit_str(&text, span)
-            }
+        let (expr, span) = match &item.value {
+            IdRefValue::Name(name) => match name.plain() {
+                Some(name) => {
+                    let text = self.literal_id(&name)?;
+                    let function = Ident::new(literal, span);
+                    return Some(quote_spanned!(span=> ::locksley::js::#function(#text)));
+                }
+                None => (family::call(name)?, span),
+            },
             IdRefValue::Splice { expr, .. } => {
-                let span = expr.node.span();
                 let expr = &expr.node;
-                quote_spanned!(span=> ::locksley::js::id(&(#expr)))
+                (quote!(#expr), expr.span())
             }
+        };
+        let function = Ident::new(value, span);
+        Some(quote_spanned!(span=> ::locksley::js::#function(&(#expr))))
+    }
+
+    /// The text of a literal id, with the `const` check of one that is declared. `None` for
+    /// a name the check reports.
+    fn literal_id(&self, name: &HtmlName) -> Option<String> {
+        match names::classify(name) {
+            NameKind::Checked(text) => {
+                if let Some(constant) = names::const_name(&text) {
+                    let span = names::first_span(name);
+                    let constant = Ident::new(&constant, span);
+                    let module = Ident::new("id", span);
+                    self.checks.borrow_mut().extend(quote_spanned! {span=>
+                        const _: () = ::locksley::macro_private::check_id(#module::#constant, #text);
+                    });
+                }
+                Some(text)
+            }
+            NameKind::Quoted => Some(name.to_string()),
+            NameKind::Uncheckable(_) | NameKind::Mixed(_) => None,
         }
     }
 
@@ -333,15 +339,30 @@ impl JsGenerator {
         let span = call.name.token.span();
         let name = call.name.token.to_string();
         match &call.args {
-            JsCallArgs::Backend { route, option } => {
-                let send = match option {
-                    Some(option) if option.value.token == "none" => "None",
-                    Some(option) if option.value.token == "all" => "All",
-                    None if name != "get" => "All",
-                    // Reported by the check.
-                    _ => return error(span),
+            JsCallArgs::Backend { route, options } => {
+                // Errors are reported by the check.
+                let Ok(options) = js::backend_options(&call.name.token, options) else {
+                    return error(span);
                 };
-                let send = Ident::new(send, span);
+                let send = match options.send {
+                    BackendSend::AllSignals => quote_spanned!(span=> All),
+                    BackendSend::NoSignals => quote_spanned!(span=> None),
+                    BackendSend::Form(None) => {
+                        quote_spanned!(span=> Form(::core::option::Option::None))
+                    }
+                    BackendSend::Form(Some(item)) => {
+                        let Some(form) = self.id(item, "form_name", "form_id") else {
+                            return error(span);
+                        };
+                        quote_spanned!(span=> Form(::core::option::Option::Some(#form)))
+                    }
+                };
+                let retry = match options.retry {
+                    BackendRetry::Auto => quote_spanned!(span=> Auto),
+                    BackendRetry::Error => quote_spanned!(span=> Error),
+                    BackendRetry::Always => quote_spanned!(span=> Always),
+                    BackendRetry::Never => quote_spanned!(span=> Never),
+                };
                 let action = match name.as_str() {
                     "get" => "Get",
                     "post" => "Post",
@@ -360,7 +381,12 @@ impl JsGenerator {
                 );
                 quote_spanned!(span=> {
                     #import
-                    ::locksley::js::backend(::locksley::js::Action::#action, #route, ::locksley::js::Send::#send)
+                    ::locksley::js::backend(
+                        ::locksley::js::Action::#action,
+                        #route,
+                        ::locksley::js::Send::#send,
+                        ::locksley::js::Retry::#retry
+                    )
                 })
             }
             JsCallArgs::Function(args) => {
