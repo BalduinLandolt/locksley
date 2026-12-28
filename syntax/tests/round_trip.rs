@@ -99,6 +99,7 @@ fn id_families_round_trip() {
         "p aria-describedby=( # hint # theme - desc - (key) ) { }",
         // `js!`.
         "p data-on:click=js!{ @focusId(#user-(user)-access) } { }",
+        "p data-attr:aria-controls=js!{ $open ? #row : #other } { }",
         "p data-on:click=js!{ @focusId( # user - (user) - access ) } { }",
         // Comments around the parts.
         "div /* a */ #task /* b */ - /* c */ (task /* d */) // e\n { }",
@@ -118,6 +119,7 @@ fn id_families_parse_without_diagnostics() {
         "label for=#row-link-(task) { }",
         "p aria-describedby=(#hint #theme-desc-(key)) { }",
         "p data-on:click=js!{ @focusId(#user-(user)-access) } { }",
+        "p data-attr:aria-controls=js!{ $open ? #row : #other } { }",
     ] {
         let parsed = parse_str(source).expect("lexes");
         assert!(

@@ -1295,3 +1295,12 @@ fn id_family_in_macro_mode() {
     let (_, diagnostics) = locksley_syntax::parse_id_name(quote!(row-(level) extra));
     assert_eq!(diagnostics.len(), 1);
 }
+
+#[test]
+fn a_colon_continues_an_id_name_outside_js() {
+    // The check reports the name; it is one id, with a help for the quoted form.
+    let el = element(only(parse_ok("div #a:b {}")));
+    assert_eq!(element_id(&el.attrs[0]), "#a:b");
+    let (_, attr_type) = only_attr_type("label for=#a:b {}");
+    assert_eq!(single(&attr_type), "#a:b");
+}
