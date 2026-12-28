@@ -145,29 +145,51 @@ fn operators(leaves: &[TokenTree]) -> Vec<usize> {
 }
 
 /// The comments of a body as (number of tokens before it, text), each comment's lines
-/// with leading and trailing whitespace trimmed. Delimiters count as tokens, so a comment
+/// with leading and trailing ASCII whitespace trimmed. Delimiters count as tokens, so a comment
 /// that moves across a token (or into or out of a group) changes the list.
 fn comments(source: &str, tokens: TokenStream) -> Vec<(usize, String)> {
-    let mut ranges = Vec::new();
-    spans(tokens, &mut ranges);
-    let mut gaps: Vec<(usize, &str)> = Vec::new();
-    let mut last = 0;
-    for (index, range) in ranges.iter().enumerate() {
-        // Overlapping spans (the tokens of a doc comment) have no gap between them.
-        if range.start >= last {
-            gaps.push((index, source.get(last..range.start).unwrap_or_default()));
-            last = range.end;
-        }
-    }
-    gaps.push((ranges.len(), source.get(last..).unwrap_or_default()));
     let mut found = Vec::new();
-    for (index, gap) in gaps {
+    for (index, _, gap) in gaps(source, tokens) {
         for comment in scan(gap).comments {
-            let lines: Vec<&str> = comment.text.lines().map(str::trim).collect();
+            let lines: Vec<&str> = comment.text.lines().map(str::trim_ascii).collect();
             found.push((index, lines.join("\n")));
         }
     }
     found
+}
+
+/// The first character between the tokens of `source` that is neither part of a comment
+/// nor whitespace in Rust, with its byte offset. `proc-macro2` lexes such text.
+pub(crate) fn stray_character(source: &str, tokens: TokenStream) -> Option<(usize, char)> {
+    gaps(source, tokens)
+        .into_iter()
+        .find_map(|(_, start, gap)| {
+            let gap = scan(gap);
+            let stray = gap.comments.iter().find(|comment| comment.is_stray())?;
+            Some((start + stray.start, stray.text.chars().next()?))
+        })
+}
+
+/// The text between the tokens of `source`: the number of tokens before it, its byte
+/// offset and the text.
+fn gaps(source: &str, tokens: TokenStream) -> Vec<(usize, usize, &str)> {
+    let mut ranges = Vec::new();
+    spans(tokens, &mut ranges);
+    let mut gaps = Vec::new();
+    let mut last = 0;
+    for (index, range) in ranges.iter().enumerate() {
+        // Overlapping spans (the tokens of a doc comment) have no gap between them.
+        if range.start >= last {
+            gaps.push((
+                index,
+                last,
+                source.get(last..range.start).unwrap_or_default(),
+            ));
+            last = range.end;
+        }
+    }
+    gaps.push((ranges.len(), last, source.get(last..).unwrap_or_default()));
+    gaps
 }
 
 fn spans(tokens: TokenStream, ranges: &mut Vec<std::ops::Range<usize>>) {
@@ -203,6 +225,10 @@ mod tests {
         );
         assert_eq!(
             check("p { /* a */ }", "p { /* b */ }"),
+            Err("the comments changed")
+        );
+        assert_eq!(
+            check("p {} // a\u{a0}\n", "p {} // a\n"),
             Err("the comments changed")
         );
         // The same comment on the other side of a token.

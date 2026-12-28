@@ -40,7 +40,9 @@ Not formatted:
 - templates indented with tabs (the printer indents with spaces), nested more than 128
   brackets deep or with more than 20000 tokens: reported and left unchanged. Outside
   templates, the file is lexed and searched without recursion, so deep nesting in
-  ordinary Rust code is no problem.
+  ordinary Rust code is no problem;
+- templates with a character between tokens that Rust does not treat as whitespace, such
+  as a no-break space (U+00A0): reported and left unchanged.
 
 ## Policy
 

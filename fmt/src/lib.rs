@@ -310,10 +310,11 @@ fn format_invocation(
 
     // The body must re-lex to the group's tokens, so the offsets are right.
     let expected = invocation.group.stream().to_string();
-    let relexed = body.parse::<proc_macro2::TokenStream>().ok();
-    if relexed.is_none_or(|tokens| tokens.to_string() != expected) {
-        return Err(internal("body offsets"));
-    }
+    let relexed = body
+        .parse::<proc_macro2::TokenStream>()
+        .ok()
+        .filter(|tokens| tokens.to_string() == expected)
+        .ok_or_else(|| internal("body offsets"))?;
 
     let line_start = source[..invocation.open]
         .rfind('\n')
@@ -342,6 +343,16 @@ fn format_invocation(
             .collect());
     }
 
+    if let Some((offset, c)) = verify::stray_character(body, relexed) {
+        return Err(vec![(
+            1 + offset,
+            format!(
+                "U+{:04X} is not whitespace in Rust; the template is left unchanged",
+                u32::from(c)
+            ),
+        )]);
+    }
+
     let after = &source[invocation.close + 1..];
     let rest_of_line = after.find('\n').map_or(after, |end| &after[..end]);
     let cx = layout::Context {
@@ -349,7 +360,10 @@ fn format_invocation(
         body_start,
         base_indent,
         open_column: source[line_start..invocation.open].chars().count(),
-        rest_of_line: rest_of_line.trim_end().chars().count(),
+        rest_of_line: rest_of_line
+            .trim_end_matches(comments::is_whitespace)
+            .chars()
+            .count(),
         multi_line: body.contains('\n'),
         max_width: options.max_width,
     };
@@ -369,7 +383,7 @@ fn format_invocation(
 /// True if a line's leading whitespace holds a tab.
 fn starts_with_tab_indent(line: &str) -> bool {
     line.chars()
-        .take_while(|c| c.is_whitespace())
+        .take_while(|c| comments::is_whitespace(*c))
         .any(|c| c == '\t')
 }
 

@@ -29,7 +29,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
 
 use crate::{
-    comments::{has_blank_line, has_comment, scan},
+    comments::{has_blank_line, has_comment, is_blank, scan},
     reindent::reindent,
 };
 
@@ -1151,8 +1151,7 @@ impl Printer<'_> {
     }
 
     fn at_line_start(&self) -> bool {
-        self.current_line()
-            .is_some_and(|line| line.trim().is_empty())
+        self.current_line().is_some_and(is_blank)
     }
 
     fn line_count(&self) -> usize {
