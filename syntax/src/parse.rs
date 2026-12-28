@@ -818,7 +818,9 @@ impl DiagnosticParse for HtmlNameFragment {
             input
                 .call(Ident::parse_any)
                 .map(|ident| Self::Ident(Tok::new(ident)))
-        } else if lookahead.peek(LitInt) {
+        } else if lookahead.peek(LitInt) && !input.peek(Minus) {
+            // `syn` reads `-` and a number as one literal without the source between them;
+            // in a name the `-` is a separator after an empty fragment.
             tok(input).map(Self::LitInt)
         } else if lookahead.peek(LitStr) {
             tok(input).map(Self::LitStr)

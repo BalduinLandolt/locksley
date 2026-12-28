@@ -802,3 +802,21 @@ fn backend_action_options_print_on_one_line() {
     let input = "html! {\n    button\n        data-on:click=js!{\n            @post(Save, /* that one */ form = #edit, retry = never)\n        } {}\n}\n";
     assert_fmt(input, input);
 }
+
+#[test]
+fn a_hyphen_before_a_number_stays_glued_in_a_name() {
+    let names = "html! {\n    p.-2px.mt--2 #row--1 data-x--2=\"a\" {}\n}\n";
+    assert_fmt(names, names);
+    assert_fmt(
+        "html! {\n    p . - 2px . mt - - 2 # row -\n- 1 data-x- - 2=\"a\" {}\n}\n",
+        names,
+    );
+    assert_fmt(
+        "html! {\n    p.mt--   /* c */   2 {}\n}\n",
+        "html! {\n    p.mt-- /* c */ 2 {}\n}\n",
+    );
+    assert_fmt(
+        "html! {\n    p #row-- // c\n    1 {}\n}\n",
+        "html! {\n    p #row-- // c\n        1 {}\n}\n",
+    );
+}

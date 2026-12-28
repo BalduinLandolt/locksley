@@ -10,6 +10,7 @@ use locksley_syntax::{
     },
     parse_str, parse_tokens, print,
 };
+use proc_macro2::{Delimiter, Group};
 use quote::quote;
 use syn::{Expr, Lit};
 
@@ -77,6 +78,26 @@ fn implicit_div_and_name_punctuation() {
     assert!(div.name.is_none());
     let svg = markups.next().expect("second element");
     assert_eq!(svg.name.expect("named").to_string(), "svg:rect-x");
+}
+
+#[test]
+fn a_hyphen_before_a_number_is_a_separator_in_names() {
+    for name in ["-2", "-2px", "a--2", "a---2px", "a:-2", "a--2-b"] {
+        let element = element(only(parse_ok(&format!(".{name} {{}}"))));
+        let [
+            Attribute::Class {
+                name: HtmlNameOrMarkup::HtmlName(parsed),
+                ..
+            },
+        ] = element.attrs.as_slice()
+        else {
+            panic!("{name}: expected one class");
+        };
+        assert_eq!(parsed.to_string(), name);
+        for fragment in &parsed.name {
+            assert!(!fragment.to_string().contains('-'), "{name}: {fragment}");
+        }
+    }
 }
 
 #[test]
@@ -1065,6 +1086,25 @@ fn void_element_slash() {
     for markup in parsed.template.markups.markups {
         assert!(matches!(element(markup).body, ElementBody::VoidSlash(_)));
     }
+}
+
+/// A `$x:literal` of a `macro_rules!` macro arrives in an invisible group.
+#[test]
+fn a_negative_number_from_a_macro_in_a_name() {
+    let minus_two = Group::new(Delimiter::None, quote!(-2));
+    let parsed = parse_tokens(quote!(.a-#minus_two;));
+    assert!(parsed.diagnostics.is_empty());
+    let element = element(only(parsed.template.markups.markups));
+    let [
+        Attribute::Class {
+            name: HtmlNameOrMarkup::HtmlName(name),
+            ..
+        },
+    ] = element.attrs.as_slice()
+    else {
+        panic!("expected one class");
+    };
+    assert_eq!(name.to_string(), "a--2");
 }
 
 #[test]
