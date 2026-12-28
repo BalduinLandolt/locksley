@@ -1402,7 +1402,8 @@ pub mod macro_private {
         url_end(output, start);
     }
 
-    /// The start of a URL attribute's value, for [`url_end`].
+    /// The start of what is checked after writing it, for [`url_end`], [`srcdoc_end`] and
+    /// [`keep_leading_newline`].
     pub fn url_start(output: &Output) -> usize {
         output.buffer.len()
     }
@@ -1419,6 +1420,16 @@ pub mod macro_private {
     pub fn srcdoc_end(output: &mut Output, start: usize) {
         let body = output.buffer.split_off(start);
         crate::escape::escape_to_string(&body, &mut output.buffer);
+    }
+
+    /// Inserts a newline at `start` if what follows it starts with a line break: the HTML
+    /// parser drops the first one.
+    // KEEP IN SYNC with `Builder::before_text` in `macros/src/generate.rs`, the compile-time
+    // copy for literals.
+    pub fn keep_leading_newline(output: &mut Output, start: usize) {
+        if matches!(output.buffer.as_bytes().get(start), Some(b'\n' | b'\r')) {
+            output.buffer.insert(start, '\n');
+        }
     }
 
     /// The value of a Datastar expression attribute (`data-on:click=(..)`, ...), escaped.
