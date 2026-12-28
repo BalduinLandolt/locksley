@@ -129,3 +129,36 @@ fn id_families_parse_without_diagnostics() {
         );
     }
 }
+
+/// `syn` parses `-` and a number as one literal, which has lost what stands between them.
+#[test]
+fn a_hyphen_before_a_number_in_a_name_round_trips() {
+    for number in ["2", "2px", "0x1f", "2.5", "2.5s", "2e3"] {
+        for gap in ["", " ", "\n", " /* c */ ", " // c\n"] {
+            let minus = format!("-{gap}{number}");
+            for source in [
+                format!("p.{minus} {{ }}"),
+                format!("p.a-{minus} {{ }}"),
+                format!("p.a-{gap}{minus}-b.c {{ }}"),
+                format!("p.a:{minus} {{ }}"),
+                format!(".a-{minus};"),
+                format!("p #{minus} {{ }}"),
+                format!("p #row-{minus} {{ }}"),
+                format!("p #row-{minus}-(x) {{ }}"),
+                format!("p #row-(x)-{minus} {{ }}"),
+                format!("label for=#row-{minus} {{ }}"),
+                format!("p aria-describedby=(#a #row-{minus}) {{ }}"),
+                format!("p {minus} {{ }}"),
+                format!("p {minus}=\"x\" {{ }}"),
+                format!("p a-{minus}=\"x\" {{ }}"),
+                format!("p data-x-{minus}=\"x\" {{ }}"),
+                format!("p data-on:x.{minus}=\"x\" {{ }}"),
+                format!("p data-on:x__debounce.{minus}=\"x\" {{ }}"),
+                format!("p data-on:click=js!{{ @focus(#row-{minus}) }} {{ }}"),
+                format!("p data-on:click=js!{{ $a = {minus} }} {{ }}"),
+            ] {
+                assert_round_trip(&source, &source);
+            }
+        }
+    }
+}
