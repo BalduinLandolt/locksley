@@ -56,6 +56,20 @@ after the first named attribute is an error that shows the reordered element (Ma
 allows any order). The rendered order is the classes, the id, then the named
 attributes. A nameless element (`.x { .. }`, `#y { .. }`) is a `div`.
 
+An HTML parser drops a line break directly after `<textarea>`, `<pre>` and `<listing>`. When
+the content of one starts with a line break, Locksley writes a newline in front of it, so the
+page keeps the line break (a `textarea` in `svg` or `math` gets none: the parser drops nothing
+there):
+
+```rust
+# use locksley::html;
+let text = "\nDear reader"; // as submitted, with a blank first line
+assert_eq!(
+    html! { textarea { (text) } }.into_string(),
+    "<textarea>\n\nDear reader</textarea>",
+);
+```
+
 ## Attributes
 
 - `name="text"`, `name=(expr)` (escaped), `name=[option]` (omitted for `None`),

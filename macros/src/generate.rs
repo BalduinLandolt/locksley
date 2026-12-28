@@ -338,7 +338,11 @@ impl Generator {
         build.push_str(">");
         if let ElementBody::Block(block) = element.body {
             self.context.set(outer.inside(&element_name));
-            self.markups(block.markups, build);
+            if outer.drops_leading_newline(&element_name) {
+                build.keep_leading_newline(|build| self.markups(block.markups, build));
+            } else {
+                self.markups(block.markups, build);
+            }
             build.push_str("</");
             self.name(&element_name, build);
             build.push_str(">");
@@ -922,6 +926,8 @@ struct Builder {
     output_ident: Ident,
     tokens: TokenStream,
     tail: String,
+    at_body_start: bool,
+    measured_bodies: Vec<Ident>,
 }
 
 impl Builder {
@@ -930,14 +936,47 @@ impl Builder {
             output_ident,
             tokens: TokenStream::new(),
             tail: String::new(),
+            at_body_start: false,
+            measured_bodies: Vec::new(),
+        }
+    }
+
+    /// Writes `body` with a newline in front if it starts with a line break.
+    // No block around the body: a `@let` in it stays in scope after the element. So the
+    // variables of nested bodies need different names.
+    fn keep_leading_newline(&mut self, body: impl FnOnce(&mut Builder)) {
+        let open = self.measured_bodies.len();
+        self.at_body_start = true;
+        body(self);
+        self.at_body_start = false;
+        if self.measured_bodies.len() > open
+            && let Some(start) = self.measured_bodies.pop()
+        {
+            let output_ident = self.output_ident.clone();
+            self.push_tokens(quote!(
+                ::locksley::macro_private::keep_leading_newline(&mut #output_ident, #start);
+            ));
+        }
+    }
+
+    // KEEP IN SYNC with `keep_leading_newline` in `locksley/src/lib.rs`, the copy for
+    // rendered values. Escaping does not change whether a text starts with a line break.
+    fn before_text(&mut self, string: &str) {
+        if !string.is_empty()
+            && std::mem::take(&mut self.at_body_start)
+            && string.starts_with(['\n', '\r'])
+        {
+            self.tail.push('\n');
         }
     }
 
     fn push_str(&mut self, string: &'static str) {
+        self.before_text(string);
         self.tail.push_str(string);
     }
 
     fn push_escaped(&mut self, string: &str) {
+        self.before_text(string);
         escape::escape_to_string(string, &mut self.tail);
     }
 
@@ -948,6 +987,17 @@ impl Builder {
 
     fn push_tokens(&mut self, tokens: TokenStream) {
         self.cut();
+        if std::mem::take(&mut self.at_body_start) {
+            let start = Ident::new(
+                &format!("__locksley_body_start_{}", self.measured_bodies.len()),
+                Span::mixed_site(),
+            );
+            let output_ident = &self.output_ident;
+            self.tokens.extend(quote!(
+                let #start = ::locksley::macro_private::url_start(&#output_ident);
+            ));
+            self.measured_bodies.push(start);
+        }
         self.tokens.extend(tokens);
     }
 

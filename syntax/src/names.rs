@@ -318,6 +318,16 @@ impl TextContext {
                 || (self.foreign && !contains(INTEGRATION_POINTS, name)),
         }
     }
+
+    /// Whether the parser drops a line break directly after the start tag of the element
+    /// `name` in this context, compared ASCII-case-insensitively.
+    // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody. In foreign
+    // content a `pre` or `listing` start tag ends it, a `textarea` is an SVG or MathML element:
+    // https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign
+    pub fn drops_leading_newline(self, name: &str) -> bool {
+        let is = |other: &str| name.eq_ignore_ascii_case(other);
+        is("pre") || is("listing") || (is("textarea") && !self.foreign)
+    }
 }
 
 /// Where the HTML tokenizer ends or rejects an attribute name, besides whitespace and
@@ -710,6 +720,26 @@ mod tests {
             inside(&["svg", "foreignobject", "svg", "style"]),
             (style, true)
         );
+    }
+
+    #[test]
+    fn leading_newline() {
+        let html = TextContext::default();
+        let svg = html.inside("svg");
+        for name in ["textarea", "TextArea", "pre", "PRE", "listing"] {
+            assert!(html.drops_leading_newline(name), "{name}");
+            assert!(
+                svg.inside("foreignObject").drops_leading_newline(name),
+                "{name}"
+            );
+        }
+        for name in ["div", "title", "r#pre", "pre-x", "xmp", "plaintext"] {
+            assert!(!html.drops_leading_newline(name), "{name}");
+        }
+        assert!(!svg.drops_leading_newline("textarea"));
+        assert!(!html.inside("math").drops_leading_newline("textarea"));
+        assert!(svg.drops_leading_newline("pre"));
+        assert!(svg.drops_leading_newline("listing"));
     }
 
     #[test]

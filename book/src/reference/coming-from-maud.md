@@ -28,6 +28,9 @@ rules on this page. In short:
 - Directly in `script` and `style`, a value is a number, a `bool`, `json(&value)` (`script`
   only), `Trusted(code)` or HTML, never a string, and literals are not escaped ([`script` and
   `style`](syntax.md#script-and-style)).
+- A line break at the start of `textarea`, `pre` and `listing` is kept: Locksley writes one more
+  newline, since the browser drops the first ([Elements](syntax.md#elements)). In Maud it is
+  lost, so remove a `"\n"` that a template writes first to make up for it.
 - With the feature `datastar`, every `data-*` name is checked against Datastar 1.0.5
   (unquoted, lowercase, Datastar's spelling), and values are typed `js!{ .. }`
   expressions, never strings. A `data-attr:` key cannot be an event handler, `srcdoc` or a
