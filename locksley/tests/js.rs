@@ -680,6 +680,32 @@ fn in_html() {
 }
 
 #[test]
+fn bound_properties() {
+    let markup = html! {
+        input data-bind__prop.value-as-number=$count;
+        details data-bind:open__prop.open__event.toggle {}
+        a data-bind:title__prop."href" {}
+        a data-bind:title-2__prop."href" {}
+        a data-bind__event.change__prop."href"=$title {}
+        a data-bind__prop."href"=(signal::title) {}
+        a "data-bind:title__prop.href" {}
+    }
+    .into_string();
+    assert_eq!(
+        markup,
+        concat!(
+            r#"<input data-bind__prop.value-as-number="count">"#,
+            r#"<details data-bind:open__prop.open__event.toggle></details>"#,
+            r#"<a data-bind:title__prop.href></a>"#,
+            r#"<a data-bind:title-2__prop.href></a>"#,
+            r#"<a data-bind__event.change__prop.href="title"></a>"#,
+            r#"<a data-bind__prop.href="title"></a>"#,
+            r#"<a data-bind:title__prop.href></a>"#,
+        )
+    );
+}
+
+#[test]
 fn spliced_values_in_html() {
     let close = js! { $pop = "" };
     let open = js! { $open };

@@ -404,6 +404,27 @@ pub fn has_quoted_fragment(name: &HtmlName) -> bool {
         .any(|fragment| matches!(fragment, HtmlNameFragment::LitStr(_)))
 }
 
+/// Whether a named attribute's name is unchecked: a quoted fragment and no [`quoted_tag`].
+///
+/// A quoted tag (`data-bind:tags__prop."selected-tags"`) leaves only that tag unchecked;
+/// other quoted parts next to it are errors of the table check.
+pub fn is_unchecked_attribute(name: &HtmlName) -> bool {
+    has_quoted_fragment(name) && quoted_tag(name).is_none()
+}
+
+/// The first quoted fragment of a named attribute's name that follows a `.`.
+pub fn quoted_tag(name: &HtmlName) -> Option<&syn::LitStr> {
+    let mut after_dot = false;
+    name.name.pairs().find_map(|pair| {
+        let tag = match pair.value() {
+            HtmlNameFragment::LitStr(lit) if after_dot => Some(&lit.token),
+            _ => None,
+        };
+        after_dot = matches!(pair.punct(), Some(HtmlNamePunct::Dot(_)));
+        tag
+    })
+}
+
 /// The most holes an id family has.
 pub const MAX_HOLES: usize = 4;
 

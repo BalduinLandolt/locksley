@@ -714,6 +714,11 @@ fn id_hole(input: ParseStream) -> syn::Result<IdHole> {
 /// its named attributes (checked in [`check`](crate::check)). Elsewhere a
 /// `.` ends the name, so `.block__elem.x` stays two classes, and `xml:lang .x` and
 /// `foo__bar .x` are an attribute and a (misplaced) class.
+///
+/// A `.` followed by a string literal continues such a name only directly after the fragment
+/// containing `__`: a modifier's first tag, `data-bind:tags__prop."selected-tags"`. Later it is
+/// a (misplaced) quoted class; glued to an integer tag, `25."x"` would lex as a float. The
+/// fragment may be an integer with a suffix: the `2__prop` of `data-bind:item-2__prop."x"`.
 fn html_name(
     input: ParseStream,
     diagnostics: &mut Vec<Diagnostic>,
@@ -727,6 +732,9 @@ fn html_name(
         let fragment: HtmlNameFragment = input.diagnostic_parse(diagnostics)?;
         let dunder = matches!(&fragment, HtmlNameFragment::Ident(ident)
             if ident.token.to_string().contains("__"));
+        let takes_quoted_tag = dunder
+            || matches!(&fragment, HtmlNameFragment::LitInt(lit)
+                if !lit.token.suffix().is_empty() && lit.token.to_string().contains("__"));
         name.push_value(fragment);
         modifiers |= attribute && dunder && starts_with_data(&name);
 
@@ -737,7 +745,9 @@ fn html_name(
             name.push_punct(punct);
         } else if modifiers
             && input.peek(Dot)
-            && (input.peek2(Ident::peek_any) || input.peek2(LitInt))
+            && (input.peek2(Ident::peek_any)
+                || input.peek2(LitInt)
+                || takes_quoted_tag && input.peek2(LitStr))
         {
             name.push_punct(HtmlNamePunct::Dot(tok(input)?));
         } else if modifiers && input.peek(Dot) && input.peek2(LitFloat) {

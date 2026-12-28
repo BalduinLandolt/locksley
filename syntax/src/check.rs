@@ -16,7 +16,7 @@
 
 use proc_macro2::Span;
 use quote::ToTokens;
-use syn::{Expr, ExprPath, Lit, MacroDelimiter};
+use syn::{Expr, ExprPath, Lit, LitStr, MacroDelimiter};
 
 mod table;
 
@@ -1050,7 +1050,7 @@ impl Checker {
             _ => return,
         };
         let datastar = self.options.datastar
-            && !names::has_quoted_fragment(name)
+            && !names::is_unchecked_attribute(name)
             && table::belongs_to(&DATASTAR, name);
         let kind = datastar
             .then(|| datastar::value_kind(&DATASTAR, &text))
@@ -1071,10 +1071,15 @@ impl Checker {
                 (_, None) => None,
                 // So is a key that no value makes right.
                 _ if datastar::has_unsafe_key(&DATASTAR, &text) => None,
-                (AttributeType::Js { .. }, Some(kind)) if !kind.takes_js() => Some((
-                    format!("`{text}` takes `{}`, not `js!{{ .. }}`", kind.placeholder()),
-                    format!("write `{text}={}`", kind.placeholder()),
-                )),
+                (AttributeType::Js { .. }, Some(kind)) if !kind.takes_js() => {
+                    // With the quotes of a quoted tag: without them the name is an error.
+                    let written = name_text(name);
+                    let placeholder = kind.placeholder();
+                    Some((
+                        format!("`{written}` takes `{placeholder}`, not `js!{{ .. }}`"),
+                        format!("write `{written}={placeholder}`"),
+                    ))
+                }
                 (AttributeType::Signal { .. }, Some(kind)) if kind != ValueKind::SignalName => {
                     let help = if kind.takes_js() {
                         format!("write the signal in `js!`: `{text}=js!{{ {form} }}`")
@@ -1149,6 +1154,12 @@ impl Checker {
             self.push(diagnostic);
             return;
         }
+        if let Some(tag) = names::quoted_tag(name)
+            && !tag.suffix().is_empty()
+        {
+            self.quoted_tag_suffix(name, tag);
+            return;
+        }
         if matches!(
             attr_type,
             AttributeType::Js { .. } | AttributeType::Signal { .. }
@@ -1162,7 +1173,7 @@ impl Checker {
         if self.options.datastar && table::belongs_to(&DATASTAR, name) {
             self.table_attribute(&DATASTAR, attr, name, attr_type);
         }
-        if names::has_quoted_fragment(name) {
+        if names::is_unchecked_attribute(name) {
             // A quoted attribute name is the unchecked escape hatch, but an id reference
             // still needs an (unquoted) id-reference attribute.
             if is_id_ref_value(attr_type) {
@@ -1199,6 +1210,29 @@ impl Checker {
         } else if let Some(kind) = kind {
             self.id_or_class_attribute(attr, &text, kind, attr_type);
         }
+    }
+
+    /// Reports a quoted tag with a suffix: Rust lexes `"y"__event` as one literal, so a
+    /// quoted tag has to end the name.
+    fn quoted_tag_suffix(&mut self, name: &HtmlName, tag: &LitStr) {
+        let written = name_text(name);
+        let literal = tag.to_token_stream().to_string();
+        let suffix = tag.suffix();
+        let quoted = literal.strip_suffix(suffix).unwrap_or(&literal);
+        let help = match written.split_once(&literal) {
+            Some((before, after)) if suffix.starts_with("__") && suffix.len() > 2 => {
+                let (head, modifier) = before.split_at(before.rfind("__").unwrap_or(before.len()));
+                format!("write the quoted tag last: `{head}{suffix}{after}{modifier}{quoted}`")
+            }
+            _ => format!("remove `{suffix}`"),
+        };
+        self.push(Some(
+            Diagnostic::new(
+                tag.span(),
+                format!("a quoted tag ends the name: Rust reads `{literal}` as one string literal"),
+            )
+            .help(help),
+        ));
     }
 
     /// An event handler attribute takes a string literal or nothing. Reports a splice,
@@ -1276,7 +1310,7 @@ impl Checker {
             {
                 let limit = "no client-side expression can set it";
                 (text.clone(), limit.to_owned(), "(..)")
-            } else if !names::has_quoted_fragment(name)
+            } else if !names::is_unchecked_attribute(name)
                 && names::is_animation_value_attribute(&text)
                 && literal_value(attr_type).is_none()
                 && let Some(form) = value_form(attr_type)
@@ -1321,7 +1355,7 @@ impl Checker {
     fn client_set_attribute(&self, name: &HtmlName) -> Option<String> {
         let text = name.to_string();
         if !self.options.datastar
-            || names::has_quoted_fragment(name)
+            || names::is_unchecked_attribute(name)
             || text.bytes().any(|byte| byte.is_ascii_uppercase())
         {
             return None;

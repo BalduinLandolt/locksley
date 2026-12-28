@@ -4,6 +4,7 @@
 use locksley_syntax::{
     Diagnostic,
     check::{CheckOptions, check},
+    datastar::{HARMLESS_PROPERTIES, property_name},
     names::URL_ATTRIBUTES,
     parse_str,
 };
@@ -438,6 +439,13 @@ fn every_concrete_name_in_a_help_is_valid() {
         "div data-style:--menuX=(e) { }",
         "div data-attr:viewBox=(e) { }",
         "input data-bind__prop.valueAsNumber=(n);",
+        "div data-bind:url__prop.innerHTML { }",
+        "a data-bind:myUrl__prop.href { }",
+        "a data-bind:url__prop.href { }",
+        "a data-bind__prop.href=(n) { }",
+        "a data-bind:url__prop.href.value { }",
+        "a data-bnd:url__prop.href { }",
+        "input data-bind:n__prop.valueasnumber;",
         "p data-Txt=(e) { }",
         "p DATA-show=(e) { }",
         "button data-On=(e) { }",
@@ -743,6 +751,322 @@ fn name_tags() {
         "input data-bind__event.5=(n);",
         "`5` is not a name for `__event`",
     );
+}
+
+fn kebab(property: &str) -> String {
+    property
+        .chars()
+        .flat_map(|c| {
+            c.is_ascii_uppercase()
+                .then_some('-')
+                .into_iter()
+                .chain([c.to_ascii_lowercase()])
+        })
+        .collect()
+}
+
+const PROPERTIES_HELP: &str = "only properties that take any value safely are allowed: \
+    https://balduinlandolt.github.io/locksley/reference/datastar.html#properties-data-bind-may-set";
+
+#[test]
+fn bind_sets_only_harmless_properties() {
+    for property in HARMLESS_PROPERTIES {
+        let tag = kebab(property);
+        assert_eq!(property_name(&tag), *property);
+        assert_ok(&format!("input data-bind:x__prop.{tag};"));
+        assert_ok(&format!("input data-bind__prop.{tag}__event.change=(n);"));
+    }
+    for (tag, property) in [
+        ("href", "href"),
+        ("src", "src"),
+        ("action", "action"),
+        ("form-action", "formAction"),
+        ("srcdoc", "srcdoc"),
+        ("inner-h-t-m-l", "innerHTML"),
+        ("text-content", "textContent"),
+        // Not `value`: the bundle would set `valUe`.
+        ("val-ue", "valUe"),
+    ] {
+        let source = format!("a data-bind:url__prop.{tag} {{ }}");
+        let message =
+            format!("`__prop.{tag}` would set the unchecked property `{property}` from a signal");
+        let diagnostic = assert_one(&source, &message);
+        assert_eq!(covered(&source, &diagnostic), tag);
+        if property != "valUe" {
+            assert!(!diagnostic.help[0].starts_with("did you mean"), "{tag}");
+        }
+        assert!(
+            diagnostic.help.iter().any(|help| help == PROPERTIES_HELP),
+            "{tag}"
+        );
+        assert!(
+            diagnostic.help.contains(&format!(
+                "a signal you trust: quote the property, `__prop.\"{tag}\"` (unchecked)"
+            )),
+            "{tag}: {diagnostic:?}"
+        );
+        assert_ok(&format!("a data-bind:url__prop.\"{tag}\" {{ }}"));
+        assert_ok(&format!("a \"data-bind:url__prop.{tag}\" {{ }}"));
+    }
+}
+
+const UPPERCASE_HELP: &str =
+    "write the name in lower case, the key and the `__prop` name in kebab-case";
+
+#[test]
+fn bind_property_helps() {
+    for value in ["=(n)", "=[n]"] {
+        let diagnostic = assert_one(
+            &format!("a data-bind__prop.href{value} {{ }}"),
+            "`__prop.href` would set the unchecked property `href` from a signal",
+        );
+        assert_eq!(
+            diagnostic.help,
+            [
+                PROPERTIES_HELP,
+                "a signal you trust: quote the property, `__prop.\"href\"` (unchecked)",
+            ]
+        );
+        assert_ok(&format!("a data-bind__prop.\"href\"{value} {{ }}"));
+    }
+    let diagnostic = assert_one(
+        "x-y data-bind:tags__prop.selected-tags__event.change { }",
+        "`__prop.selected-tags` would set the unchecked property `selectedTags` from a signal",
+    );
+    assert_eq!(
+        diagnostic.help[1],
+        "a signal you trust: quote the property, `__prop.\"selected-tags\"` at the end of the \
+         name (unchecked)"
+    );
+    let diagnostic = assert_one(
+        "input data-bind:n__prop.valueasnumber;",
+        "`__prop.valueasnumber` would set the unchecked property `valueasnumber` from a signal",
+    );
+    assert_eq!(diagnostic.help[0], "did you mean `__prop.value-as-number`?");
+    let diagnostic = assert_one(
+        "a data-bind:url__prop.href.value { }",
+        "`__prop` takes exactly one name",
+    );
+    assert_eq!(diagnostic.help, [PROPERTIES_HELP, CLASS_HINT]);
+    let diagnostic = assert_one(
+        "div data-bind:url__prop.innerHTML { }",
+        "attribute names are lowercase in the browser (`data-bind:url__prop.innerHTML` defines \
+         `data-bind:url__prop.innerhtml`)",
+    );
+    assert_eq!(
+        diagnostic.help,
+        [
+            UPPERCASE_HELP,
+            "a signal you trust: quote the property, `__prop.\"inner-h-t-m-l\"` (unchecked)",
+        ]
+    );
+    for source in [
+        "a DATA-bind:url__prop.href { }",
+        "a data-bind:url__Prop.href { }",
+        "a data-bind:url__prop.HREF { }",
+        "a data-bind:myUrl__prop.href { }",
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert_eq!(
+            diagnostics[0].help,
+            [
+                UPPERCASE_HELP,
+                "a signal you trust: quote the property, `__prop.\"href\"` (unchecked)",
+            ],
+            "{source}"
+        );
+    }
+    // `my_-prop` is not a tag, quoted or not.
+    let diagnostics = checked("x-y data-bind__prop.My_Prop=(n) { }", &DATASTAR);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].help, [UPPERCASE_HELP]);
+    let diagnostics = checked("input data-bind:n__prop.VALUE;", &DATASTAR);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        diagnostics[0].help[0].starts_with("write `data-bind:n__prop.value`"),
+        "{diagnostics:?}"
+    );
+    let diagnostics = checked("a data-bnd:url__prop.href { }", &DATASTAR);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        !diagnostics[0]
+            .help
+            .iter()
+            .any(|help| help.contains("`data-bind")),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn quoted_properties_keep_the_other_checks() {
+    assert_ok(r#"x-y data-bind:my-tags__event.change.input__case.snake__prop."sel-tags" { }"#);
+    // `2__prop` is an integer with a suffix to Rust.
+    assert_ok(r#"x-y data-bind:item-2__prop."sel-tags" { }"#);
+    assert_ok(r#"x-y data-bind:form.2__prop."sel-tags" { }"#);
+    assert_ok(r#"x-y data-bind:n__event.x-2__prop."sel-tags" { }"#);
+    // White space before the `.` does not make it a class.
+    assert_ok(r#"x-y data-bind:my-tags__prop ."sel-tags" { }"#);
+    for (source, message) in [
+        (
+            r#"x-y data-bind:tags__evnt.change__prop."sel-tags" { }"#,
+            "`__evnt` is not a modifier of `data-bind`",
+        ),
+        (
+            r#"x-y data-bind:tags__prop."sel_tags" { }"#,
+            "`sel_tags` is not a name for `__prop`",
+        ),
+        (
+            r#"x-y data-bind:tags__prop."" { }"#,
+            "`` is not a name for `__prop`",
+        ),
+        (
+            r#"x-y data-bind:tags__prop."sel-tags".other { }"#,
+            "`__prop` takes exactly one name",
+        ),
+        (
+            r#"x-y data-bind:tags__prop.value__prop."sel-tags" { }"#,
+            "`__prop` appears twice",
+        ),
+        (
+            r#"x-y data-bnd:tags__prop."sel-tags" { }"#,
+            "unknown Datastar attribute `data-bnd`",
+        ),
+        (
+            r#"x-y data-bind:tags__prop."sel-tags"-x { }"#,
+            "a Datastar name cannot have quoted parts",
+        ),
+        (
+            r#"x-y data-bind:tags__prop."sel__event.x" { }"#,
+            "a Datastar name cannot have quoted parts",
+        ),
+        (
+            r#"x-y data-bind:tags__event."change" { }"#,
+            "write Datastar names unquoted: `data-bind:tags__event.change`",
+        ),
+        (
+            r#"button data-on:click__debounce."300ms"=(e) { }"#,
+            "write Datastar names unquoted: `data-on:click__debounce.300ms`",
+        ),
+    ] {
+        assert_one(source, message);
+    }
+    let diagnostic = assert_one(
+        r#"x-y data-bind:tags__prop."sel-tags".other { }"#,
+        "`__prop` takes exactly one name",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "Datastar reads only the first: `__prop.\"sel-tags\"`"
+    );
+    let diagnostic = assert_one(
+        r#"x-y data-bind__prop."sel-tags"="tags" { }"#,
+        "Datastar values are typed: `data-bind` takes `SignalName`, not a string literal",
+    );
+    assert_eq!(
+        diagnostic.help,
+        [
+            "pass a value of a type that implements `locksley::datastar::SignalName`: \
+             `data-bind__prop.\"sel-tags\"=$name`",
+            "for a non-Datastar attribute, quote the name: `\"data-bind__prop.sel-tags\"=..`",
+        ]
+    );
+    let diagnostics = checked(
+        r#"x-y data-bind__prop."sel-tags"=js!{ $tags } { }"#,
+        &DATASTAR,
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[0].help,
+        ["write `data-bind__prop.\"sel-tags\"=$name`"]
+    );
+    for (source, name) in [
+        (
+            r#"x-y data-bind:tags__prop."selTags" { }"#,
+            r#"write `data-bind:tags__prop."sel-tags"`"#,
+        ),
+        (
+            r#"x-y data-bind:myTags__prop."sel-tags" { }"#,
+            r#"write the key in kebab-case: `data-bind:my-tags__prop."sel-tags"`"#,
+        ),
+        (
+            r#"x-y data-bind:MyTags__event.change__prop."sel-tags" { }"#,
+            "write the key in kebab-case with `__case.pascal`: \
+             `data-bind:my-tags__case.pascal__event.change__prop.\"sel-tags\"`",
+        ),
+        (
+            r#"x-y data-bnd:tags__prop."sel-tags" { }"#,
+            r#"did you mean `data-bind:tags__prop."sel-tags"`?"#,
+        ),
+        (
+            r#"x-y data-Bnd:tags__prop."sel-tags" { }"#,
+            r#"did you mean `data-bind:tags__prop."sel-tags"`?"#,
+        ),
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert!(
+            diagnostics[0].help[0].starts_with(name),
+            "{source}: {diagnostics:?}"
+        );
+    }
+}
+
+/// With and without the option: the suffix would be lost.
+#[test]
+fn a_quoted_tag_ends_the_name() {
+    for (source, literal, help) in [
+        (
+            r#"x-y data-bind:tags__prop."sel"__event.change { }"#,
+            r#""sel"__event"#,
+            r#"write the quoted tag last: `data-bind:tags__event.change__prop."sel"`"#,
+        ),
+        (
+            r#"x-y data-bind__prop."sel"__event.change.input=$tags { }"#,
+            r#""sel"__event"#,
+            r#"write the quoted tag last: `data-bind__event.change.input__prop."sel"`"#,
+        ),
+        (
+            r#"x-y data-bind:tags__prop."sel"abc { }"#,
+            r#""sel"abc"#,
+            "remove `abc`",
+        ),
+    ] {
+        for options in [DATASTAR, CheckOptions::default()] {
+            let diagnostics = checked(source, &options);
+            assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+            assert_eq!(
+                diagnostics[0].message,
+                format!("a quoted tag ends the name: Rust reads `{literal}` as one string literal")
+            );
+            assert_eq!(diagnostics[0].help, [help], "{source}");
+        }
+    }
+}
+
+/// Only a modifier's first tag can be quoted; elsewhere a quoted class stays a class.
+#[test]
+fn quoted_classes_after_an_attribute() {
+    for source in [
+        r#"p data-bind:n ."md:flex" { }"#,
+        r#"p data-bind:n__prop.value ."md:flex" { }"#,
+        r#"p data-on-intersect__threshold.25=(e) ."md:flex" { }"#,
+        r#"p foo__bar ."md:flex" { }"#,
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert!(
+            diagnostics[0]
+                .message
+                .starts_with("`.\"md:flex\"` comes after the attribute"),
+            "{source}: {diagnostics:?}"
+        );
+    }
+    let diagnostic = assert_one(
+        r#"div data-ignore__self ."md:flex" { }"#,
+        "a Datastar name cannot have quoted parts",
+    );
+    assert_eq!(diagnostic.help.last().map(String::as_str), Some(CLASS_HINT));
 }
 
 #[test]

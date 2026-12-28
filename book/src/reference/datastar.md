@@ -59,7 +59,8 @@ The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a
     Datastar 1.0.5 cannot set one with upper case in either form (the `data-style`
     object form lowercases its keys): name them in kebab-case (`--menu-x`).
   - `__prop` names are kebab-case too: Datastar converts `__prop.value-as-number` to
-    `valueAsNumber`.
+    `valueAsNumber`. Only some properties are allowed
+    ([Properties `data-bind` may set](#properties-data-bind-may-set)).
 - **A `.` after a modifier or a key continues a `data-` name.** In a name that starts
   with a bare `data-`, once a `:` or a `__` has appeared, a `.` continues the name:
   modifier tags (`__debounce.300ms.leading`) and signal paths in keys
@@ -76,7 +77,8 @@ The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a
   `1500ms`.
 - **Fully quoted or not at all.** Only a name that is one quoted literal
   (`"data-on:click"`) is unchecked; a partly quoted one (`"data"-on:click`,
-  `"data-on":click`, `data-on:"click"`) is an error.
+  `"data-on":click`, `data-on:"click"`) is an error. The one exception is the property of
+  `__prop` ([Properties `data-bind` may set](#properties-data-bind-may-set)).
 - `data-on-interval`, `data-on-intersect` and `data-on-signal-patch` are plugins of their
   own: `data-on:interval` compiles but listens to a DOM event named `interval`, which
   never fires. Keys are not checked against anything (event names, classes in
@@ -157,6 +159,55 @@ plain attribute `href=(url)`, which is checked. For the same reason `data-attr:v
 as not a literal. A value you trust goes in a quoted name, `"data-attr:href"=(expr)`,
 which is unchecked. The keyless object form `data-attr=(expr)` can set any attribute,
 since the keys are in the expression, not in the name.
+
+## Properties `data-bind` may set
+
+`data-bind` with `__prop.<name>` assigns the signal to a DOM property of the element, and
+nothing checks the value. Only properties where any value is harmless are allowed:
+
+| Properties | Names after `__prop.` |
+|---|---|
+| Values and states of form controls | `value`, `value-as-number`, `default-value`, `checked`, `default-checked`, `indeterminate`, `selected`, `default-selected`, `selected-index`, `disabled`, `read-only`, `required` |
+| Limits, hints and layout of form controls | `min`, `max`, `step`, `min-length`, `max-length`, `multiple`, `size`, `rows`, `cols`, `wrap`, `placeholder`, `label`, `accept`, `no-validate`, `form-no-validate`, `alpha`, `color-space` |
+| Text selection | `selection-start`, `selection-end`, `selection-direction` |
+| `progress` and `meter` | `low`, `high`, `optimum` |
+| `details` and `dialog` | `open`, `return-value`, `closed-by` |
+| Media and `track` | `current-time`, `volume`, `muted`, `default-muted`, `playback-rate`, `default-playback-rate`, `preserves-pitch`, `autoplay`, `controls`, `loop`, `plays-inline`, `preload`, `controls-list`, `disable-picture-in-picture`, `disable-remote-playback`, `kind`, `srclang`, `default` |
+| Images, links and sizes | `alt`, `width`, `height`, `loading`, `decoding`, `fetch-priority`, `shape`, `coords`, `hreflang` |
+| Tables, lists and `time` | `col-span`, `row-span`, `span`, `scope`, `abbr`, `start`, `reversed`, `date-time` |
+| Any element | `title`, `lang`, `dir`, `translate`, `hidden`, `inert`, `popover`, `tab-index`, `access-key`, `autofocus`, `draggable`, `spellcheck`, `input-mode`, `enter-key-hint`, `autocapitalize`, `autocorrect`, `writing-suggestions`, `scroll-top`, `scroll-left`, `heading-offset`, `heading-reset` |
+| ARIA states and texts | `role`, `aria-atomic`, `aria-auto-complete`, `aria-braille-label`, `aria-braille-role-description`, `aria-busy`, `aria-checked`, `aria-col-count`, `aria-col-index`, `aria-col-index-text`, `aria-col-span`, `aria-current`, `aria-description`, `aria-disabled`, `aria-expanded`, `aria-has-popup`, `aria-hidden`, `aria-invalid`, `aria-key-shortcuts`, `aria-label`, `aria-level`, `aria-live`, `aria-modal`, `aria-multi-line`, `aria-multi-selectable`, `aria-orientation`, `aria-placeholder`, `aria-pos-in-set`, `aria-pressed`, `aria-read-only`, `aria-relevant`, `aria-required`, `aria-role-description`, `aria-row-count`, `aria-row-index`, `aria-row-index-text`, `aria-row-span`, `aria-selected`, `aria-set-size`, `aria-sort`, `aria-value-max`, `aria-value-min`, `aria-value-now`, `aria-value-text` |
+
+Any other property is an error. That covers properties that hold a URL (`href`, `src`,
+`form-action`), markup (`inner-h-t-m-l`, `srcdoc`) or code (`text-content` on a `script`),
+and also a custom element's own properties outside this list. For a signal you trust, quote
+the property. Then nothing checks which property it is, and everything else in the attribute is
+still checked:
+
+```rust
+# use locksley::{Signals, html};
+# #[derive(Default, Signals)]
+# pub(crate) struct PageSignals { pub tags: String }
+# mod signal { pub(crate) use super::page_signals::*; }
+# fn main() {
+let markup = html! {
+    tag-picker data-bind__event.change__prop."selected-tags"=$tags {}
+};
+assert_eq!(
+    markup.into_string(),
+    r#"<tag-picker data-bind__event.change__prop.selected-tags="tags"></tag-picker>"#,
+);
+# }
+```
+
+The quoted property ends the name, so other modifiers go before it: Rust reads
+`"selected-tags"__event` as one string literal, and Locksley reports it. It is written in
+kebab-case like the others (`selected-tags` for `selectedTags`). A quoted string after a bare
+`__prop` is always its property, also across white space: in `data-bind:n__prop ."md:flex"` it
+is not a class. Classes come before attributes.
+
+ARIA names follow the property, not the attribute: `aria-value-now` for `ariaValueNow`.
+The list is meant to be complete: if a harmless property is missing, open an issue.
 
 ## Text that reaches Datastar code
 

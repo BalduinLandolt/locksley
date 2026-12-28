@@ -526,7 +526,8 @@ pub enum HtmlNamePunct {
     Hyphen(Tok<Minus>),
     /// `.` before a modifier tag or a signal path segment, only in a named attribute's
     /// name that starts with `data-`, after a `:` or a fragment that contains `__`
-    /// (`data-on:input__debounce.300ms.leading`, `data-bind:form.title`).
+    /// (`data-on:input__debounce.300ms.leading`, `data-bind:form.title`). The first tag of
+    /// a modifier may be quoted (`data-bind:tags__prop."selected-tags"`).
     Dot(Tok<Dot>),
 }
 
