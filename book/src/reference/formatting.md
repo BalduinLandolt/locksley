@@ -141,12 +141,16 @@ formatting does for ordinary code.
 ## Safety
 
 A template with a syntax error is left unchanged and reported. Every formatted body is
-checked before it is used: it parses without diagnostics, and its token sequence and its
-comments (each with its position among the tokens) equal the original's. Templates are
-formatted in source order, each against the text formatted before it, and the file is
-formatted again until a pass changes nothing, so the result is idempotent; if that does
-not settle, the file is left unchanged. A template that fails a check is left unchanged
-and reported as an internal formatter error, which is a formatter bug.
+checked before it is used: it parses without diagnostics, its token sequence and its
+comments (each with its position among the tokens) equal the original's, the operators in
+Rust code stay joined or apart as they were (`. .` and `..` are different tokens), and the
+formatter joins no two tokens in a way that rustc rejects (`0x1.(x)`, `section#id`).
+Templates are formatted in source order, each against the text formatted before it, and
+the file is formatted again until a pass changes nothing, so the result is idempotent; if
+that does not settle, the file is left unchanged. A template that fails a check is left
+unchanged and reported as an internal formatter error, which is a formatter bug. Code that
+rustc rejects before formatting may still be formatted; the result is not guaranteed to
+compile.
 
 `format_file` runs on a thread of its own with a large stack (the parser and the printer
 recurse per nesting level), which also frees `proc-macro2`'s thread-local source map

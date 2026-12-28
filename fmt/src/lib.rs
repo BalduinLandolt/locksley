@@ -8,6 +8,7 @@
 
 mod comments;
 mod find;
+mod joins;
 mod layout;
 mod reindent;
 mod verify;
