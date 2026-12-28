@@ -64,8 +64,11 @@ pub fn app() -> Router {
 # );
 ```
 
-`@get` states which signals it sends: `@get(route, signals = none)` or
-`@get(route, signals = all)`. The other actions send all signals, Datastar's default.
+`@get` states what it sends: `@get(route, signals = none)`, `@get(route, signals = all)`
+or `@get(route, form)`. The other actions send all signals unless told otherwise,
+Datastar's default. `@post(route, form)` sends a form's fields, for a handler that takes
+axum's `Form`; see [Backend actions](../reference/js.md#backend-actions) for the options
+and for a form with several submit buttons.
 
 ## Answer with Datastar events
 
