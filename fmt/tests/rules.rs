@@ -441,6 +441,74 @@ fn a_digit_dot_digit_never_forms_a_float() {
     );
 }
 
+/// Asserts that a template with the one line `input` formats to the one line `expected`.
+fn assert_fmt_line(input: &str, expected: &str) {
+    let wrap = |line: &str| format!("html! {{\n    {line}\n}}\n");
+    assert_fmt(&wrap(input), &wrap(expected));
+}
+
+#[test]
+fn an_integer_and_a_dot_never_form_a_float() {
+    // Rust reads `2.` as a float unless a name follows.
+    for (input, expected) in [
+        ("p.mt-2 ./* c */ on {}", "p.mt-2 . /* c */ on {}"),
+        ("p.mt-2 ./* c */ (x) {}", "p.mt-2 . /* c */ (x) {}"),
+        ("p.mt-2  .(x) .(y) {}", "p.mt-2 .(x).(y) {}"),
+        ("p.mt-2  .\"on\" {}", "p.mt-2 .\"on\" {}"),
+        ("p.mt-2  .{ \"on\" } {}", "p.mt-2 .{ \"on\" } {}"),
+        ("p.mt-1_0  .(x) {}", "p.mt-1_0 .(x) {}"),
+        ("p.h1.2 .(x) {}", "p.h1.2 .(x) {}"),
+        ("p #a-2 ./* c */ on {}", "p #a-2 . /* c */ on {}"),
+        ("p #a-2  .(x) {}", "p #a-2 .(x) {}"),
+        // rustc rejects `0x1.` as a hexadecimal float; proc-macro2 does not.
+        ("p.a-0x1f  .(x) {}", "p.a-0x1f .(x) {}"),
+        ("p.a-0b1  .(x) {}", "p.a-0b1 .(x) {}"),
+    ] {
+        assert_fmt_line(input, expected);
+    }
+    assert_fmt(
+        "html! {\n    p.mt-2 .\n    // c\n    on {}\n}\n",
+        "html! {\n    p.mt-2 .\n        // c\n        on {}\n}\n",
+    );
+}
+
+#[test]
+fn a_dot_stays_glued_where_no_float_can_form() {
+    for (input, expected) in [
+        ("p.mt-2 . on {}", "p.mt-2.on {}"),
+        ("p.h2 .(x) {}", "p.h2.(x) {}"),
+        ("p.h2 ./* c */ on {}", "p.h2. /* c */ on {}"),
+        ("h2 .1 {}", "h2.1 {}"),
+        ("p.a-2px .(x) {}", "p.a-2px.(x) {}"),
+        ("p.a-2u8 .(x) {}", "p.a-2u8.(x) {}"),
+        ("p.a-0xf .on {}", "p.a-0xf.on {}"),
+        ("p.mt-2[a] .(x) {}", "p.mt-2[a].(x) {}"),
+    ] {
+        assert_fmt_line(input, expected);
+    }
+}
+
+#[test]
+fn numbers_and_dots_in_js() {
+    for (input, expected) in [
+        (
+            "p data-text=js!{ 2 . max(1) } {}",
+            "p data-text=js!{ 2.max(1) } {}",
+        ),
+        // The `.` of a float literal belongs to it: `1..max` would be a range.
+        (
+            "p data-text=js!{ 1. . max(2.) } {}",
+            "p data-text=js!{ 1. .max(2.) } {}",
+        ),
+        (
+            "p data-text=js!{ 2 ./* c */ max(1) } {}",
+            "p\n        data-text=js!{\n            2 . /* c */ max(1)\n        } {}",
+        ),
+    ] {
+        assert_fmt_line(input, expected);
+    }
+}
+
 #[test]
 fn files_that_cannot_be_formatted() {
     let options = Options::default();

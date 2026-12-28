@@ -91,7 +91,9 @@ attributes) is a compile error to fix by hand, not a formatting change.
   toggler or a splice); every other attribute is preceded by one space. Togglers attach
   (`.on[active]`, `title=[opt]`), and so do id references (`for=#new-title`; a quoted
   one keeps a space, `for=# "x"`, because `#"` is a reserved guarded string in Rust
-  2024). Names print glued as written: `-`, `:` and the `.` of Datastar modifier tags
+  2024). A class after a name that ends in a number keeps a space unless it starts with a
+  letter or `_` (`p.mt-2 .(class)`, but `p.mt-2.on`), because Rust reads `2.` as a float.
+  Names print glued as written: `-`, `:` and the `.` of Datastar modifier tags
   (`data-on:input__debounce.300ms`) take no spaces. A list of ids
   (`aria-labelledby=(#a #b)`) has `(` glued to `=`, the first item glued to `(`, one
   space between items and `)` glued to the last item, and stays on its line in a head
