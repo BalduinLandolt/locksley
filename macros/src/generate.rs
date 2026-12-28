@@ -18,7 +18,7 @@ use locksley_syntax::{
     check::CheckOptions,
     datastar::{self, DATASTAR, ValueKind},
     js::JsMode,
-    names::{self, NameKind, ValueRule},
+    names::{self, NameKind, RawTextElement, TextContext, ValueRule},
     url,
 };
 use proc_macro2::{Ident, Span, TokenStream};
@@ -78,6 +78,8 @@ struct Generator {
     datastar: bool,
     /// Inside an attribute value or a class splice: splices are text, never markup.
     in_attr_value: Cell<bool>,
+    /// How the text of the current markup is written.
+    context: Cell<TextContext>,
 }
 
 impl Generator {
@@ -87,6 +89,7 @@ impl Generator {
             checks: RefCell::new(TokenStream::new()),
             datastar: options.datastar,
             in_attr_value: Cell::new(false),
+            context: Cell::new(TextContext::default()),
         }
     }
 
@@ -250,13 +253,22 @@ impl Generator {
                     self.markups(block.markups, build);
                 }
             }
-            Markup::Lit(lit) => build.push_escaped(&lit.value()),
+            Markup::Lit(lit) => match self.context.get() {
+                TextContext {
+                    raw_text: Some(_),
+                    foreign: false,
+                } => build.push_raw_text(&lit.value()),
+                _ => build.push_escaped(&lit.value()),
+            },
             Markup::Splice { expr, .. } if self.in_attr_value.get() => {
                 let expr = expr.node;
                 let span = expr.span();
                 build.push_tokens(self.helper_call("attr_text", &expr, span));
             }
-            Markup::Splice { expr, .. } => self.splice(expr.node, build),
+            Markup::Splice { expr, .. } => match self.context.get().raw_text {
+                Some(element) => build.push_tokens(self.raw_text(element, &expr.node)),
+                None => self.splice(expr.node, build),
+            },
             Markup::Element(element) => self.element(element.into(), build),
             Markup::ControlFlow(control_flow) => self.control_flow(control_flow, build),
             Markup::Semi(_) | Markup::Error(_) => {}
@@ -282,6 +294,25 @@ impl Generator {
         );
     }
 
+    /// A splice directly inside a raw text element, spanned at `expr`, so a plain
+    /// string is reported there.
+    fn raw_text(&self, element: RawTextElement, expr: &Expr) -> TokenStream {
+        let span = expr.span();
+        let output_ident = &self.output_ident;
+        let foreign = self.context.get().foreign;
+        let element = match element {
+            RawTextElement::Script => Ident::new("Script", span),
+            RawTextElement::Style => Ident::new("Style", span),
+        };
+        quote_spanned! {span=>
+            ::locksley::macro_private::raw_text::<::locksley::macro_private::#element, _>(
+                &mut #output_ident,
+                &(#expr),
+                #foreign,
+            );
+        }
+    }
+
     /// An element's `#(expr)`, through `id_value`, whose bound `strict-values` tightens.
     fn id_splice(&self, expr: Expr, build: &mut Builder) {
         let span = expr.span();
@@ -299,16 +330,20 @@ impl Generator {
             .name
             .as_ref()
             .map_or_else(|| "div".to_owned(), HtmlName::to_string);
+        // Attribute values are HTML text, also on an element nested in a `script`.
+        let outer = self.context.take();
         build.push_str("<");
         self.name(&element_name, build);
         self.attrs(element.attrs, build);
         build.push_str(">");
         if let ElementBody::Block(block) = element.body {
+            self.context.set(outer.inside(&element_name));
             self.markups(block.markups, build);
             build.push_str("</");
             self.name(&element_name, build);
             build.push_str(">");
         }
+        self.context.set(outer);
     }
 
     fn name(&self, name: &str, build: &mut Builder) {
@@ -904,6 +939,11 @@ impl Builder {
 
     fn push_escaped(&mut self, string: &str) {
         escape::escape_to_string(string, &mut self.tail);
+    }
+
+    /// A literal of a `script` or `style`; the check rejects one that ends the element.
+    fn push_raw_text(&mut self, string: &str) {
+        self.tail.push_str(string);
     }
 
     fn push_tokens(&mut self, tokens: TokenStream) {

@@ -241,6 +241,11 @@ pub mod datastar;
 mod escape;
 #[cfg(feature = "datastar")]
 pub mod js;
+mod raw_text;
+
+pub use raw_text::Trusted;
+#[cfg(feature = "json")]
+pub use raw_text::{Json, json};
 
 /// An element id, for `#(..)` splices and the id-reference attributes ([`IdRef`],
 /// [`IdRefList`]).
@@ -1039,6 +1044,8 @@ pub mod macro_private {
     use crate::{Html, HtmlLazy, Id, IdRef, IdRefList, MAX_HOLES, Output, Repr, ToHtml, display};
     use alloc::string::String;
     use core::fmt::Display;
+
+    pub use crate::raw_text::{RawTextElement, RawTextValue, Script, Style, raw_text};
 
     pub fn output_new(capacity: usize) -> Output {
         Output {

@@ -1386,3 +1386,49 @@ fn url_attributes_check_literal_schemes() {
         assert_eq!(diagnostics.len(), 1, "{source:?}: {diagnostics:?}");
     }
 }
+
+#[test]
+fn raw_text_elements_have_an_end_tag() {
+    let diagnostic = assert_one(
+        r#"p {} script src="/app.js";"#,
+        "`script` with `;` has no end tag: the rest of the page would be in it",
+    );
+    assert_eq!(range(&diagnostic), 5..11);
+    assert_one(
+        "@if x { STYLE; }",
+        "`STYLE` with `;` has no end tag: the rest of the page would be in it",
+    );
+    assert_ok(r#"script src="/app.js" {} style {} br;"#);
+}
+
+#[test]
+fn raw_text_literals() {
+    let diagnostic = assert_one(
+        r#"script { "a" "x</SCRIPT>" }"#,
+        "`</script` can end the element",
+    );
+    assert_eq!(range(&diagnostic), 13..25);
+    assert_eq!(
+        diagnostic.help,
+        [
+            r#"in a JavaScript, JSON or CSS string write `<\/script` (`<\\/script` in a plain Rust string)"#
+        ]
+    );
+    assert_one(
+        r#"script { @if x { "<!--" } }"#,
+        "`<!--` in a `script` can hide its end tag",
+    );
+    assert_one(
+        r#"p { style { "</style" } }"#,
+        "`</style` can end the element",
+    );
+    for source in [
+        r#"p { "</script>" }"#,
+        r#"style { "<!-- <script>" }"#,
+        r#"script { "x.replace(/</g, '<p></p>')" }"#,
+        r#"script { p title="</script>" { "</script>" } }"#,
+        r#"svg { style { "</style>" } }"#,
+    ] {
+        assert_ok(source);
+    }
+}

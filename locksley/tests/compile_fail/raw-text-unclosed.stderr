@@ -1,0 +1,13 @@
+error: `script` with `;` has no end tag: the rest of the page would be in it
+       help: end it with a block, also an empty one: `script {}`
+ --> tests/compile_fail/raw-text-unclosed.rs:6:21
+  |
+6 |     let _ = html! { script src="/app.js"; p { (name) } };
+  |                     ^^^^^^
+
+error: `style` with `;` has no end tag: the rest of the page would be in it
+       help: end it with a block, also an empty one: `style {}`
+ --> tests/compile_fail/raw-text-unclosed.rs:7:21
+  |
+7 |     let _ = html! { style; };
+  |                     ^^^^^
