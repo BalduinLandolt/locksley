@@ -108,6 +108,14 @@ Where to change X:
   `parse_tokens`, never `parse_str`.
 - Lossless printing: every token the parser consumes stays in the AST and leaves keep
   their trivia, so `print(parse_str(s)) == s` (`syntax/tests/round_trip.rs`).
+- The parser reads Rust code in a template or in `js!` with `parse::rust_code`, not with a
+  plain `input.parse()`: `syn` reports tokens left in a nested group (`a[b c]`) only at the
+  end of the whole input, where recovery would lose the template. When that happens,
+  `parse::parse_recovering` parses the input a second time, in which `rust_code` finds them;
+  a valid template is parsed once. The one exception is `rust_chain` in `js.rs`: it finds the
+  end of a chain with plain parses, then parses the chain's tokens on their own with
+  `syn::parse2`, which reports what they left (`x.f::<[u8; a b]>()`). Plain parses without
+  that `parse2` lose the template.
 - Semantic checks live in `check`, never in the parser: the formatter must parse and
   format templates that do not compile. The parser accepts ids, classes and attributes
   in any order and an id list on any attribute; `check` rejects what is wrong.

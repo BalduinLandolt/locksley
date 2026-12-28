@@ -45,7 +45,10 @@ pub use ast::Template;
 pub use diagnostic::Diagnostic;
 pub use print::{print, rust_fragments};
 
-use crate::{ast::Markups, parse::DiagnosticParse};
+use crate::{
+    ast::Markups,
+    parse::{DiagnosticParse, parse_recovering},
+};
 
 /// The result of a parse: the template and the errors found in it.
 #[derive(Debug, Clone)]
@@ -59,11 +62,7 @@ pub struct Parsed {
 /// Parses a template from a token stream (macro mode). Trivia and verbatim texts stay
 /// empty.
 pub fn parse_tokens(tokens: TokenStream) -> Parsed {
-    let mut diagnostics = Vec::new();
-    let result = Parser::parse2(
-        |input: ParseStream| Markups::diagnostic_parse(input, &mut diagnostics),
-        tokens,
-    );
+    let (result, mut diagnostics) = parse_recovering::<Markups<_>>(tokens);
     let markups = result.unwrap_or_else(|error| {
         // Recovery consumes the whole input, so this is not expected; keep the error
         // rather than losing it.

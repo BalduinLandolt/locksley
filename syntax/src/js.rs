@@ -51,7 +51,7 @@ use syn::{
     buffer::Cursor,
     ext::IdentExt,
     parenthesized,
-    parse::{ParseStream, Parser},
+    parse::{Parse, ParseStream},
     punctuated::{Pair, Punctuated},
     token::{Brace, Bracket, Paren},
 };
@@ -60,7 +60,7 @@ use crate::{
     ast::{Delim, ErrorNode, HtmlName, IdName, IdRefItem, IdRefValue, Rust, Tok},
     diagnostic::Diagnostic,
     names::{self, NameKind},
-    parse::{DiagnosticParse, js_id},
+    parse::{DiagnosticParse, js_id, parse_recovering, rust_code, tokens_between},
     walk::{Visit, Walk, span_range},
 };
 
@@ -531,11 +531,7 @@ pub struct ParsedJs {
 
 /// Parses a `js!` body from a token stream (macro mode).
 pub fn parse_tokens(tokens: TokenStream) -> ParsedJs {
-    let mut diagnostics = Vec::new();
-    let result = Parser::parse2(
-        |input: ParseStream| JsBlock::diagnostic_parse(input, &mut diagnostics),
-        tokens,
-    );
+    let (result, mut diagnostics) = parse_recovering::<JsBlock>(tokens);
     let block = result.unwrap_or_else(|error| {
         diagnostics.extend(Diagnostic::from_syn(error));
         JsBlock { stmts: Vec::new() }
@@ -1037,7 +1033,7 @@ fn primary(input: ParseStream) -> syn::Result<JsExpr> {
                 &["`(expr)` splices a Rust expression"],
             ));
         }
-        let expr: Expr = content.parse()?;
+        let expr = rust_code(&content, Expr::parse)?;
         if !content.is_empty() {
             return Err(content.error("unexpected token, expected `)`"));
         }
@@ -1046,7 +1042,7 @@ fn primary(input: ParseStream) -> syn::Result<JsExpr> {
         }
         return Ok(JsExpr::Splice {
             paren: Delim::new(paren),
-            expr: Rust::new(expr),
+            expr,
         });
     }
     if input.peek(Ident::peek_any) {
@@ -1254,13 +1250,13 @@ fn signal(input: ParseStream) -> syn::Result<JsSignal> {
     let target = if input.peek(Paren) {
         let content;
         let paren = parenthesized!(content in input);
-        let expr: Expr = content.parse()?;
+        let expr = rust_code(&content, Expr::parse)?;
         if !content.is_empty() {
             return Err(content.error("unexpected token, expected `)`"));
         }
         JsSignalTarget::Splice {
             paren: Delim::new(paren),
-            expr: Rust::new(expr),
+            expr,
         }
     } else if input.peek(Ident::peek_any) {
         JsSignalTarget::Name(Tok::new(input.call(Ident::parse_any)?))
@@ -1373,7 +1369,7 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
             &[&format!("write `@{action}(Route {{ .. }})`")],
         ));
     }
-    let route: Expr = input.parse()?;
+    let route = rust_code(input, Expr::parse)?;
     let mut options = Vec::new();
     while input.peek(Token![,]) {
         let comma = tok(input)?;
@@ -1409,10 +1405,7 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
                 )
             }));
     }
-    Ok(JsCallArgs::Backend {
-        route: Rust::new(route),
-        options,
-    })
+    Ok(JsCallArgs::Backend { route, options })
 }
 
 /// A Rust value written as a chain: a path, then `.field`, `.0`, `.method(..)` and
@@ -1446,17 +1439,7 @@ fn rust_chain(input: ParseStream) -> syn::Result<Rust<Expr>> {
             break;
         }
     }
-    let end = input.cursor();
-    let mut tokens = TokenStream::new();
-    let mut cursor = start;
-    while cursor < end {
-        let Some((tree, next)) = cursor.token_tree() else {
-            break;
-        };
-        tokens.extend([tree]);
-        cursor = next;
-    }
-    let expr: Expr = syn::parse2(tokens)?;
+    let expr: Expr = syn::parse2(tokens_between(start, input.cursor()))?;
     Ok(Rust::new(expr))
 }
 

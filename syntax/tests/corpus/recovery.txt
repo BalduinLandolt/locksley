@@ -17,6 +17,9 @@ p.@let x = 1; { (x) }
 p #a #b { }
 (a b)
 .x[cond extra] { }
+.x[a[b /* c */ extra]] { }
+p title=[a[b extra]] { }
+( a[b[c  extra]] ) ;
 @else { }
 @unknown { }
 @match x { 1 => }

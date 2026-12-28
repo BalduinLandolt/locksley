@@ -10,13 +10,16 @@
 //! become an [`ErrorNode`]. Because blocks are delimited groups, an error inside a block
 //! stays inside that block. Other hard errors fall back to the enclosing `Markups`.
 
-use proc_macro2::{Delimiter, TokenTree};
+use std::cell::Cell;
+
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::{
-    Error, Expr, Ident, Lit, LitBool, LitFloat, LitInt, LitStr, Pat, Stmt, braced, bracketed,
+    Error, Expr, Ident, Lit, LitBool, LitFloat, LitInt, LitStr, Local, Pat, Stmt, braced,
+    bracketed,
     buffer::Cursor,
     ext::IdentExt,
     parenthesized,
-    parse::{Lookahead1, ParseStream, discouraged::Speculative},
+    parse::{Lookahead1, Parse, ParseStream, Parser, discouraged::Speculative},
     punctuated::Punctuated,
     token::{Brace, Bracket, Comma, Let, Or, Paren},
 };
@@ -104,6 +107,88 @@ fn tok<T: syn::parse::Parse>(input: ParseStream) -> syn::Result<Tok<T>> {
 
 fn rust<T>(node: T) -> Rust<T> {
     Rust::new(node)
+}
+
+thread_local! {
+    /// Whether [`rust_code`] looks for leftover tokens: only in the second parse of
+    /// [`parse_recovering`].
+    static FIND_LEFTOVERS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Parses all of `tokens` as a `T` that recovers from errors.
+///
+/// `syn` reports tokens left in a group inside Rust code (`a[b c]`) only at the end of the
+/// whole input, which bypasses recovery. The input is then parsed once more, with
+/// [`rust_code`] reporting them where they are. Input without that error is parsed once:
+/// the macros' speed depends on it.
+pub(crate) fn parse_recovering<T: DiagnosticParse>(
+    tokens: TokenStream,
+) -> (syn::Result<T>, Vec<Diagnostic>) {
+    fn parse<T: DiagnosticParse>(tokens: TokenStream) -> (syn::Result<T>, Vec<Diagnostic>) {
+        let mut diagnostics = Vec::new();
+        let result = Parser::parse2(
+            |input: ParseStream| T::diagnostic_parse(input, &mut diagnostics),
+            tokens,
+        );
+        (result, diagnostics)
+    }
+
+    /// Clears the flag also when the parse panics.
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FIND_LEFTOVERS.set(false);
+        }
+    }
+
+    let first = parse(tokens.clone());
+    if first.0.is_ok() {
+        return first;
+    }
+    FIND_LEFTOVERS.set(true);
+    let _reset = Reset;
+    parse(tokens)
+}
+
+/// Parses Rust code with a parser of `syn`. In the second parse of [`parse_recovering`],
+/// tokens left in a group inside the code are an error here: the code is parsed again on
+/// its own, where `syn` reports them at the end of the code.
+pub(crate) fn rust_code<T>(
+    input: ParseStream,
+    parse: fn(ParseStream) -> syn::Result<T>,
+) -> syn::Result<Rust<T>> {
+    let start = input.cursor();
+    let node = parse(input)?;
+    if FIND_LEFTOVERS.get() {
+        // Only an error after a complete parse is about leftover tokens.
+        let mut complete = false;
+        let again = Parser::parse2(
+            |code: ParseStream| {
+                parse(code)?;
+                complete = code.is_empty();
+                Ok(())
+            },
+            tokens_between(start, input.cursor()),
+        );
+        if complete {
+            again?;
+        }
+    }
+    Ok(rust(node))
+}
+
+/// The token trees from `start` up to `end`, two positions in the same group.
+pub(crate) fn tokens_between(start: Cursor, end: Cursor) -> TokenStream {
+    let mut tokens = TokenStream::new();
+    let mut cursor = start;
+    while cursor < end {
+        let Some((tree, next)) = cursor.token_tree() else {
+            break;
+        };
+        tokens.extend([tree]);
+        cursor = next;
+    }
+    tokens
 }
 
 /// Errors if a delimited group has tokens left after its contents were parsed. This is
@@ -229,11 +314,11 @@ fn markup_after_keyword<E: MaybeElement>(
     } else if lookahead.peek(Paren) {
         let content;
         let paren = parenthesized!(content in input);
-        let expr = content.parse()?;
+        let expr = rust_code(&content, Expr::parse)?;
         expect_empty(&content, ")")?;
         Ok(Markup::Splice {
             paren: Delim::new(paren),
-            expr: rust(expr),
+            expr,
         })
     } else if let Some(parse_element) = E::should_parse(&lookahead) {
         parse_element(input, diagnostics).map(Markup::Element)
@@ -464,11 +549,11 @@ impl DiagnosticParse for IdRefValue {
         if input.peek(Paren) {
             let content;
             let paren = parenthesized!(content in input);
-            let expr = content.parse()?;
+            let expr = rust_code(&content, Expr::parse)?;
             expect_empty(&content, ")")?;
             Ok(Self::Splice {
                 paren: Delim::new(paren),
-                expr: rust(expr),
+                expr,
             })
         } else {
             input.diagnostic_parse(diagnostics).map(Self::Name)
@@ -694,9 +779,9 @@ fn id_hole(input: ParseStream) -> syn::Result<IdHole> {
     let expr = if content.is_empty() {
         None
     } else {
-        let expr = content.parse()?;
+        let expr = rust_code(&content, Expr::parse)?;
         expect_empty(&content, ")")?;
-        Some(rust(expr))
+        Some(expr)
     };
     Ok(IdHole {
         paren: Delim::new(paren),
@@ -882,11 +967,11 @@ impl DiagnosticParse for Toggler {
     fn diagnostic_parse(input: ParseStream, _: &mut Vec<Diagnostic>) -> syn::Result<Self> {
         let content;
         let bracket = bracketed!(content in input);
-        let cond = content.parse()?;
+        let cond = rust_code(&content, Expr::parse)?;
         expect_empty(&content, "]")?;
         Ok(Self {
             bracket: Delim::new(bracket),
-            cond: rust(cond),
+            cond,
         })
     }
 }
@@ -908,16 +993,20 @@ impl<E: MaybeElement> DiagnosticParse for ControlFlow<E> {
         } else if lookahead.peek(Match) {
             ControlFlowKind::Match(input.diagnostic_parse(diagnostics)?)
         } else if lookahead.peek(Let) {
-            let span = input.span();
-            let Stmt::Local(local) = input.parse()? else {
-                return Err(Error::new(span, "expected a `let` statement"));
-            };
-            ControlFlowKind::Let(rust(local))
+            ControlFlowKind::Let(rust_code(input, let_statement)?)
         } else {
             return Err(lookahead.error());
         };
 
         Ok(Self { at, kind })
+    }
+}
+
+fn let_statement(input: ParseStream) -> syn::Result<Local> {
+    let span = input.span();
+    match input.parse()? {
+        Stmt::Local(local) => Ok(local),
+        _ => Err(Error::new(span, "expected a `let` statement")),
     }
 }
 
@@ -928,7 +1017,7 @@ impl<E: MaybeElement> DiagnosticParse for IfExpr<E> {
     ) -> syn::Result<Self> {
         Ok(Self {
             if_token: tok(input)?,
-            cond: rust(input.call(Expr::parse_without_eager_brace)?),
+            cond: rust_code(input, Expr::parse_without_eager_brace)?,
             then_branch: input.diagnostic_parse(diagnostics)?,
             else_branch: {
                 if input.peek(At) && input.peek2(Else) {
@@ -969,9 +1058,9 @@ impl<E: MaybeElement> DiagnosticParse for ForExpr<E> {
     ) -> syn::Result<Self> {
         Ok(Self {
             for_token: tok(input)?,
-            pat: rust(input.call(Pat::parse_multi_with_leading_vert)?),
+            pat: rust_code(input, Pat::parse_multi_with_leading_vert)?,
             in_token: tok(input)?,
-            expr: rust(input.call(Expr::parse_without_eager_brace)?),
+            expr: rust_code(input, Expr::parse_without_eager_brace)?,
             body: input.diagnostic_parse(diagnostics)?,
         })
     }
@@ -984,7 +1073,7 @@ impl<E: MaybeElement> DiagnosticParse for WhileExpr<E> {
     ) -> syn::Result<Self> {
         Ok(Self {
             while_token: tok(input)?,
-            cond: rust(input.call(Expr::parse_without_eager_brace)?),
+            cond: rust_code(input, Expr::parse_without_eager_brace)?,
             body: input.diagnostic_parse(diagnostics)?,
         })
     }
@@ -996,7 +1085,7 @@ impl<E: MaybeElement> DiagnosticParse for MatchExpr<E> {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> syn::Result<Self> {
         let match_token = tok(input)?;
-        let expr = rust(input.call(Expr::parse_without_eager_brace)?);
+        let expr = rust_code(input, Expr::parse_without_eager_brace)?;
 
         let content;
         let brace = braced!(content in input);
@@ -1021,10 +1110,10 @@ impl<E: MaybeElement> DiagnosticParse for MatchArm<E> {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> syn::Result<Self> {
         Ok(Self {
-            pat: rust(Pat::parse_multi_with_leading_vert(input)?),
+            pat: rust_code(input, Pat::parse_multi_with_leading_vert)?,
             guard: {
                 if input.peek(If) {
-                    Some((tok(input)?, rust(input.parse()?)))
+                    Some((tok(input)?, rust_code(input, Expr::parse)?))
                 } else {
                     None
                 }
