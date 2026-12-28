@@ -1432,3 +1432,40 @@ fn raw_text_literals() {
         assert_ok(source);
     }
 }
+
+/// A negative number is a literal to the check, like the number without its `-`.
+#[test]
+fn a_negative_number_is_checked_as_a_literal() {
+    for value in ["2", "-2", "- /* c */ 2", "-2.5"] {
+        for (template, message) in [
+            ("p onclick=VALUE;", None),
+            ("a href=VALUE { }", None),
+            (r#"set attributeName="href" to=VALUE;"#, None),
+            (r#"animate attributeName="href" values=VALUE;"#, None),
+            (r#"set attributeName="href" to={ "a" VALUE };"#, None),
+            (r#"set attributeName={ "hr" VALUE } to=(x);"#, None),
+            ("label for=VALUE { }", Some("`for` takes an id")),
+            ("script { VALUE }", None),
+            (r#"style { "a" @if x { VALUE } }"#, None),
+            ("script src=VALUE { }", None),
+            (
+                r#"script { VALUE "</script" }"#,
+                Some("`</script` can end the element"),
+            ),
+        ] {
+            let source = template.replace("VALUE", value);
+            let parsed = parse_str(&source).expect("test input lexes");
+            assert_eq!(parsed.diagnostics.len(), 1, "{source:?}");
+            assert!(
+                parsed.diagnostics[0]
+                    .message
+                    .starts_with("literal must be double-quoted"),
+                "{source:?}: {:?}",
+                parsed.diagnostics
+            );
+            let checked = check(&parsed.template, &CheckOptions::default());
+            let messages: Vec<&str> = checked.iter().map(|d| d.message.as_str()).collect();
+            assert_eq!(messages, Vec::from_iter(message), "{source:?}");
+        }
+    }
+}

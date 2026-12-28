@@ -860,7 +860,7 @@ impl DiagnosticParse for HtmlLit {
             diagnostics.push(Diagnostic::new(lit.span(), message));
         }
 
-        Ok(Self { lit: Tok::new(lit) })
+        Ok(Self { lit: rust(lit) })
     }
 }
 

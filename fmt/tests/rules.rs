@@ -385,6 +385,27 @@ fn parse_errors_are_reported_and_left_unchanged() {
 }
 
 #[test]
+fn a_negative_number_as_a_value_is_reported_and_left_unchanged() {
+    for value in ["- 2", "-  /* c */  2.5"] {
+        let input = format!("html! {{\n    p   title={value} {{ {value} }}\n}}\n");
+        let formatted = format_file(&input, &Options::default()).expect("formats");
+        assert_eq!(formatted.output, input);
+        let messages: Vec<&str> = formatted
+            .problems
+            .iter()
+            .map(|problem| problem.message.as_str())
+            .collect();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        for message in messages {
+            assert!(
+                message.starts_with("literal must be double-quoted"),
+                "{message}"
+            );
+        }
+    }
+}
+
+#[test]
 fn problem_positions_refer_to_the_input() {
     // The first template loses two lines; the problem still points into the input.
     let input = "html! {\n    p {\n        \"a\"\n    }\n}\nhtml! {\n    input type=;\n}\n";

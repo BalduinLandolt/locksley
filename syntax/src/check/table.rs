@@ -983,7 +983,7 @@ impl Checker {
         let diagnostic = match value {
             Markup::Splice { .. } | Markup::Error(_) => return,
             Markup::Lit(HtmlLit { lit }) => {
-                if !matches!(lit.token, Lit::Str(_)) {
+                if !matches!(lit.node, Lit::Str(_)) {
                     // Reported by the parser.
                     return;
                 }
