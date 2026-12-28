@@ -58,7 +58,7 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   checked), the quoted attribute name rule.
 - `syntax/src/url.rs`: the scheme rule for literal URLs (the compile-time copy).
 - `syntax/src/datastar.rs`: the Datastar attribute table `DATASTAR`, value kinds,
-  `ARIA_BOOLEAN_STATES`.
+  `ARIA_BOOLEAN_STATES`, `HARMLESS_PROPERTIES` (what `data-bind` may set with `__prop`).
 - `syntax/src/js.rs`: the `js!` grammar, member tables (`EVT_MEMBERS`, ...), reserved
   globals and words, mode rules.
 - `macros/src/generate.rs`: `html!` codegen; `js_gen.rs`: `js!` codegen (shared by the
@@ -77,6 +77,9 @@ Where to change X:
 - **A Datastar attribute or modifier:** `DATASTAR` in `syntax/src/datastar.rs`, then
   `syntax/tests/datastar_table.rs` compares it with the facts of the pinned release
   (`syntax/tests/data/datastar.facts`, from `just datastar-extract <version>`).
+- **A property for `__prop`:** `HARMLESS_PROPERTIES` in `syntax/src/datastar.rs`, whose doc
+  says what qualifies, and the table in `book/src/reference/datastar.md` (a test compares
+  them).
 - **A `js!` member** (`evt.*`, `el.*`, string method): its name and arity in the tables of
   `syntax/src/js.rs`, and a function of the same name, which writes its text and whose
   return type is its kind, in the module `evt`, `el` or `string` of `locksley/src/js.rs`.
@@ -106,7 +109,9 @@ Where to change X:
   in any order and an id list on any attribute; `check` rejects what is wrong.
 - One place per rule: the naming rule, the family function-name scheme, the
   id-reference, event handler, URL and SVG animation tables, `value_rule` and the quoted
-  attribute name rule in `names`; the Datastar table and its version in `datastar`
+  attribute name rule in `names`, with the test for an unchecked name
+  (`is_unchecked_attribute`); the Datastar table, the harmless properties and the version in
+  `datastar`
   (`locksley::datastar::VERSION` is read from it through the hidden macro
   `datastar_version!`); the `js!` grammar,
   reserved words, modes, the backend actions' options and the members' names and arities
