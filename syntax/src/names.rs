@@ -278,6 +278,48 @@ pub fn value_rule(name: &str) -> ValueRule {
     }
 }
 
+/// An element whose text the HTML parser takes as raw text: it decodes no entities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawTextElement {
+    /// `script`.
+    Script,
+    /// `style`.
+    Style,
+}
+
+/// How the HTML parser reads the text at a place in a template. The default is HTML text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TextContext {
+    /// Directly inside this element.
+    pub raw_text: Option<RawTextElement>,
+    /// In foreign content (`svg`, `math`), where the parser decodes entities in `script` and
+    /// `style` too.
+    pub foreign: bool,
+}
+
+/// The SVG elements whose content is HTML again. MathML's (`mtext`, ...) are left out: a
+/// `script` or `style` in one is escaped although the parser reads it as raw text.
+const INTEGRATION_POINTS: &[&str] = &["foreignObject", "desc", "title"];
+
+impl TextContext {
+    /// The context of the body of the element `name`, compared ASCII-case-insensitively.
+    pub fn inside(self, name: &str) -> TextContext {
+        let is = |other: &str| name.eq_ignore_ascii_case(other);
+        TextContext {
+            raw_text: if is("script") {
+                Some(RawTextElement::Script)
+            } else if is("style") {
+                Some(RawTextElement::Style)
+            } else {
+                None
+            },
+            foreign: is("svg")
+                || is("math")
+                || (self.foreign && !contains(INTEGRATION_POINTS, name)),
+        }
+    }
+}
+
 /// Where the HTML tokenizer ends or rejects an attribute name, besides whitespace and
 /// control characters.
 const NAME_DELIMITERS: &[char] = &['"', '\'', '>', '/', '='];
@@ -646,6 +688,29 @@ pub fn first_span(name: &HtmlName) -> Span {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_context() {
+        let inside = |names: &[&str]| {
+            let context = names
+                .iter()
+                .fold(TextContext::default(), |context, name| context.inside(name));
+            (context.raw_text, context.foreign)
+        };
+        let (script, style) = (Some(RawTextElement::Script), Some(RawTextElement::Style));
+        assert_eq!(inside(&["script"]), (script, false));
+        assert_eq!(inside(&["div", "STYLE"]), (style, false));
+        assert_eq!(inside(&["textarea"]), (None, false));
+        assert_eq!(inside(&["script", "p"]), (None, false));
+        assert_eq!(inside(&["script", "p", "style"]), (style, false));
+        assert_eq!(inside(&["Svg", "g", "style"]), (style, true));
+        assert_eq!(inside(&["math", "script"]), (script, true));
+        assert_eq!(inside(&["svg", "foreignObject", "style"]), (style, false));
+        assert_eq!(
+            inside(&["svg", "foreignobject", "svg", "style"]),
+            (style, true)
+        );
+    }
 
     #[test]
     fn event_handler_table_is_sorted_and_lowercase() {

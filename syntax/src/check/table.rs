@@ -1494,6 +1494,7 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
     let mut checker = Checker {
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
+        context: crate::names::TextContext::default(),
     };
     checker.table_modifiers(table, spec, &name_text, &parts);
     checker.diagnostics.is_empty()

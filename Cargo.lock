@@ -253,6 +253,7 @@ dependencies = [
  "locksley-macros",
  "maud",
  "serde",
+ "serde_core",
  "serde_json",
  "tokio",
  "trybuild",

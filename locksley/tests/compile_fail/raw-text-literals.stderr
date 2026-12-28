@@ -1,0 +1,34 @@
+error: `</script` can end the element
+       help: in a JavaScript, JSON or CSS string write `<\/script` (`<\\/script` in a plain Rust string)
+ --> tests/compile_fail/raw-text-literals.rs:6:30
+  |
+6 |     let _ = html! { script { "let x = '</script>';" } };
+  |                              ^^^^^^^^^^^^^^^^^^^^^^
+
+error: `</style` can end the element
+       help: in a JavaScript, JSON or CSS string write `<\/style` (`<\\/style` in a plain Rust string)
+ --> tests/compile_fail/raw-text-literals.rs:7:40
+  |
+7 |     let _ = html! { style { @if true { "a::after { content: '</STYLE>' }" } } };
+  |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `</noscript` can end the element
+       help: in a JavaScript, JSON or CSS string write `<\/noscript` (`<\\/noscript` in a plain Rust string)
+ --> tests/compile_fail/raw-text-literals.rs:8:40
+  |
+8 |     let _ = html! { noscript { style { "a::after { content: '</noscript>' }" } } };
+  |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `<!--` in a `script` can hide its end tag
+       help: in a JavaScript or JSON string write `<\u0021--` (`<\\u0021--` in a plain Rust string)
+ --> tests/compile_fail/raw-text-literals.rs:9:30
+  |
+9 |     let _ = html! { script { "<!-- old" } };
+  |                              ^^^^^^^^^^
+
+error: `<script` in a `script` can hide its end tag
+       help: in a JavaScript or JSON string write `<\u0073cript` (`<\\u0073cript` in a plain Rust string)
+  --> tests/compile_fail/raw-text-literals.rs:10:30
+   |
+10 |     let _ = html! { script { "let x = '<script>';" } };
+   |                              ^^^^^^^^^^^^^^^^^^^^^

@@ -30,7 +30,7 @@ use crate::{
     datastar::{self, DATASTAR, ValueKind},
     diagnostic::Diagnostic,
     js::{self, JsMode},
-    names::{self, FamilyProblem, NameKind, ValueRule},
+    names::{self, FamilyProblem, NameKind, RawTextElement, TextContext, ValueRule},
     url,
     walk::{Walk, span_range},
 };
@@ -48,6 +48,7 @@ pub fn check(template: &Template, options: &CheckOptions) -> Vec<Diagnostic> {
     let mut checker = Checker {
         diagnostics: Vec::new(),
         options: *options,
+        context: TextContext::default(),
     };
     checker.markups(&template.markups);
     checker.diagnostics
@@ -79,7 +80,21 @@ impl Kind {
 struct Checker {
     diagnostics: Vec<Diagnostic>,
     options: CheckOptions,
+    /// Where the markup being checked is.
+    context: TextContext,
 }
+
+/// What a literal directly inside `script` or `style` must not contain: the text, whether
+/// only `script` forbids it, and an escape of it in JavaScript (for the end tags also CSS).
+// KEEP IN SYNC with `write_code` in `locksley/src/raw_text.rs`, which rewrites these in
+// `Trusted`, except `<!--`: without a `<script` it hides nothing.
+const RAW_TEXT_TAGS: &[(&str, bool, &str)] = &[
+    ("</script", false, r"<\/script"),
+    ("</style", false, r"<\/style"),
+    ("</noscript", false, r"<\/noscript"),
+    ("<!--", true, r"<\u0021--"),
+    ("<script", true, r"<\u0073cript"),
+];
 
 /// The first and last span of `node` (which is cloned, the walk needs `&mut`).
 fn range<T: Walk + Clone>(node: &T) -> Option<(Span, Span)> {
@@ -674,6 +689,7 @@ pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
     let mut checker = Checker {
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
+        context: TextContext::default(),
     };
     match name.plain() {
         Some(plain) => {
@@ -721,8 +737,44 @@ impl Checker {
             Markup::Element(element) => self.element(element),
             Markup::ControlFlow(control_flow) => self.control_flow(control_flow),
             Markup::StrayKeyword { markup, .. } => self.markup(markup),
-            Markup::Lit(_) | Markup::Splice { .. } | Markup::Semi(_) | Markup::Error(_) => {}
+            Markup::Lit(lit) => self.raw_text_literal(lit),
+            Markup::Splice { .. } | Markup::Semi(_) | Markup::Error(_) => {}
         }
+    }
+
+    /// A literal directly inside `script` or `style` is written as it is, so it must not end
+    /// the element or hide its end tag. In foreign content it is escaped.
+    fn raw_text_literal(&mut self, lit: &HtmlLit) {
+        let Some(element) = self.context.raw_text else {
+            return;
+        };
+        if self.context.foreign {
+            return;
+        }
+        let text = lit.value().to_ascii_lowercase();
+        let script = element == RawTextElement::Script;
+        let Some((tag, only_script, escaped)) = RAW_TEXT_TAGS
+            .iter()
+            .find(|(tag, only_script, _)| (script || !only_script) && text.contains(tag))
+        else {
+            return;
+        };
+        let (message, languages) = if *only_script {
+            (
+                format!("`{tag}` in a `script` can hide its end tag"),
+                "JavaScript or JSON",
+            )
+        } else {
+            (
+                format!("`{tag}` can end the element"),
+                "JavaScript, JSON or CSS",
+            )
+        };
+        self.diagnostics
+            .push(Diagnostic::new(lit.lit.token.span(), message).help(format!(
+                "in a {languages} string write `{escaped}` (`{}` in a plain Rust string)",
+                escaped.replace('\\', r"\\")
+            )));
     }
 
     fn control_flow(&mut self, control_flow: &ControlFlow<Element>) {
@@ -755,9 +807,36 @@ impl Checker {
         }
         self.order(element);
         self.animation(element);
+        self.unclosed_raw_text(element);
         if let ElementBody::Block(block) = &element.body {
+            let name = element.name.as_ref().map(HtmlName::to_string);
+            let outer = self.context;
+            self.context = outer.inside(name.as_deref().unwrap_or("div"));
             self.block(block);
+            self.context = outer;
         }
+    }
+
+    /// `script;` and `style;` write no end tag, so the rest of the page would be their text.
+    fn unclosed_raw_text(&mut self, element: &Element) {
+        let (Some(name), ElementBody::Void(_)) = (&element.name, &element.body) else {
+            return;
+        };
+        let text = name.to_string();
+        if names::TextContext::default()
+            .inside(&text)
+            .raw_text
+            .is_none()
+        {
+            return;
+        }
+        let message =
+            format!("`{text}` with `;` has no end tag: the rest of the page would be in it");
+        self.push(on(name, message).map(|diagnostic| {
+            diagnostic.help(format!(
+                "end it with a block, also an empty one: `{text} {{}}`"
+            ))
+        }));
     }
 
     /// An element's `#id` and `.class`es come before its named attributes.
