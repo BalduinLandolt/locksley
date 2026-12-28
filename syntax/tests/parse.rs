@@ -1108,6 +1108,21 @@ fn a_negative_number_from_a_macro_in_a_name() {
 }
 
 #[test]
+fn a_negative_number_keeps_its_source_text() {
+    let parsed = parse("- /* c */ 2");
+    assert_eq!(
+        messages(&parsed.diagnostics),
+        [r#"literal must be double-quoted: `"-2"`"#]
+    );
+    let Markup::Lit(lit) = only(parsed.template.markups.markups) else {
+        panic!("expected a literal");
+    };
+    assert!(matches!(&lit.lit.node, Lit::Int(int) if int.base10_digits() == "-2"));
+    assert_eq!(lit.lit.text.as_deref(), Some("- /* c */ 2"));
+    assert_eq!(lit.value(), "");
+}
+
+#[test]
 fn non_string_literals() {
     let parsed =
         parse("42\n42usize\n42.0\n'a'\nb\"a\"\nb'a'\ninput disabled=true;\ninput disabled=false;");
@@ -1139,7 +1154,7 @@ fn non_string_literals() {
     let Some(Markup::Lit(lit)) = parsed.template.markups.markups.first() else {
         panic!("expected a literal");
     };
-    assert!(matches!(lit.lit.token, Lit::Int(_)));
+    assert!(matches!(lit.lit.node, Lit::Int(_)));
     assert_eq!(lit.value(), "");
 }
 

@@ -546,14 +546,15 @@ impl Display for HtmlNamePunct {
 /// as Maud does.
 #[derive(Debug, Clone)]
 pub struct HtmlLit {
-    /// The literal as written.
-    pub lit: Tok<Lit>,
+    /// The literal. A negative number is one literal made of two source tokens; what stands
+    /// between them is only in `text`.
+    pub lit: Rust<Lit>,
 }
 
 impl HtmlLit {
     /// The text to render: the string's value, or `""` for a non-string literal.
     pub fn value(&self) -> String {
-        match &self.lit.token {
+        match &self.lit.node {
             Lit::Str(lit) => lit.value(),
             _ => String::new(),
         }

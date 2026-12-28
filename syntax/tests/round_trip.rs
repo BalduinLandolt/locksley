@@ -162,3 +162,33 @@ fn a_hyphen_before_a_number_in_a_name_round_trips() {
         }
     }
 }
+
+/// Like the names above, for the places where a literal is a value.
+#[test]
+fn a_negative_number_as_a_value_round_trips() {
+    for number in ["2", "2px", "0x1f", "2.5", "2.5s", "2e3"] {
+        for gap in ["", " ", "\n", " /* c */ ", " // c\n"] {
+            let minus = format!("-{gap}{number}");
+            for source in [
+                minus.clone(),
+                format!("p {{ {minus} }}"),
+                format!("p {{ \"a\" /* b */ {minus} (c) }}"),
+                format!("p title={minus} {{ }}"),
+                format!("p title={{ \"a\" {minus} }} {{ }}"),
+                format!("p \"title\"={minus}; "),
+                format!("p data-text={minus} {{ }}"),
+                format!("p.{{ {minus} }} {{ }}"),
+                format!("p #{{ {minus} }} {{ }}"),
+                format!("p # {minus} {{ }}"),
+                format!("p title={minus}[a] {{ }}"),
+                format!("@if a {{ {minus} }} @else {{ {minus} }}"),
+                format!("@match a {{ {minus} => {minus}, _ => {{ {minus} }} }}"),
+                format!("p data-on:click=js!{{ @a({minus}) }} {{ }}"),
+                format!("p data-on:click=js!{{ @a({{ b: {minus} }}) }} {{ }}"),
+                format!("p data-on:click=js!{{ @a(({minus})) }} {{ }}"),
+            ] {
+                assert_round_trip(&source, &source);
+            }
+        }
+    }
+}

@@ -223,7 +223,7 @@ fn element_id_text(id: &ElementId) -> String {
 fn markup_text(markup: &Markup<NoElement>) -> String {
     match markup {
         Markup::Block(_) => "{ .. }".to_owned(),
-        Markup::Lit(HtmlLit { lit }) => match &lit.token {
+        Markup::Lit(HtmlLit { lit }) => match &lit.node {
             Lit::Str(string) if string.value().chars().count() > SHORT => "\"..\"".to_owned(),
             token => token.to_token_stream().to_string(),
         },
@@ -771,7 +771,7 @@ impl Checker {
             )
         };
         self.diagnostics
-            .push(Diagnostic::new(lit.lit.token.span(), message).help(format!(
+            .push(Diagnostic::new(lit.lit.node.span(), message).help(format!(
                 "in a {languages} string write `{escaped}` (`{}` in a plain Rust string)",
                 escaped.replace('\\', r"\\")
             )));
@@ -1502,7 +1502,7 @@ impl Checker {
                 }
                 // Reported by the parser.
                 Markup::Error(_) => return,
-                Markup::Lit(HtmlLit { lit }) if matches!(lit.token, Lit::Str(_)) => {
+                Markup::Lit(HtmlLit { lit }) if matches!(lit.node, Lit::Str(_)) => {
                     format!("`{text}` takes {takes}, not a string")
                 }
                 _ => format!("`{text}` takes {takes}"),
@@ -1774,7 +1774,7 @@ impl Checker {
             | AttributeType::IdRefList { .. } => return,
             AttributeType::Normal { value, .. } => match value {
                 Markup::Splice { .. } | Markup::Error(_) => return,
-                Markup::Lit(HtmlLit { lit }) => match &lit.token {
+                Markup::Lit(HtmlLit { lit }) => match &lit.node {
                     Lit::Str(lit) => Some(lit.value()),
                     // Reported by the parser.
                     _ => return,

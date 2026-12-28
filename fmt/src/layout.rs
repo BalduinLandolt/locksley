@@ -461,7 +461,7 @@ impl Flat {
 
 fn flat_markup<E: Elem>(flat: &mut Flat, markup: &Markup<E>, sep: Sep) {
     match markup {
-        Markup::Lit(lit) => flat.tok(&lit.lit.trivia, &token_text(&lit.lit.token), sep),
+        Markup::Lit(lit) => flat.tok(&lit.lit.trivia, &token_text(&lit.lit.node), sep),
         Markup::Splice { paren, expr } => {
             flat.tok(&paren.open_trivia, "(", sep);
             flat.rust(expr, Sep::Tight);
@@ -1275,7 +1275,7 @@ impl Printer<'_> {
         let cont = deeper(indent);
         match markup {
             Markup::Lit(lit) => {
-                self.tok(&lit.lit.trivia, &token_text(&lit.lit.token), sep, &cont);
+                self.tok(&lit.lit.trivia, &token_text(&lit.lit.node), sep, &cont);
             }
             Markup::Splice { paren, expr } => {
                 self.tok(&paren.open_trivia, "(", sep, &cont);
