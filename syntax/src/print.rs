@@ -44,3 +44,16 @@ pub fn print(template: &Template) -> String {
     }
     out
 }
+
+/// The verbatim source of every [`Rust`](crate::ast::Rust) node and error node of a template
+/// from [`parse_str`](crate::parse_str), in source order.
+pub fn rust_fragments(template: &Template) -> Vec<String> {
+    let mut template = template.clone();
+    let mut fragments = Vec::new();
+    template.walk(&mut |leaf| {
+        if let Leaf::Text { text, .. } = leaf {
+            fragments.extend(text.take());
+        }
+    });
+    fragments
+}

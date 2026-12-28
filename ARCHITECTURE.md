@@ -72,7 +72,8 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   into `script` and `style`; `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, the members
   (modules `evt`, `el`, `string`), `Signal`, `Call`, `Route`, `export_arity` (the scan
   behind `js_stubs!`).
-- `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check.
+- `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check;
+  `joins.rs`: the glued tokens that only rustc's lexer rejects.
 
 Where to change X:
 
@@ -147,6 +148,16 @@ Where to change X:
   `{ .. }` groups, keeps every comment and prints Rust inside templates verbatim. Every
   result is checked (it parses, has the same tokens and comments, formats to itself);
   when the check fails the template is left unchanged.
+- The self-check lexes with `proc-macro2`'s fallback lexer, which accepts some text that
+  rustc rejects. It guarantees that the printer adds no such text: the literals are those
+  of the input, and `fmt/src/joins.rs` rejects each join of two tokens that rustc's lexer
+  rejects (`0x1.(x)`, `a#b`, `#"a"`, `##`), unless the input has it too. It does not
+  guarantee that the output compiles: a malformed literal of the input (`1e`, `"a"_`)
+  stays. In Rust fragments the operators must stay joined or apart as in the input (`. .`
+  and `..` are different tokens). In template syntax the spacing of punctuation is not
+  compared: the printer changes it, and the parse check catches a change that matters.
+  `joins.rs` repeats rules of the printer's `Code::push` on purpose, so that a mistake in
+  one shows in the other.
 - Attribute values are text: every splice inside a named attribute's value, a class
   splice and an element id (`#(expr)`, `#{ .. }`) goes through `macro_private::attr_text`
   (bound `AttributeValue`, `Display`), never `render_to!`; `#(expr)` also goes through

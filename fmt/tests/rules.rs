@@ -550,6 +550,50 @@ fn quoted_tags_after_numbers() {
 }
 
 #[test]
+fn colons_in_names_are_glued() {
+    for (input, expected) in [
+        ("a: :b {}", "a::b {}"),
+        ("p for=#a: :b {}", "p for=#a::b {}"),
+        ("p for=(#a: :b) {}", "p for=(#a::b) {}"),
+        (
+            "p aria-labelledby=(#a: :b  #c) {}",
+            "p aria-labelledby=(#a::b #c) {}",
+        ),
+    ] {
+        assert_fmt_line(input, expected);
+    }
+}
+
+#[test]
+fn a_generic_list_may_touch_the_next_operator() {
+    // The `>` of `<u8>` and the operator after it are apart in the output.
+    for (input, expected) in [
+        (
+            "p data-show=js!{ Flag::<u8>==$a } {}",
+            "p data-show=js!{ Flag::<u8> == $a } {}",
+        ),
+        (
+            "p data-show=js!{ Flag::<Vec<u8>>>=1 } {}",
+            "p data-show=js!{ Flag::<Vec<u8>> >= 1 } {}",
+        ),
+        (
+            "p data-show=js!{ Flag::<u8>>1 } {}",
+            "p data-show=js!{ Flag::<u8> > 1 } {}",
+        ),
+        (
+            "p data-show=js!{ $a==m::F::<u8>&&$b } {}",
+            "p data-show=js!{ $a == m::F::<u8> && $b } {}",
+        ),
+    ] {
+        assert_fmt_line(input, expected);
+    }
+    assert_fmt(
+        "html! {\n    @match x {\n        None::<u8>=> \"a\",\n        y if y==f::<Vec<u8>>=> {}\n    }\n}\n",
+        "html! {\n    @match x {\n        None::<u8> => \"a\",\n        y if y==f::<Vec<u8>> => {}\n    }\n}\n",
+    );
+}
+
+#[test]
 fn numbers_and_dots_in_js() {
     for (input, expected) in [
         (

@@ -43,7 +43,7 @@ use syn::parse::{ParseStream, Parser};
 
 pub use ast::Template;
 pub use diagnostic::Diagnostic;
-pub use print::print;
+pub use print::{print, rust_fragments};
 
 use crate::{ast::Markups, parse::DiagnosticParse};
 
