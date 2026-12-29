@@ -230,7 +230,8 @@ Where to change X:
   `raw_text`); strings survive the JSON of `js!`, signals and `json(..)` (`json`,
   `raw_text`); generated templates print back, format cleanly and recover from errors
   (`round_trip`).
-- **Newest dependencies** (`just test-newest-deps`, monthly in CI): the tests of the parser,
+- **Newest dependencies** (`just test-newest-deps`, monthly in CI,
+  [0018](docs/decisions/0018-reserved-prefixes-in-the-tools.md)): the tests of the parser,
   formatter and CLI with updated dependencies, because `cargo install` ignores `Cargo.lock`
   and `proc-macro2`'s lexer changes in patch releases.
 - **JS stubs** (`locksley/tests/js_stubs.rs`): the scan's rules and blind spots, and
