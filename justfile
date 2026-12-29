@@ -85,12 +85,22 @@ doc:
     cargo doc --workspace --no-deps --exclude locksley --exclude locksley-book-tests \
         --exclude locksley-generated-tests
 
+# The version checks are here because CI runs this recipe: an mdbook other than the one
+# CI pins (a nixpkgs update) warns, a flake.nix out of step on mdbook-llms fails.
+
 # Build the book and llms.txt into book/book/html (mdbook 0.5, mdbook-llms).
 book:
     @command -v mdbook-llms >/dev/null || { echo "just book needs mdbook-llms: cargo install --locked mdbook-llms@0.4.1" >&2; exit 1; }
     mdbook build book
     test -f book/book/html/llms.txt
     test -f book/book/html/llms-full.txt
+    @for pin in $(grep -ho 'mdbook@[0-9.]*' .github/workflows/*.yml | sort -u); do \
+        [ "$(mdbook --version)" = "mdbook v${pin#mdbook@}" ] \
+            || echo "warning: CI pins $pin, this is $(mdbook --version)" >&2; \
+    done
+    @flake=$(sed -n '/pname = "mdbook-llms";/{n;s/.*version = "\(.*\)";/mdbook-llms@\1/p;}' flake.nix); \
+        ci=$(grep -ho 'mdbook-llms@[0-9.]*' .github/workflows/*.yml | sort -u); \
+        [ "$flake" = "$ci" ] || { echo "just book: flake.nix has $flake, CI pins $ci" >&2; exit 1; }
 
 # Licenses, sources and advisories of the dependencies.
 deny:
