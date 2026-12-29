@@ -345,7 +345,10 @@ version = "0.0.0"
 dependencies = [
  "html5ever",
  "locksley",
+ "locksley-fmt",
+ "locksley-syntax",
  "markup5ever_rcdom",
+ "proc-macro2",
  "proptest",
  "serde_json",
 ]

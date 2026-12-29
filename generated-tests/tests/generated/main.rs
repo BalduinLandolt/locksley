@@ -3,6 +3,7 @@
 //! - `output`: a value spliced into a template never changes the document an HTML parser
 //!   builds from it, apart from the value itself.
 //! - `raw_text`: the same for values directly inside `script` and `style`.
+//! - `round_trip`: parsing and printing, and formatting, keep a template.
 //! - `json`: strings in `js!` values and signals survive the JSON encoding.
 //!
 //! The seed is fixed, so a run gives the same result until the code or a generator
@@ -14,7 +15,9 @@ mod document;
 mod json;
 mod output;
 mod raw_text;
+mod round_trip;
 mod strings;
+mod templates;
 
 use proptest::test_runner::{Config, RngSeed};
 
