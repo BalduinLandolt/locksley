@@ -98,5 +98,6 @@ The prompt holds:
   changes) or end the turn and say what you wait for.
 - AGENTS.md and ARCHITECTURE.md apply; this skill adds no rules CI or lints could check.
 - Never commit to `main`. One PR per change; the plan does not land separately.
-- One stop per change: the decision log (plus the real questions above). Only the user
-  merges.
+- One stop per change: the decision log (plus the real questions above). The user
+  decides each merge; you merge a PR only after the user has said that this PR is good
+  to go ([pr.md](pr.md)).
