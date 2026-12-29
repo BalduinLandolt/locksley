@@ -420,6 +420,15 @@ fn literal_value(attr_type: &AttributeType) -> Option<String> {
     }
 }
 
+/// What to write instead of a computed value of the event handler attribute `text`.
+fn event_handler_help(text: &str) -> String {
+    let event = names::handler_event(text).unwrap_or_default();
+    format!(
+        "write `data-on:{event}=js!{{ .. }}`; code that does not fit `js!` goes in a JS action \
+         file"
+    )
+}
+
 /// The attribute an animation element animates, where its values are restricted.
 enum AnimationTarget {
     /// A URL attribute.
@@ -1128,9 +1137,11 @@ impl Checker {
             AttributeType::Signal { name, .. } => ("a signal", format!("${}", name.token)),
             _ => return,
         };
-        let datastar = self.options.datastar
-            && !names::is_unchecked_attribute(name)
-            && table::belongs_to(&DATASTAR, name);
+        let datastar = self.options.datastar && table::belongs_to(&DATASTAR, name);
+        if datastar && names::is_unchecked_attribute(name) {
+            // The table check reports the quoted part.
+            return;
+        }
         let kind = datastar
             .then(|| datastar::value_kind(&DATASTAR, &text))
             .flatten();
@@ -1140,9 +1151,18 @@ impl Checker {
                 "enable the feature `datastar` of `locksley`".to_owned(),
             ))
         } else if !datastar {
+            // With its quotes: without them the name can be another error.
+            let written = name_text(name);
+            let help = if !names::is_unchecked_attribute(name)
+                && names::value_rule(&text) == ValueRule::EventHandler
+            {
+                event_handler_help(&text)
+            } else {
+                format!("build the value in Rust: `{written}=(value)`")
+            };
             Some((
-                format!("{what} is a value of Datastar attributes, not of `{text}`"),
-                format!("build the value in Rust: `{text}=(value)`"),
+                format!("{what} is a value of Datastar attributes, not of `{written}`"),
+                help,
             ))
         } else {
             match (attr_type, kind) {
@@ -1333,15 +1353,9 @@ impl Checker {
             ),
         )
         .map(|diagnostic| {
-            let event = names::handler_event(text).unwrap_or_default();
-            diagnostic
-                .help(format!(
-                    "write `data-on:{event}=js!{{ .. }}`; code that does not fit `js!` goes in a \
-                     JS action file"
-                ))
-                .help(format!(
-                    "a value you trust: quote the name, `\"{text}\"=(..)` (unchecked)"
-                ))
+            diagnostic.help(event_handler_help(text)).help(format!(
+                "a value you trust: quote the name, `\"{text}\"=(..)` (unchecked)"
+            ))
         });
         self.push(diagnostic);
         true

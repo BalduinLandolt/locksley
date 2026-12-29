@@ -1,0 +1,20 @@
+error: a signal is a value of Datastar attributes, not of `"data-bind__prop.href"`
+       help: build the value in Rust: `"data-bind__prop.href"=(value)`
+  --> tests/compile_fail_datastar/js-other-attribute.rs:15:27
+   |
+15 |     let _ = html! { input "data-bind__prop.href"=$url; };
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `js!{ .. }` is a value of Datastar attributes, not of `"data-bind__prop.href"`
+       help: build the value in Rust: `"data-bind__prop.href"=(value)`
+  --> tests/compile_fail_datastar/js-other-attribute.rs:16:27
+   |
+16 |     let _ = html! { input "data-bind__prop.href"=js!{ $url }; };
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a signal is a value of Datastar attributes, not of `onclick`
+       help: write `data-on:click=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+  --> tests/compile_fail_datastar/js-other-attribute.rs:17:28
+   |
+17 |     let _ = html! { button onclick=$url {} };
+   |                            ^^^^^^^^^^^^
