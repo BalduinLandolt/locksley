@@ -1,7 +1,8 @@
 name: Monthly
 
-# The tests on stable and beta, to see trybuild output drift before a toolchain bump, and
-# cargo audit. Failures open an issue; they block nothing.
+# The tests on stable and beta, to see trybuild output drift before a toolchain bump, the
+# generated tests with more cases and a new seed, and cargo audit. Failures open an issue;
+# they block nothing.
 
 on:
   schedule:
@@ -38,6 +39,10 @@ jobs:
           key: ${{ matrix.toolchain }}
       - name: Test
         run: just test
+      # Also when the step before fails: trybuild output drift says nothing about these.
+      - name: Generated tests with a new seed
+        if: ${{ !cancelled() && matrix.toolchain == 'stable' }}
+        run: just test-generated
 
   audit:
     name: cargo audit
@@ -66,4 +71,4 @@ jobs:
         run: |
           gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "Monthly check failed ($(date +%Y-%m))" \
-            --body "The monthly run failed: $RUN_URL. Stable or beta output drift (trybuild) or an advisory; see the failed job."
+            --body "The monthly run failed: $RUN_URL. Stable or beta output drift (trybuild), a failing generated test (its log has the seed and the minimal input) or an advisory; see the failed job."
