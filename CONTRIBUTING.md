@@ -23,6 +23,19 @@ anything larger than a fix, open an issue first.
 Review the diff of every rewritten file before committing it. The corpus inputs are
 hand-written; never run `locksley fmt` over them.
 
+## Generated tests
+
+`generated-tests/` holds property tests: 256 generated cases each, from a fixed seed, so
+`just test` and CI give the same result every time. `just test-generated` runs 2000 cases with
+a new seed; so does the monthly workflow. When one fails:
+
+1. The output has the minimal failing input, and the first line the seed:
+   `just test-generated 2000 <seed>` repeats the run.
+2. Fix the bug and copy the input into an ordinary `#[test]` next to the property. No seed is
+   stored: it means another input once a generator changes.
+3. If the fix has to wait, open an issue and let the generator leave out that shape, with a
+   comment that links the issue. The fix removes the exclusion.
+
 ## Bumping Datastar
 
 The `datastar` feature checks against one Datastar release. The repository holds no

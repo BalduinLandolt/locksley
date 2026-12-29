@@ -22,6 +22,7 @@ locksley/  locksley          runtime: Html, ToHtml, Id, IdRef, IdRefList, Truste
 fmt/       locksley-fmt      formatter library
 cli/       locksley-cli      the `locksley` binary (fmt today; check, list, migrate later)
 book-tests/                  locksley-book-tests (unpublished): the book's doctests
+generated-tests/             locksley-generated-tests (unpublished): property tests
 ```
 
 Dependencies point one way: `locksley-cli -> locksley-fmt -> locksley-syntax <-
@@ -35,6 +36,7 @@ Run inside the dev shell (`nix develop`) or with the toolchain of `rust-toolchai
 ```sh
 just check-all       # fmt-check, lint, test, doc, deny, check-comments: CI's check and test jobs
 just test            # nextest without and with --all-features, then the doctests
+just test-generated  # the property tests with more cases and a new seed (a minute)
 just lint            # clippy -D warnings: no features, all features, each feature
 just book            # build the book with llms.txt (needs mdbook, mdbook-llms)
 just bless           # rewrite snapshots (LOCKSLEY_BLESS=1) and trybuild .stderr files
@@ -48,6 +50,9 @@ just datastar-extract 1.0.5  # regenerate syntax/tests/data/datastar.facts (netw
   defaults, so they never run with `--all-features`), plus
   `cargo test --doc -p locksley-book-tests --features strict-values` for the
   `strict-values` chapter alone.
+- `generated-tests/` checks syntax and value positions that its generators produce: extend
+  `templates.rs` with new syntax, `output.rs` with a new value position. A failure's minimal
+  input becomes an ordinary test ([CONTRIBUTING.md](CONTRIBUTING.md), "Generated tests").
 - Snapshots: `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt` (formatter corpus).
   Review the diff before keeping it.
 - trybuild `.stderr` files depend on the exact rustc: after a toolchain bump, regenerate

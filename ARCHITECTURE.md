@@ -44,6 +44,9 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `locksley-cli` (`cli/`): the `locksley` binary.
 - `locksley-book-tests` (`book-tests/`, unpublished): includes the README and each book
   chapter as a doctest, so `cargo package` never needs `book/`.
+- `locksley-generated-tests` (`generated-tests/`, unpublished): property tests over
+  `locksley`, `locksley-syntax` and `locksley-fmt`. It has only dev-dependencies, so
+  trybuild, the MSRV job and the published manifests never see `proptest` or `html5ever`.
 
 ## Code map
 
@@ -96,6 +99,8 @@ Where to change X:
   `syntax/tests/datastar_table.rs` asserts that the bundle has it. The parser and the
   formatter take any `name` or `name = value`. The book lists the options in
   `book/src/reference/js.md`.
+- **Template or `js!` syntax:** also the generators in
+  `generated-tests/tests/generated/templates.rs`, or the round trips do not cover it.
 - **A formatter rule:** `fmt/src/layout.rs`, a case in `fmt/tests/rules.rs`, re-bless
   the corpus, and the book's "Formatting" chapter.
 - **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
@@ -218,6 +223,12 @@ Where to change X:
 - **Formatter corpus** (`fmt/tests/corpus/`): hand-written inputs and their expected
   output, plus idempotence and rustfmt-cleanliness; `fmt/tests/rules.rs` pins single
   rules.
+- **Generated tests** (`generated-tests/`, [0017](docs/decisions/0017-generated-tests.md)):
+  properties on generated input, 256 cases each from a fixed seed. A hostile value in a value
+  position gives the document of a harmless one, as html5ever parses it (`output`,
+  `raw_text`); strings survive the JSON of `js!`, signals and `json(..)` (`json`,
+  `raw_text`); generated templates print back, format cleanly and recover from errors
+  (`round_trip`).
 - **JS stubs** (`locksley/tests/js_stubs.rs`): the scan's rules and blind spots, and
   stubs of the JS files in `locksley/tests/js_actions/` called through `js!`.
 - **Book** (`book-tests/`): the README and each chapter are doctests (the
