@@ -2,16 +2,18 @@
 
 Status: answered
 
-Issues: CLI part a (compile-time checks and formatter changes), part b (`locksley check`
-with lint levels), part c (`locksley list`, `--strict-html`), part d (the book's lint
-reference and its sync tests); links added when the issues exist.
+Issues: #3 (part a: compile-time checks and formatter changes), #4 (part b: `locksley
+check` with lint levels), #5 (part c: `locksley list`, `--strict-html`), #6 (part d: the
+book's lint reference and its sync tests), and #41 (canonical-form errors become lints),
+which is done as part of b.
 
 Decisions this plan builds on: [0001](../decisions/0001-design-baseline.md) (strict HTML
 only in the CLI; agent friendliness), [0002](../decisions/0002-strictness-rule.md)
 (strict about names, permissive about values),
 [0010](../decisions/0010-formatter-whitespace-only.md) (the formatter never reorders).
 Approved 2026-12-20 with the decisions in section 11, which revised Q2, Q3, Q8 and Q12
-against the draft's recommendations.
+against the draft's recommendations. Revised 2026-12-28 with the decisions in section 12:
+the canonical-form errors of the macro become lints.
 
 The library rule: **strict about the syntax and names it can check, permissive about
 values adopters need; projects opt into strictness through lint levels.** That makes the
@@ -49,7 +51,8 @@ is the expected shape: the lints are for the next view an agent writes.
 
 Four sub-steps: **a** new compile-time checks and two formatter changes (syntax and fmt
 crates), **b** `locksley check` with the registry, `locksley.toml`, the lints and
-`--fix`, **c** `locksley list` and `--strict-html`, **d** the book's lint reference and
+`--fix`, and the canonical-form errors moved from the macro into that registry (2.7),
+**c** `locksley list` and `--strict-html`, **d** the book's lint reference and
 the sync tests.
 
 ## 1. What exists
@@ -204,7 +207,7 @@ needs rustc, which the CLI does not have.
 | Lint | Detects | Needs | Default | Fix |
 |---|---|---|---|---|
 | `quoted_checkable_name` | a quoted class, id or id-reference item whose text meets the naming rule and, unquoted, re-parses to the same name (`."panel"`, `# "books"`, `for=# "x"`, `js!{ # "x" }`; not `."x-2e"`, whose `2e` does not lex) | syntax | warn | yes |
-| `quoted_datastar_name` | a quoted attribute name that, lowercased, is an exact known Datastar name: `datastar::lookup` finds it with a spec (`"data-on:click"`; `lookup` returns `Some` for every `data-` name, so the spec must be present). Runs only with `datastar`. Near misses are not reported: `did_you_mean` (distance up to 2) would flag `"data-test"` (one edit from `text`), a common custom attribute | syntax, table | warn | when exact, lowercase and the value is `js!{..}`, `$name` or absent |
+| `quoted_datastar_name` | a quoted attribute name that, lowercased, is an exact known Datastar name: `datastar::lookup` finds it with a spec (`"data-on:click"`; `lookup` returns `Some` for every `data-` name, so the spec must be present). Runs only with `datastar`. Near misses are not reported: `did_you_mean` (distance up to 2) would flag `"data-test"` (one edit from `text`), a common custom attribute. Not reported where the quotes are the way out that a compile error's help names (a `__prop` outside the allowlist, a URL in `data-attr:`, a value the author trusts): the lint fires only when the unquoted attribute with the same value passes `check` | syntax, table | warn | when exact, lowercase and the value is `js!{..}`, `$name` or absent |
 | `quoted_id_with_space` | a quoted id or id-reference item containing whitespace (`# "a b"` renders two ids and escapes the duplicate check) | syntax | warn | no |
 | `constant_in_class_splice` | `.(..)`, `#(..)`, `class=(..)` or `id=(..)` whose expression is an `if` or `match` whose every branch is a `class::X` (or `id::X`) path | syntax | warn | no (help shows `.a[c].b[!c]`) |
 | `class_alias` | a class or id splice of a local bound in the same function to `class::X`/`id::X` (`let`, or a tuple from `match` arms); a class passed in as a parameter (`table.tbl.(kind)`) is the normal component pattern and is not reported | item syntax | allow | no |
@@ -231,7 +234,17 @@ change, and listed in the registry from then on.
 | `id_family_overlap` | id families | two families in one `ids!` that can render the same id | warn |
 | `url_from_string` | value checks | a non-literal, non-route value in `href`, `src`, `action`, `formaction`, `xlink:href` | warn |
 | `inline_handler` | value checks | a literal event handler attribute value (`onclick="..."`) | warn |
-| `script_style_splice` (working name) | [0015](../decisions/0015-raw-text.md) | what compiles inside `script` and `style` and is probably a mistake: the list in the book, `reference/syntax.md`, "What the compiler does not catch" | warn |
+| `script_style_splice` (working name) | [0015](../decisions/0015-raw-text.md) | what compiles inside `script` and `style` and is probably a mistake: the list in the book, `reference/syntax.md`, "What the compiler does not catch", with the additions in the comments of #4 (a backtick next to `(json(..))`) | warn |
+
+**Canonical-form lints** (2.7): compile errors of the macro before this plan, lints from
+part b on; deny by default.
+
+| Lint | Detects | Needs | Default | Fix |
+|---|---|---|---|---|
+| `constant_splice` | a splice whose whole expression is a constant path where the literal exists: `.(class::X)`, `#(id::X)`, `for=(id::X)`, a list item `#(id::X)`, and the named spellings `id=(id::X)` and `class=(class::X)` | syntax | deny | yes (`.x`, `#x`) |
+| `family_splice` | a splice of a family call or of `id!`: `#(id::book__(x))`, `#(id!{book-(x)})` | syntax | deny | yes (`#book-(x)`) |
+| `id_list_of_one` | an id list with one item: `attr=(#a)`, `attr=(#(x))` | syntax | deny | yes (`attr=#a`, `attr=(x)`) |
+| `spliced_id_reference` | a single spliced item as an id-reference value: `attr=#(x)` | syntax | deny | yes (`attr=(x)`) |
 
 `id_from_string` and `url_from_string` are about the *type* of a spliced value, which
 the CLI cannot see. They stay syntax approximations at warn level (a string literal,
@@ -277,6 +290,11 @@ unambiguous:
   would become a compile error, and a spliced `(expr)` may not implement the attribute's
   value trait, so those get the help only.
 
+- The canonical-form lints (2.7): each replaces the span of one splice or one value
+  with the literal form, the text the macro's help prints for these errors (it is not
+  abbreviated, unlike the reordered element). A constant or family whose name does not
+  decode to a literal gets the help only.
+
 After fixing, the CLI formats each changed template with `locksley-fmt` (the reordered
 head may change the layout), so `check --fix` leaves the file `fmt --check` clean. What
 the CLI can prove about a fixed template: it re-parses, tools-mode `check` reports
@@ -285,9 +303,44 @@ cannot prove that rustc accepts it (name fixes depend on the app's modules). Fix
 overlap within one run (one fix per element head; overlapping ones wait for the next
 run, and the output says so).
 
+### 2.7 Canonical-form errors become lints (#41)
+
+About half of `syntax/src/check.rs` serves ids, and the largest share of that rejects
+templates that render correctly but use a spelling other than the preferred one. Those
+are style rules, and 0002 says a new strictness is a lint first. Decided (Q15 to Q19):
+
+- **Moved**: the four lints of the table in 2.5. `cargo build` alone no longer enforces
+  the canonical spelling; `locksley check` does (Q15).
+- **Deny by default** (Q16), so a project that runs `locksley check` at all keeps the
+  strictness it had, without configuration, and can lower a level in `[lints]`.
+- **Stay compile errors** (Q18): a name twice in one id list (more likely a mistake than
+  a style, and it needs none of the expression matching), and the forgotten bracket
+  (`aria-labelledby=#a #b`): the ordering error of 0005 stays, without the rebuilt list
+  in its help. Unchanged: the naming rule, head order, id references on other
+  attributes, strings on id-reference attributes (0004), a list on a single-id
+  attribute, and what rustc reports through the constants.
+- **Leaves the macro path**: `id_literal`, `family_call`, `family_macro`,
+  `constant_path`, `constant_splice` and the text helpers that print a repaired template
+  (`family_text`, `hole_text`, `list_id_text`, `forgotten_list`, parts of `attr_text`).
+  The matching moves to `lint`, where it also builds the fix. `names::segments_of_fn`
+  stays if the lint reads a family's function name back into its shape.
+- **Tests and docs**: the trybuild cases that pin these messages
+  (`splice-of-constant`, `id-family-splice-of-call`, `id-list-single-item`,
+  `id-list-single-splice`, `id-list-splice-of-constant`) become cases in
+  `syntax/tests/lint.rs`; the book's rows for them change from **enforced** to **lint**;
+  the final commit revises 0003, 0004 and 0009.
+- **Net effect**: the macro's `check` and its compile-fail suite shrink; the matching
+  code is not deleted but moved, so the workspace total may not shrink. Part b records
+  the numbers (lines of `check.rs`, compile-fail cases, lines of `lint`) before and after
+  in the decision log.
+
+Between part a and part b nothing changes for adopters: the errors stay in the macro
+until the commit that adds the lints removes them (Q17).
+
 ## 3. The candidate lints
 
-Verdict per candidate collected so far: **keep** (a lint in 2.5), **compile error** (a
+Verdict per candidate collected so far (the canonical-form lints of 2.7 are not
+candidates: they were compile errors): **keep** (a lint in 2.5), **compile error** (a
 `check` rule in part a), **moot** (enforced by rustc or the macro since `js!`, or by the
 head order), **drop**.
 
@@ -296,7 +349,7 @@ head order), **drop**.
 | 1 | Quoted name that passes the naming rule | keep: `quoted_checkable_name` | syntax |
 | 2 | Quoted Datastar name | keep: `quoted_datastar_name`, exact names only (near misses would flag custom attributes such as `"data-test"`) | syntax, table |
 | 3 | Dash plugin written with a colon (`data-on:interval`, `intersect`, `signal-patch`) | **compile error** with `datastar` (Q1); the plugin list comes from the table (every `data-on-X` plugin makes `data-on:X` an error), so it follows a Datastar bump. An app dispatching a custom event named `interval` uses the quoted escape hatch | syntax, table |
-| 4 | Indirect constant splices | split: `constant_in_class_splice` (warn), `class_alias` (allow), and `id=(id::X)` / `class=(class::X)` (the named spellings of an enforced error) become a **compile error** | syntax; the alias needs the function's syntax |
+| 4 | Indirect constant splices | split: `constant_in_class_splice` (warn), `class_alias` (allow), and `id=(id::X)` / `class=(class::X)` join the lint `constant_splice` (deny; Q19, revised from a compile error) | syntax; the alias needs the function's syntax |
 | 5 | Constant `Id::new` in a template | keep: `constant_id_new` (`id_from_string` must not report the same site) | syntax |
 | 6 | Ids from loop indexes | keep: `id_from_loop_index`, heuristic | syntax |
 | 7 | `data-show` without an initial hidden style | keep as **allow** (opt-in): `data_show_without_hidden` (Q12). Whether the first render hides it is runtime state the CLI cannot see; elements visible on first render (a dialog patched in already open) are legitimate | syntax (cannot be decided in general) |
@@ -366,11 +419,8 @@ With `CheckOptions::datastar` (Q1):
 - `data-nonce` on an element other than `html`: "Datastar reads `data-nonce` only from
   `<html>`". Trybuild case `compile_fail_datastar/datastar-nonce-element.rs`.
 
-Always:
-
-- `id=(id::X)` and `class=(class::X)` (a constant path as the whole splice): the same
-  error as `#(id::X)` and `.(class::X)`, "write `#x`". Added to
-  `compile_fail/splice-of-constant.rs`.
+`id=(id::X)` and `class=(class::X)` are not part of this step (Q19): they render
+correctly, so they are canonical-form lints (`constant_splice`, 2.7) in part b.
 
 These fit the library rule: they are about names Locksley can check, with no valid use
 of the wrong form. The book's "Coming from Maud" rows move from "convention" to
@@ -461,7 +511,8 @@ lint, `unknown_element_or_attribute` (deny while on; a project can lower it in
 - Each lint-marked rule in the book names a lint in the registry, and the test runs the
   lint on the rule's wrong form (fires) and right form (does not fire).
 - The sample `locksley.toml` in the book parses with the CLI's config parser.
-- The rows of 4.3 move to **enforced** with their trybuild cases.
+- The rows of 4.3 move to **enforced** with their trybuild cases; the rows of the
+  canonical-form lints (2.7) move from **enforced** to **lint**.
 
 ## 8. Adopters
 
@@ -511,7 +562,9 @@ reviewed and explained); `just check-all` passes.
 ### b: `locksley check`
 
 `Fix` on `Diagnostic`, `locksley_syntax::lint` with the registry and the template lints,
-the item lints in the CLI, `locksley.toml` (and `max_width` for `fmt`), suppression
+the canonical-form lints with their fixes and the removal of their `check` rules (2.7,
+closes #41), the item lints in the CLI, `locksley.toml` (and `max_width` for `fmt`),
+suppression
 comments, text and JSON output, `--fix` (head order and the quoted names), exit
 statuses, the public template finder (with standalone `js!` and `ids!`), and the lints
 of the value checks and id families whose owning change has landed by then. Done when:
@@ -520,7 +573,9 @@ rule; `cli/tests/check.rs` covers output formats (columns with non-ASCII text), 
 discovery and precedence (default, file, flags, suppression), unknown keys and lint
 names, levels, exit statuses and `--fix` (the fixed file is `fmt --check` clean,
 re-parses, tools-mode `check` reports nothing new, and for head order the expansion
-text is identical); `locksley check -D warnings` passes on an existing app's views with
+text is identical); the canonical-form spellings compile under `html!` and are denied
+by `locksley check` with a fix that yields the literal form; `locksley check -D warnings`
+passes on an existing app's views with
 its `locksley.toml`, or each finding is explained.
 
 ### c: `locksley list` and `--strict-html`
@@ -535,7 +590,8 @@ existing app's views (or each finding is explained); the tables' attribution is 
 
 Done when: 7.1 is written and the sync tests of 7.2 pass.
 
-Order: part a is independent. Part b provides the registry the id-family and value-check
+Order: part a is independent (it adds no canonical-form error, so it does not grow the
+code that part b moves). Part b provides the registry the id-family and value-check
 lints join; whichever of part b and the owning change lands later implements them. Part
 c's strict HTML leaves event handler attributes to the value checks
 (`inline_handler`). `locksley migrate` is a later step, after this plan and the
@@ -546,7 +602,8 @@ framework features.
 - **R1. Lints nobody runs.** Mitigated by the adopters' recipe with `-D warnings` in CI
   and by the agent-facing docs (AGENTS.md, `llms.txt`, the book) naming it.
 - **R2. False positives teach agents to suppress.** Every lint at warn or deny fires 0
-  times on the surveyed app; the noisy one (`data_show_without_hidden`) is allow by
+  times on the surveyed app (the canonical-form lints cannot fire on code that compiled
+  before part b); the noisy one (`data_show_without_hidden`) is allow by
   default. Suppressions need a reason, and a lint that turns out noisy goes to `allow`
   with the reason recorded in the decision log.
 - **R3. Two places for one rule.** A rule is either a compile error (`check`) or a lint
@@ -594,12 +651,50 @@ framework features.
   (2.5).
 - **Q13. From the id-family and value-check answers**: the lints `id_from_string`,
   `id_family_overlap`, `url_from_string`, `inline_handler`, `quoted_datastar_name`
-  (exact known names) and the script/style splice lint join the registry at warn unless
-  stated (2.5).
+  (exact known names) and `script_style_splice` join the registry at warn unless stated
+  (2.5).
 - **Q14. Type-level lints stay approximations** (decided after the revision,
   2026-12-20, for R7): `id_from_string` and `url_from_string` are syntax approximations
   at warn level; an application that wants exact checks enables `strict-values` (0009
   for ids, the value checks for URLs).
+
+## 12. Revisions (user, 2026-12-21 to 2026-12-29)
+
+From the complexity sweep (#48) and the discussion of #41.
+
+- **Q15. The weaker guarantee is accepted**: the canonical spellings are enforced by
+  `locksley check`, no longer by `cargo build` alone (2.7).
+- **Q16. The moved lints are deny by default**: what was an error stays an error for a
+  project that runs `locksley check` (2.5, 2.7).
+- **Q17. #41 is done together with part b**, not before, so there is no stretch without
+  enforcement and the registry starts with lints that real templates have triggered.
+- **Q18. Two errors stay in the macro**: a name twice in one id list, and the forgotten
+  bracket (`aria-labelledby=#a #b`) without the rebuilt list in its help (2.7).
+- **Q19. Part a loses `id=(id::X)` and `class=(class::X)`** as compile errors (revises
+  candidate 4 and section 4.3); they are part of `constant_splice`.
+- **Q20. "Compiles but probably wrong" in `script` and `style` is a lint**, not more
+  compile errors; the compile error stays for the plain string (0015, 2.5).
+- **Q21. The scope of the CLI in 0.1 stays** (2026-12-21): `list` and `--strict-html`
+  (part c) are not moved out.
+- **Q22. `quoted_datastar_name` is not reported where the unquoted form is a compile
+  error** (2026-12-29): otherwise the lint contradicts the helps that say "quote the
+  name" (2.5).
+- **Q23. The names of the canonical-form lints** (2026-12-29): `constant_splice`,
+  `family_splice`, `id_list_of_one`, `spliced_id_reference` (2.5).
+
+## 13. Open
+
+Raised by the complexity sweep, not answered. Until answered, the plan
+stands as written.
+
+- **O1. The heuristic lints** (`class_alias`, `id_from_loop_index`, `id_from_string`,
+  `url_from_string`): build them in part b, or start with the purely syntactic lints and
+  add these on evidence (none fires on the surveyed app).
+- **O2. The head-order `--fix`** (2.6): it needs a function that moves source ranges with
+  their comments and a proof that the expansion is identical, while the error already
+  prints the reordered element. The other fixes are span replacements.
+- **O3. Formatter change 4.1**: it makes the formatter depend on input whitespace in one
+  spot, to keep evidence for `spaced_dot_in_name`, which runs only without `datastar`.
 
 ## Decision log
 
