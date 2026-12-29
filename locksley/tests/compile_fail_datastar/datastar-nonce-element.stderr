@@ -1,0 +1,6 @@
+error: Datastar reads `data-nonce` only from `<html>`
+       help: write it on the page's root element: `html data-nonce=(nonce)`
+ --> tests/compile_fail_datastar/datastar-nonce-element.rs:8:18
+  |
+8 |             body data-nonce=(nonce) {}
+  |                  ^^^^^^^^^^

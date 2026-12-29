@@ -92,6 +92,114 @@ fn valid_datastar_attributes() {
 }
 
 #[test]
+fn dash_plugins_written_with_a_colon() {
+    let source = "div data-on:interval__duration.5s=(e) { }";
+    let diagnostic = assert_one(
+        source,
+        "`data-on:interval` listens to a DOM event named `interval`, which never fires; \
+         Datastar's `interval` is the attribute `data-on-interval`",
+    );
+    // `interval__duration` is one Rust identifier, so the span ends after it.
+    assert_eq!(covered(source, &diagnostic), "data-on:interval__duration");
+    assert_eq!(
+        diagnostic.help,
+        [
+            "write `data-on-interval__duration.5s=js!{ .. }`",
+            "for an event of your own with that name, quote the attribute name: \
+             `\"data-on:interval__duration.5s\"=(..)` (unchecked)",
+        ]
+    );
+    // Every `on-` plugin of the table; modifiers it does not have are dropped, and so are all
+    // of them when one has a bad tag.
+    for (source, fixed) in [
+        (
+            "div data-on:interval=js!{ $x = 1 } { }",
+            "data-on-interval=js!{ .. }",
+        ),
+        (
+            "div data-on:intersect__once__window=(e) { }",
+            "data-on-intersect__once=js!{ .. }",
+        ),
+        (
+            "div data-on:interval__duration.fast=(e) { }",
+            "data-on-interval=js!{ .. }",
+        ),
+        (
+            "div data-on:signal-patch=(e) { }",
+            "data-on-signal-patch=js!{ .. }",
+        ),
+        (
+            "div data-on:signal-patch-filter=(e) { }",
+            "data-on-signal-patch-filter=(expr)",
+        ),
+        // A `__case` that leaves the event name as it is.
+        (
+            "div data-on:interval__case.camel=(e) { }",
+            "data-on-interval=js!{ .. }",
+        ),
+        (
+            "div data-on:signal-patch__case.kebab=(e) { }",
+            "data-on-signal-patch=js!{ .. }",
+        ),
+        // Upper case and quoted parts: this error, not one that leads to it.
+        (
+            "div data-On:Intersect__once=(e) { }",
+            "data-on-intersect__once=js!{ .. }",
+        ),
+        (
+            "div data-on::interval__duration.5s=(e) { }",
+            "data-on-interval__duration.5s=js!{ .. }",
+        ),
+        (
+            r#"div data-on:"interval"=(e) { }"#,
+            "data-on-interval=js!{ .. }",
+        ),
+        (
+            r#"div "data-on":interval=(e) { }"#,
+            "data-on-interval=js!{ .. }",
+        ),
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].help[0], format!("write `{fixed}`"));
+    }
+    for source in [
+        // The quoted escape hatch, for an event of the app.
+        r#"div "data-on:interval"=(e) { }"#,
+        // `__case` makes the event name `signalPatch`.
+        "div data-on:signal-patch__case.camel=(e) { }",
+        "div data-on:interval__case.pascal=(e) { }",
+        // A key that is not an event, though `on-signal-patch-filter` is a plugin.
+        "div data-on-signal-patch:filter=(e) { }",
+        "div data-on:intervals=(e) { }",
+    ] {
+        assert_ok(source);
+    }
+}
+
+#[test]
+fn the_nonce_is_read_from_html_only() {
+    let message = "Datastar reads `data-nonce` only from `<html>`";
+    let source = "body data-nonce=(nonce) { }";
+    let diagnostic = assert_one(source, message);
+    assert_eq!(covered(source, &diagnostic), "data-nonce");
+    assert_eq!(
+        diagnostic.help,
+        ["write it on the page's root element: `html data-nonce=(nonce)`"]
+    );
+    // An element without a name is a `div`; `script` has a `nonce` of its own.
+    assert_one(".page data-nonce=(nonce) { }", message);
+    assert_one("html { head { script data-nonce=(nonce) { } } }", message);
+    assert_one(
+        "@if a { html data-nonce=(nonce) { } } @else { body data-nonce=(nonce) { } }",
+        message,
+    );
+    assert_ok("html lang=\"en\" data-nonce=[nonce] { }");
+    assert_ok("script nonce=(nonce) { }");
+    assert_ok(r#"div "data-nonce"=(nonce) { }"#);
+}
+
+#[test]
 fn quoted_names_are_not_checked() {
     assert_ok(r#"html "data-theme"="dark" { }"#);
     assert_ok(r#"div "data-x"=(v) "data-on:click"="raw" { }"#);
@@ -473,14 +581,24 @@ fn every_concrete_name_in_a_help_is_valid() {
         "div data-ignore__self=(x) { }",
         "button data-on::click=(e) { }",
         "div data-signals { }",
+        "div data-on:interval=(e) { }",
+        "div data-on:Interval=(e) { }",
+        "div data-on::interval=(e) { }",
+        "div data-on:intersect.x=(e) { }",
+        "div data-on:intersect__once.x__half=(e) { }",
+        "body data-nonce=(n) { }",
     ];
     for source in sources {
         let diagnostics = checked(source, &DATASTAR);
         assert!(!diagnostics.is_empty(), "{source}: no diagnostics");
         for name in help_names(&diagnostics) {
-            let ok = [format!("p {name} {{ }}"), format!("p {name}=(e) {{ }}")]
-                .iter()
-                .any(|template| checked(template, &DATASTAR).is_empty());
+            // On `html`, the only element that takes `data-nonce`.
+            let ok = [
+                format!("html {name} {{ }}"),
+                format!("html {name}=(e) {{ }}"),
+            ]
+            .iter()
+            .any(|template| checked(template, &DATASTAR).is_empty());
             assert!(
                 ok,
                 "{source}: help names `{name}`, which is not a valid name"

@@ -967,6 +967,9 @@ impl Checker {
             self.attr(attr, word(Some(index)));
         }
         self.order(element);
+        if self.options.datastar {
+            self.table_nonce(&DATASTAR, element);
+        }
         self.animation(element);
         self.unclosed_raw_text(element);
         if let ElementBody::Block(block) = &element.body {

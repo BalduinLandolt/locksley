@@ -1,0 +1,23 @@
+error: `data-on:interval` listens to a DOM event named `interval`, which never fires; Datastar's `interval` is the attribute `data-on-interval`
+       help: write `data-on-interval__duration.1s=js!{ .. }`
+       help: for an event of your own with that name, quote the attribute name: `"data-on:interval__duration.1s"=(..)` (unchecked)
+ --> tests/compile_fail_datastar/datastar-dash-plugin.rs:7:13
+  |
+7 |         div data-on:interval__duration.1s=(e) {}
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `data-on:intersect` listens to a DOM event named `intersect`, which never fires; Datastar's `intersect` is the attribute `data-on-intersect`
+       help: write `data-on-intersect=js!{ .. }`
+       help: for an event of your own with that name, quote the attribute name: `"data-on:intersect"=(..)` (unchecked)
+ --> tests/compile_fail_datastar/datastar-dash-plugin.rs:8:13
+  |
+8 |         div data-on:intersect=(e) {}
+  |             ^^^^^^^^^^^^^^^^^
+
+error: `data-on:signal-patch` listens to a DOM event named `signal-patch`, which never fires; Datastar's `signal-patch` is the attribute `data-on-signal-patch`
+       help: write `data-on-signal-patch=js!{ .. }`
+       help: for an event of your own with that name, quote the attribute name: `"data-on:signal-patch"=(..)` (unchecked)
+ --> tests/compile_fail_datastar/datastar-dash-plugin.rs:9:13
+  |
+9 |         div data-on:signal-patch=(e) {}
+  |             ^^^^^^^^^^^^^^^^^^^^

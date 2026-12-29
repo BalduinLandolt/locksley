@@ -238,11 +238,7 @@ mod ds {
 
     /// The Datastar wrong forms marked as conventions: they compile.
     pub fn conventions() -> Html {
-        let keep_alive = js! { @post(Route::KeepAlive) };
-        let load_more = js! { @get(Route::MoreBooks, signals = none) };
         html! {
-            div data-on:interval=(keep_alive) {}
-            div data-on:intersect=(load_more) {}
             p data-show=js!{ $open } {}
         }
     }
@@ -276,9 +272,7 @@ fn forms_render() {
     assert!(html.contains(r#"<button data-on:click="$title = &quot;Dune&quot;"></button>"#));
     assert!(html.contains(r#"<button data-on:click="@focusId(&quot;row-more-7&quot;)"></button>"#));
     let conventions = ds::conventions().into_string();
-    assert!(
-        conventions.contains(r#"<div data-on:interval="@post(&quot;/session/keep-alive&quot;)">"#)
-    );
+    assert_eq!(conventions, r#"<p data-show="$open"></p>"#);
     assert_eq!(
         ds::PageSignals::default().to_string(),
         r#"{"page":0,"title":"","open":false,"pop":"","count":0,"menu_x":0}"#

@@ -80,9 +80,11 @@ The table follows Datastar 1.0.5, which `locksley::datastar::VERSION` holds as a
   `"data-on":click`, `data-on:"click"`) is an error. The one exception is the property of
   `__prop` ([Properties `data-bind` may set](#properties-data-bind-may-set)).
 - `data-on-interval`, `data-on-intersect` and `data-on-signal-patch` are plugins of their
-  own: `data-on:interval` compiles but listens to a DOM event named `interval`, which
-  never fires. Keys are not checked against anything (event names, classes in
-  `data-class:x`, signal names in `data-bind:x`).
+  own: `data-on:interval` would listen to a DOM event named `interval`, which never
+  fires, so it is an error, and so are the keys `intersect`, `signal-patch` and
+  `signal-patch-filter`. For an event of your own with such a name, quote the
+  attribute name (`"data-on:interval"`). Keys are not checked against anything else
+  (event names, classes in `data-class:x`, signal names in `data-bind:x`).
 
 ## Values
 
@@ -114,7 +116,7 @@ goes through the trait of the attribute's kind, in `locksley::datastar`:
 - `data-nonce` does not take a string literal (a fixed nonce defeats the CSP);
   `data-preserve-attr` takes one (attribute names, no code). Both render the `Display`
   text escaped, never through `ToHtml`, so an `Html` value does not compile there.
-  Datastar reads `data-nonce` only on `<html>`; Locksley does not check the element.
+  Datastar reads `data-nonce` only on `<html>`; on any other element it is an error.
 
 ```rust
 use std::fmt;
