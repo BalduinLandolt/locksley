@@ -1,5 +1,5 @@
-//! What becomes of two tokens that are glued together, where `proc-macro2`'s fallback
-//! lexer still reads two: an error of rustc's lexer, or one operator of Rust.
+//! What becomes of two tokens that are glued together: an error of rustc's lexer, which
+//! `proc-macro2`'s fallback lexer reports only in part, or one operator of Rust.
 
 use std::ops::Range;
 
@@ -38,6 +38,25 @@ pub(crate) fn rustc_rejects(token: &TokenTree, range: Range<usize>, source: &str
         }
         TokenTree::Group(_) => false,
     }
+}
+
+/// The name that `source` starts with and the `#` or quote directly after it, if the two are
+/// a reserved prefix and not the start of a literal (`b"`, `r#"`) or raw identifier.
+pub(crate) fn reserved_prefix(source: &str) -> Option<(&str, char)> {
+    let end = source.find(|c: char| !(c.is_alphanumeric() || c == '_'))?;
+    let (name, rest) = source.split_at(end);
+    let next = rest.chars().next()?;
+    let rust_syntax = match next {
+        '"' => matches!(name, "b" | "c" | "r" | "br" | "cr"),
+        '\'' => name == "b",
+        '#' => {
+            name == "r"
+                || matches!(name, "br" | "cr") && rest.trim_start_matches('#').starts_with('"')
+        }
+        _ => return None,
+    };
+    let is_name = name.starts_with(|c: char| c.is_alphabetic() || c == '_');
+    (is_name && !rust_syntax).then_some((name, next))
 }
 
 /// Whether `first` and `second` are one operator of Rust when glued, or the start or end of

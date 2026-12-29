@@ -65,7 +65,7 @@ pub enum FileError {
         line: Option<usize>,
         /// 1-based column (in chars), when known.
         column: Option<usize>,
-        /// The lexer's message.
+        /// The lexer's message, or what to do about a reserved prefix.
         message: String,
     },
     /// The file contains a carriage return (`\r`).
@@ -149,7 +149,7 @@ pub fn format_file(source: &str, options: &Options) -> Result<Formatted, FileErr
 /// [`format_file`] it runs on the caller's thread.
 #[doc(hidden)]
 pub fn find_templates(source: &str) -> Result<Vec<std::ops::Range<usize>>, FileError> {
-    let invocations = find::find(source).map_err(lex_error)?;
+    let invocations = find::find(source).map_err(|error| lex_error(error, source))?;
     Ok(invocations
         .into_iter()
         .map(|invocation| invocation.open..invocation.close + 1)
@@ -161,7 +161,7 @@ pub fn find_templates(source: &str) -> Result<Vec<std::ops::Range<usize>>, FileE
 /// template it changes (`verify.rs`). If the passes do not settle, the file is left
 /// unchanged and the templates that kept changing are reported.
 fn format_checked(source: &str, options: &Options) -> Result<Formatted, FileError> {
-    let originals = find::find(source).map_err(lex_error)?;
+    let originals = find::find(source).map_err(|error| lex_error(error, source))?;
     let mut current = source.to_owned();
     for _ in 0..MAX_PASSES {
         let pass = format_pass(&current, options)?;
@@ -232,7 +232,7 @@ struct Pass {
 /// Formats each template in source order. A template is laid out against the text
 /// formatted so far, so it sees the new position of anything before it on its line.
 fn format_pass(text: &str, options: &Options) -> Result<Pass, FileError> {
-    let invocations = find::find(text).map_err(lex_error)?;
+    let invocations = find::find(text).map_err(|error| lex_error(error, text))?;
     let mut output = String::with_capacity(text.len());
     let mut problems = Vec::new();
     let mut changed = Vec::new();
@@ -415,14 +415,33 @@ fn size(tokens: proc_macro2::TokenStream) -> Size {
     size
 }
 
-fn lex_error(error: proc_macro2::LexError) -> FileError {
+/// The error for a `source` that does not lex. `proc-macro2` gives a position but no reason;
+/// for a reserved prefix the message adds it.
+fn lex_error(error: proc_macro2::LexError, source: &str) -> FileError {
     let start = error.span().start();
     // A span without a position reports line 0.
     let known = start.line > 0;
+    let rest = source
+        .get(error.span().byte_range().start..)
+        .filter(|_| known)
+        .unwrap_or_default();
     FileError::Lex {
         line: known.then_some(start.line),
         column: known.then_some(start.column + 1),
-        message: error.to_string(),
+        message: match joins::reserved_prefix(rest) {
+            Some((name, next)) => {
+                let or = if next == '\'' {
+                    "write strings in double quotes"
+                } else {
+                    "close the string before it"
+                };
+                format!(
+                    "`{name}{next}` is read as a reserved prefix (Rust 2021): \
+                     write a space before `{next}`, or {or}"
+                )
+            }
+            None => error.to_string(),
+        },
     }
 }
 
