@@ -1,6 +1,6 @@
 # 0010. The formatter changes only whitespace
 
-Status: accepted (2026-12-19, extended 2026-12-20; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-19, extended 2026-12-20 and 2026-12-29; recorded 2026-12-20, when the repository was created)
 
 ## Context
 
@@ -18,6 +18,11 @@ inside Rust code that rustfmt formats, and may not compile while being edited.
   belong to `locksley check --fix`.
 - A run of text literals and splices keeps the author's line breaks; it is broken only
   where a line would exceed the width.
+- A space before a `.` in a `data-` name stays, as one space: the `.` is part of the name,
+  and the space is the only sign that a class was meant.
+- The value of an element's last attribute, a splice or a string that spans lines, overflows
+  as in rustfmt instead of wrapping the head, where its first line and its last line with
+  what follows it fit.
 - Every result is checked: it parses, has the same tokens and comments, and formats to
   itself. When the check fails, the template is left unchanged and reported as an
   internal error.
