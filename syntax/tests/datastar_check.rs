@@ -1729,3 +1729,45 @@ fn data_attr_keys_that_set_code_or_urls_are_errors() {
         );
     }
 }
+
+/// The help on a `js!` or signal value of another attribute compiles as written: it keeps
+/// the quotes of the name, and an event handler takes no computed value.
+#[test]
+fn js_values_on_other_attributes() {
+    for (attribute, message, help) in [
+        (
+            r#""data-bind__prop.href"=$url"#,
+            r#"a signal is a value of Datastar attributes, not of `"data-bind__prop.href"`"#,
+            r#"build the value in Rust: `"data-bind__prop.href"=(value)`"#,
+        ),
+        (
+            r#""data-bind__prop.href"=js!{ $url }"#,
+            r#"`js!{ .. }` is a value of Datastar attributes, not of `"data-bind__prop.href"`"#,
+            r#"build the value in Rust: `"data-bind__prop.href"=(value)`"#,
+        ),
+        (
+            "title=$url",
+            "a signal is a value of Datastar attributes, not of `title`",
+            "build the value in Rust: `title=(value)`",
+        ),
+        (
+            "onclick=$url",
+            "a signal is a value of Datastar attributes, not of `onclick`",
+            "write `data-on:click=js!{ .. }`; code that does not fit `js!` goes in a JS action \
+             file",
+        ),
+    ] {
+        let diagnostics = checked(&format!("p {attribute} {{ }}"), &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{attribute}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].message, message);
+        assert_eq!(diagnostics[0].help, [help]);
+    }
+    assert_ok(r#"p "data-bind__prop.href"=(value) { }"#);
+    // Partly quoted: only the error of the quoted part.
+    let diagnostics = checked(r#"p data-foo-"y"=js!{ $url } { }"#, &DATASTAR);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[0].message,
+        "a Datastar name cannot have quoted parts"
+    );
+}
