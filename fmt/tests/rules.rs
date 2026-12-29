@@ -245,6 +245,179 @@ fn long_heads_wrap() {
 }
 
 #[test]
+fn a_last_value_that_spans_lines_overflows() {
+    // A splice, and the body after its last line; an author's wrapped head joins too.
+    let expected =
+        "html! {\n    div.card title=\"x\" data-show=(cond(\n        a, b)) { \"x\" }\n}\n";
+    assert_fmt(expected, expected);
+    assert_fmt(
+        "html! {\n    div.card\n        title=\"x\"\n        data-show=(cond(\n            a, b))\n    {\n        \"x\"\n    }\n}\n",
+        expected,
+    );
+    // The only attribute, a nameless element, an empty body, no body, and a body that
+    // expands at the element's indent.
+    for source in [
+        "html! {\n    p title=(f(\n        a,\n    )) {}\n}\n",
+        "html! {\n    .card title=(f(\n        a,\n    )) {}\n}\n",
+        "html! {\n    input #name.wide value=(f(\n        a,\n    ));\n}\n",
+        "html! {\n    p title=(f(\n        a,\n    )) {\n        b { \"x\" }\n        \"y\"\n    }\n}\n",
+    ] {
+        assert_fmt(source, source);
+    }
+    // A string literal: its continuation lines stay as they are.
+    assert_fmt(
+        "html! {\n    p\n        lang=\"en\"\n        title=\"one\n  two\" { \"x\" }\n}\n",
+        "html! {\n    p lang=\"en\" title=\"one\n  two\" { \"x\" }\n}\n",
+    );
+    // A raw string, a line continuation, an optional attribute, a comment in the Rust code,
+    // and a string in a splice that moves left.
+    for source in [
+        "html! {\n    p title=r#\"one\n\"two\"\"# {}\n}\n",
+        "html! {\n    p title=\"one \\\n        two\" {}\n}\n",
+        "html! {\n    p title?=(f(\n        a,\n    )) {}\n}\n",
+        "html! {\n    p title=(f( // why\n        a,\n    )) {}\n}\n",
+    ] {
+        assert_fmt(source, source);
+    }
+    assert_fmt(
+        "fn f() {\n    let x = html! { p title=(f(\n        a)) {} };\n}\n",
+        "fn f() {\n    let x = html! {\n        p title=(f(\n            a)) {}\n    };\n}\n",
+    );
+    assert_fmt(
+        "html! {\n        p title=(f(\n            \"a\n  b\",\n        )) {}\n}\n",
+        "html! {\n    p title=(f(\n        \"a\n  b\",\n    )) {}\n}\n",
+    );
+    // In a `@match` arm.
+    let source = "html! {\n    @match x {\n        _ => p title=(f(\n            a,\n        )) { \"x\" },\n    }\n}\n";
+    assert_fmt(source, source);
+}
+
+#[test]
+fn a_value_that_spans_lines_wraps_the_head_otherwise() {
+    for (input, expected) in [
+        // Not the last attribute.
+        (
+            "p title=(f(\n        a)) lang=\"en\" {}",
+            "p\n        title=(f(\n            a))\n        lang=\"en\" {}",
+        ),
+        // Not the only one (`b` keeps its distance to the line it started on).
+        (
+            "p title=(f(\n        a)) lang=(g(\n        b)) {}",
+            "p\n        title=(f(\n            a))\n        lang=(g(\n        b)) {}",
+        ),
+        // A comment in the head, in the splice or before the body.
+        (
+            "p /* c */ title=(f(\n        a)) {}",
+            "p /* c */\n        title=(f(\n            a)) {}",
+        ),
+        (
+            "p title=(/* c */ f(\n        a)) {}",
+            "p\n        title=( /* c */ f(\n            a)) {}",
+        ),
+        (
+            "p title=(f(\n        a)) /* c */ {}",
+            "p\n        title=(f(\n            a)) /* c */ {}",
+        ),
+        (
+            "input value=(f(\n        a)) /* c */;",
+            "input\n        value=(f(\n            a)) /* c */ ;",
+        ),
+        // An id reference, an option and a `js!` value.
+        (
+            "label for=#(f(\n        a)) {}",
+            "label\n        for=#(f(\n            a)) {}",
+        ),
+        (
+            "p title=[f(\n        a)] {}",
+            "p\n        title=[f(\n            a)] {}",
+        ),
+        (
+            "p data-show=js!{ (f(\n        a)) } {}",
+            "p\n        data-show=js!{\n            (f(\n                a))\n        } {}",
+        ),
+    ] {
+        let wrap = |element: &str| format!("html! {{\n    {element}\n}}\n");
+        assert_fmt(&wrap(input), &wrap(expected));
+    }
+    // The line up to the value's first line break has to fit.
+    let overflows = "html! {\n    p lang=\"en\" title=(f(\n        a)) {}\n}\n";
+    assert_eq!(fmt_width(overflows, 25), overflows);
+    assert_eq!(
+        fmt_width(overflows, 24),
+        "html! {\n    p\n        lang=\"en\"\n        title=(f(\n            a)) {}\n}\n"
+    );
+}
+
+#[test]
+fn the_last_line_of_an_overflowing_value_has_to_fit() {
+    // With what follows it: ` {`, ` {}`, `;` and the comma of a `@match` arm.
+    let y = "y".repeat(20);
+    for (source, fits, wrapped) in [
+        (
+            format!("html! {{\n    p title=\"a\n{y}\" {{\n        \"x\"\n    }}\n}}\n"),
+            23,
+            format!(
+                "html! {{\n    p\n        title=\"a\n{y}\"\n    {{\n        \"x\"\n    }}\n}}\n"
+            ),
+        ),
+        (
+            format!("html! {{\n    p title=\"a\n{y}\" {{}}\n}}\n"),
+            24,
+            format!("html! {{\n    p\n        title=\"a\n{y}\" {{}}\n}}\n"),
+        ),
+        (
+            format!("html! {{\n    input value=\"a\n{y}\";\n}}\n"),
+            22,
+            format!("html! {{\n    input\n        value=\"a\n{y}\";\n}}\n"),
+        ),
+        (
+            format!(
+                "html! {{\n    @match x {{\n        _ => p title=\"a\n{y}\" {{}},\n    }}\n}}\n"
+            ),
+            25,
+            format!(
+                "html! {{\n    @match x {{\n        _ => p\n            title=\"a\n{y}\" {{}},\n    }}\n}}\n"
+            ),
+        ),
+        (
+            format!("html! {{\n    @match x {{\n        _ => br dir=\"a\n{y}\";,\n    }}\n}}\n"),
+            23,
+            format!(
+                "html! {{\n    @match x {{\n        _ => br\n            dir=\"a\n{y}\";,\n    }}\n}}\n"
+            ),
+        ),
+        // A splice, measured at the indent it gets.
+        (
+            format!("html! {{\n    p title=(f(\n        {y})) {{}}\n}}\n"),
+            33,
+            format!("html! {{\n    p\n        title=(f(\n            {y})) {{}}\n}}\n"),
+        ),
+    ] {
+        assert_eq!(fmt_width(&source, fits), source);
+        assert_eq!(fmt_width(&wrapped, fits), source);
+        assert_eq!(fmt_width(&source, fits - 1), wrapped);
+        assert_eq!(fmt_width(&wrapped, fits - 1), wrapped);
+    }
+    // A body that fits on the last line collapses there; else it expands, if ` {` fits.
+    let collapsed = format!("html! {{\n    p title=\"a\n{y}\" {{ \"x\" }}\n}}\n");
+    let expanded = format!("html! {{\n    p title=\"a\n{y}\" {{\n        \"x\"\n    }}\n}}\n");
+    assert_eq!(fmt_width(&expanded, 29), collapsed);
+    assert_eq!(fmt_width(&collapsed, 28), expanded);
+    // At the default width: the ` {` would be the 101st column.
+    let y = "y".repeat(98);
+    assert_fmt(
+        &format!("html! {{\n    p title=\"a\n{y}\" {{ \"x\" (y) }}\n}}\n"),
+        &format!(
+            "html! {{\n    p\n        title=\"a\n{y}\"\n    {{\n        \"x\" (y)\n    }}\n}}\n"
+        ),
+    );
+    // A line in the middle is the author's and does not count.
+    let long = "y".repeat(120);
+    let source = format!("html! {{\n    p title=\"a\n{long}\nb\" {{ \"x\" }}\n}}\n");
+    assert_fmt(&source, &source);
+}
+
+#[test]
 fn a_single_attribute_that_cannot_fit_does_not_wrap() {
     let input = "html! {\n    path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4\" {}\n}\n";
     assert_eq!(fmt_width(input, 40), input);
