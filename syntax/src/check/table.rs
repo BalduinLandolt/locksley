@@ -5,15 +5,19 @@
 //! the prefix's word (`data`, compared case-insensitively) followed by `-`. A name that
 //! is entirely quoted (`"data-theme"`) is the unchecked escape hatch. Checked, in order:
 //!
-//! 1. Quoted parts (`data-on:"click"`): Datastar names are written unquoted, except the tag
+//! 1. An event key that, joined with `-`, names another attribute (`data-on:interval` for
+//!    `data-on-interval`).
+//! 2. Quoted parts (`data-on:"click"`): Datastar names are written unquoted, except the tag
 //!    of a property-name modifier (`__prop."selected-tags"`), which skips the list of allowed
 //!    properties.
-//! 2. Upper case anywhere: the browser lowercases attribute names.
-//! 3. The attribute is in the table (with a did-you-mean for typos and for `-` written
+//! 3. Upper case anywhere: the browser lowercases attribute names.
+//! 4. The attribute is in the table (with a did-you-mean for typos and for `-` written
 //!    where a `:` belongs, `data-on-click`).
-//! 4. Key rules, modifiers (known, not repeated, their tags, `__case` needs a key) and
+//! 5. Key rules, modifiers (known, not repeated, their tags, `__case` needs a key) and
 //!    value rules (presence and form: a value is a splice `(expr)` or `[option]`; string
 //!    literals only where the table allows them).
+//!
+//! `data-nonce` is checked per element: it belongs on `html` only.
 
 use std::ops::Range;
 
@@ -23,15 +27,17 @@ use syn::{Lit, punctuated::Pair};
 use super::{CheckOptions, Checker, on, on_range};
 use crate::{
     ast::{
-        Attribute, AttributeType, HtmlLit, HtmlName, HtmlNameFragment, HtmlNamePunct, Markup,
-        NoElement,
+        Attribute, AttributeType, Element, HtmlLit, HtmlName, HtmlNameFragment, HtmlNamePunct,
+        Markup, NoElement,
     },
     datastar::{
-        AttributeSpec, AttributeTable, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole,
-        ModifierSpec, NameParts, Part, PropertyNames, TagRule, ValueKind, ValueRule, did_you_mean,
-        find, has_unsafe_key, is_time, property_name, sets_attribute, split_name, unsafe_key,
+        AttributeSpec, AttributeTable, KeyCase, KeyKind, KeyRule, Lookup, ModifierParts,
+        ModifierRole, ModifierSpec, NameParts, Part, PropertyNames, TagRule, ValueKind, ValueRule,
+        did_you_mean, find, has_unsafe_key, is_time, lookup, property_name, sets_attribute,
+        split_name, unsafe_key,
     },
     diagnostic::Diagnostic,
+    names::has_quoted_fragment,
 };
 
 /// The name of a table attribute as text, with the span of each piece (fragment or
@@ -220,6 +226,18 @@ impl Checker {
         let text = name_text.text.as_str();
         let whole = 0..text.len();
 
+        // Before the quotes, the upper case and `::`: their helps would lead to this error.
+        let lower = text.to_ascii_lowercase();
+        if let Some(Lookup {
+            parts,
+            spec: Some(spec),
+        }) = lookup(table, &lower)
+            && let Some(plugin) = dash_plugin(table, spec, &parts)
+        {
+            self.table_dash_plugin(table, spec, plugin, &name_text, &parts);
+            return;
+        }
+
         if name_text.has_stray_quotes(table) {
             self.table_quoted(table, &name_text);
             return;
@@ -363,6 +381,84 @@ impl Checker {
 
         self.table_modifiers(table, spec, &name_text, &parts);
         self.table_value(table, spec, attr, &name_text, attr_type, keyed);
+    }
+
+    fn table_dash_plugin(
+        &mut self,
+        table: &AttributeTable,
+        spec: &AttributeSpec,
+        plugin: &AttributeSpec,
+        name_text: &NameText,
+        parts: &NameParts,
+    ) {
+        let key = parts.key.as_ref().map_or("", event_key);
+        let written = format!("{}:{key}", display_name(table, spec));
+        let attribute = display_name(table, plugin);
+        let mut fixed = attribute.clone();
+        push_known_modifiers(&mut fixed, plugin, name_text, parts);
+        if !is_valid_name(table, &fixed) {
+            fixed.clone_from(&attribute);
+        }
+        let end = parts
+            .key
+            .as_ref()
+            .map_or(name_text.text.len(), |key| key.range.end);
+        let diagnostic = self
+            .name_diagnostic(
+                name_text,
+                &(0..end),
+                format!(
+                    "`{written}` listens to a DOM event named `{key}`, which never fires; \
+                     {}'s `{key}` is the attribute `{attribute}`",
+                    table.family
+                ),
+            )
+            .map(|diagnostic| {
+                diagnostic
+                    .help(format!("write `{}`", with_value(&fixed, plugin, false)))
+                    .help(format!(
+                        "for an event of your own with that name, quote the attribute name: \
+                         `\"{}\"=(..)` (unchecked)",
+                        name_text.text.to_ascii_lowercase().replacen("::", ":", 1)
+                    ))
+            });
+        self.push(diagnostic);
+    }
+
+    /// Reports `data-nonce` off `html`. Datastar reads it from `document.documentElement` only:
+    /// <https://github.com/starfederation/datastar/blob/v1.0.5/library/src/engine/csp.ts>
+    pub(super) fn table_nonce(&mut self, table: &AttributeTable, element: &Element) {
+        let is_root = element
+            .name
+            .as_ref()
+            .is_some_and(|name| name.to_string().eq_ignore_ascii_case("html"));
+        if is_root {
+            return;
+        }
+        for attr in &element.attrs {
+            let Attribute::Named { name, .. } = attr else {
+                continue;
+            };
+            let text = name.to_string();
+            let Some(spec) = lookup(table, &text).and_then(|lookup| lookup.spec) else {
+                continue;
+            };
+            if spec.kind != Some(ValueKind::Nonce) || has_quoted_fragment(name) {
+                continue;
+            }
+            let attribute = display_name(table, spec);
+            let diagnostic = on(
+                name,
+                format!("{} reads `{attribute}` only from `<html>`", table.family),
+            )
+            .map(|diagnostic| {
+                diagnostic.help(format!(
+                    "write it on the page's root element: `html {}`",
+                    with_value(&attribute, spec, false)
+                ))
+            });
+            self.push(diagnostic);
+        }
     }
 
     fn name_diagnostic(
@@ -1444,12 +1540,49 @@ fn suggest(table: &AttributeTable, name_text: &NameText, parts: &NameParts) -> O
         suggestion.push(':');
         suggestion.push_str(key);
     }
+    push_known_modifiers(&mut suggestion, spec, name_text, parts);
+    is_valid_name(table, &suggestion).then_some(suggestion)
+}
+
+/// Appends the modifiers of `parts` that `spec` has.
+fn push_known_modifiers(
+    suggestion: &mut String,
+    spec: &AttributeSpec,
+    name_text: &NameText,
+    parts: &NameParts,
+) {
     for modifier in &parts.modifiers {
         if spec.modifier(modifier.name.text).is_some() {
             suggestion.push_str(&name_text.written_part(modifier.range.clone()));
         }
     }
-    is_valid_name(table, &suggestion).then_some(suggestion)
+}
+
+/// The attribute that an event key names when joined with `-` (`data-on-interval` for
+/// `data-on:interval`), unless `__case` changes the event name.
+fn dash_plugin<'t>(
+    table: &'t AttributeTable,
+    spec: &AttributeSpec,
+    parts: &NameParts,
+) -> Option<&'t AttributeSpec> {
+    let key = event_key(parts.key.as_ref()?);
+    let converted = spec.case_modifier().is_some_and(|(case, tags)| {
+        parts
+            .modifiers_named(case.name)
+            .flat_map(|modifier| &modifier.tags)
+            .any(|tag| {
+                tag.text == tags.pascal || (tag.text != tags.as_written && key.contains('-'))
+            })
+    });
+    if spec.key_kind != KeyKind::Event || converted {
+        return None;
+    }
+    find(table, &format!("{}-{key}", spec.name))
+}
+
+/// The key without the extra `:` of `data-on::interval`.
+fn event_key<'a>(key: &Part<'a>) -> &'a str {
+    key.text.strip_prefix(':').unwrap_or(key.text)
 }
 
 /// Whether `written` (a quoted tag in quotes) passes the name checks of
@@ -1487,7 +1620,10 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
         (KeyRule::Required, None) | (KeyRule::Denied, Some(_)) => return false,
         _ => {}
     }
-    if has_unsafe_key(table, text) || !lexes_bare(&parts) {
+    if has_unsafe_key(table, text)
+        || dash_plugin(table, spec, &parts).is_some()
+        || !lexes_bare(&parts)
+    {
         return false;
     }
     // The modifier rules, on a name text with one piece (the span is not used).

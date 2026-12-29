@@ -208,7 +208,7 @@ pub fn cart(items: &[Item]) -> Html {
   `'unsafe-eval'`. CSP mode is `data-nonce` on `<html>` with a fresh nonce per full page
   ([security](https://data-star.dev/reference/security)); the 1.0.5 bundle reads it from
   the document element, fails on an empty one, and removes the attribute. Locksley
-  rejects a literal nonce but does not check the element.
+  rejects a literal nonce and `data-nonce` on any other element.
 
 ## Compression and HTTP/2
 

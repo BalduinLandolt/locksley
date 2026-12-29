@@ -119,6 +119,7 @@ that is not Datastar's.
 | `p data-show="$open"` | `p style="display: none" data-show=js!{ $open }` | **enforced**: "Datastar values are typed: `data-show` takes `js!{ .. }`, not a string literal" (`compile_fail_datastar/datastar-string-literal.rs`) |
 | `p data-show=("$open")`, `p data-text=(format!(..))` | `p data-text=js!{ $title }` | **enforced**: "`data-show` and `data-class:*` take a condition", "`data-text` and `data-style:*` take text or a number" (`compile_fail_datastar/datastar-value-type.rs`) |
 | `html data-nonce="abc"` | `html data-nonce=(nonce)` | **enforced**: "`data-nonce` takes the request's nonce, not a string literal" (`compile_fail_datastar/datastar-string-literal.rs`) |
+| `body data-nonce=(nonce)` | `html data-nonce=(nonce)` | **enforced**: "Datastar reads `data-nonce` only from `<html>`" (`compile_fail_datastar/datastar-nonce-element.rs`) |
 | `button data-on-click=(save)` | `button data-on:click=(save)` | **enforced**: "unknown Datastar attribute `data-on-click`", "did you mean `data-on:click`?" (`compile_fail_datastar/datastar-unknown-name.rs`) |
 | `div data-on:keyDown=(close)` | `div data-on:keydown=(close)` | **enforced**: "attribute names are lowercase in the browser (`data-on:keyDown` defines `data-on:keydown`)" (`compile_fail_datastar/datastar-uppercase.rs`) |
 | `div data-on:myEvent=(picked)` | `div data-on:my-event__case.camel=(picked)` | **enforced**: "(`data-on:myEvent` defines `data-on:myevent`)", "`data-on:my-event__case.camel`" (`compile_fail_datastar/datastar-uppercase.rs`) |
@@ -134,14 +135,16 @@ that is not Datastar's.
 | `a data-bind:url__prop.href` | `a href=(page)` | **enforced**: "would set the unchecked property `href` from a signal" (`compile_fail_datastar/datastar-bind-prop.rs`) |
 | `animate attributeName="href" data-attr:values=js!{ $urls }` | `animate attributeName="href" values="/a;/b"` | **enforced**: "`data-attr:values` would animate `href` to an unchecked URL" (`compile_fail_datastar/datastar-attr-key-animated-url.rs`) |
 | `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
-| `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | convention: compiles, but listens to a DOM event named `interval` that never fires |
-| `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | convention: same mistake |
+| `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | **enforced**: "listens to a DOM event named `interval`, which never fires" (`compile_fail_datastar/datastar-dash-plugin.rs`) |
+| `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | **enforced**: "Datastar's `intersect` is the attribute `data-on-intersect`" (`compile_fail_datastar/datastar-dash-plugin.rs`) |
 | `p data-show=js!{ $open }` alone | `p style="display: none" data-show=js!{ $open }` | convention: avoids a flash before Datastar runs ([attributes](https://data-star.dev/reference/attributes#data-show)) |
 
 `data-on-interval`, `data-on-intersect` and `data-on-signal-patch` are plugins of their
 own in 1.0.5. The bundle splits a name at the first `__`, then at the first `:`, so
 `data-on:interval` is the plugin `on` with the event `interval`, and `data-on-interval`
-is the plugin `on-interval`. Locksley does not check `data-on` keys against event names.
+is the plugin `on-interval`. Locksley does not check `data-on` keys against event names,
+except the names of the `data-on-*` attributes (`interval`, `intersect`, `signal-patch`,
+`signal-patch-filter`).
 
 ## `js!` values and signals
 
