@@ -14,8 +14,11 @@ strict-values = ["locksley/strict-values"]
 
 [dev-dependencies]
 locksley = { path = "../locksley", features = ["datastar"] }
+locksley-fmt = { path = "../fmt" }
+locksley-syntax = { path = "../syntax" }
 html5ever = "0.40.1"
 markup5ever_rcdom = "0.40.1"
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde_json = "1.0.157"
 
