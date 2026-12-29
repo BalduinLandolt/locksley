@@ -230,6 +230,9 @@ Where to change X:
   `raw_text`); strings survive the JSON of `js!`, signals and `json(..)` (`json`,
   `raw_text`); generated templates print back, format cleanly and recover from errors
   (`round_trip`).
+- **Newest dependencies** (`just test-newest-deps`, monthly in CI): the tests of the parser,
+  formatter and CLI with updated dependencies, because `cargo install` ignores `Cargo.lock`
+  and `proc-macro2`'s lexer changes in patch releases.
 - **JS stubs** (`locksley/tests/js_stubs.rs`): the scan's rules and blind spots, and
   stubs of the JS files in `locksley/tests/js_actions/` called through `js!`.
 - **Book** (`book-tests/`): the README and each chapter are doctests (the

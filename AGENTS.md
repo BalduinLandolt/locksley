@@ -37,6 +37,7 @@ Run inside the dev shell (`nix develop`) or with the toolchain of `rust-toolchai
 just check-all       # fmt-check, lint, test, doc, deny, check-comments: CI's check and test jobs
 just test            # nextest without and with --all-features, then the doctests
 just test-generated  # the property tests with more cases and a new seed (a minute)
+just test-newest-deps  # the parser, formatter and CLI tests with updated dependencies (network)
 just lint            # clippy -D warnings: no features, all features, each feature
 just book            # build the book with llms.txt (needs mdbook, mdbook-llms)
 just bless           # rewrite snapshots (LOCKSLEY_BLESS=1) and trybuild .stderr files

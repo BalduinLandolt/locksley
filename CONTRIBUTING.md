@@ -36,6 +36,12 @@ a new seed; so does the monthly workflow. When one fails:
 3. If the fix has to wait, open an issue and let the generator leave out that shape, with a
    comment that links the issue. The fix removes the exclusion.
 
+## Newest dependencies
+
+`cargo install locksley-cli` ignores `Cargo.lock`, so the monthly workflow runs
+`just test-newest-deps`: the parser, formatter and CLI tests after a `cargo update`. When it
+fails, bump the dependency in `Cargo.lock` and adapt.
+
 ## Bumping Datastar
 
 The `datastar` feature checks against one Datastar release. The repository holds no
