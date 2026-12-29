@@ -42,6 +42,13 @@ test:
     cargo test --doc -p locksley-book-tests
     cargo test --doc -p locksley-book-tests --features strict-values
 
+# A failure's minimal input becomes an ordinary test (CONTRIBUTING.md, "Generated tests").
+
+# The property tests with more cases and a new seed; pass the printed seed to repeat a run.
+test-generated cases="2000" seed=`date +%s`:
+    PROPTEST_CASES={{ cases }} PROPTEST_RNG_SEED={{ seed }} \
+        cargo nextest run -p locksley-generated-tests
+
 # `locksley` is built with exactly the features of `[package.metadata.docs.rs]` in
 # locksley/Cargo.toml (a list on one line; without one the recipe fails), the other
 # published crates with their defaults. Plain feature names with `-p locksley`: because of
@@ -60,7 +67,8 @@ doc:
     echo "docs.rs features of locksley: $features"
     export RUSTDOCFLAGS="-D warnings"
     cargo doc -p locksley --no-deps --features "$features"
-    cargo doc --workspace --no-deps --exclude locksley --exclude locksley-book-tests
+    cargo doc --workspace --no-deps --exclude locksley --exclude locksley-book-tests \
+        --exclude locksley-generated-tests
 
 # Build the book and llms.txt into book/book/html (mdbook 0.5, mdbook-llms).
 book:

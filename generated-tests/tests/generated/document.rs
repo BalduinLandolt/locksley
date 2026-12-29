@@ -1,0 +1,203 @@
+//! The document an HTML parser (html5ever) builds from rendered output.
+
+use html5ever::{ParseOpts, parse_document, tendril::TendrilSink};
+use markup5ever_rcdom::{Handle, NodeData, RcDom};
+use proptest::{prop_assert_eq, test_runner::TestCaseResult};
+
+/// The harmless value.
+pub const PLACEHOLDER: &str = "PLACEHOLDER";
+
+/// A node of a parsed document. Adjacent text is one node; empty text is none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Node {
+    Doctype(String),
+    Element {
+        name: String,
+        attributes: Vec<(String, Value)>,
+        children: Vec<Node>,
+    },
+    Text(String),
+    Comment(String),
+}
+
+/// An attribute's value; `srcdoc` holds a document of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Value {
+    Text(String),
+    Document(Vec<Node>),
+}
+
+pub fn parse(html: &str) -> Vec<Node> {
+    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
+    children(&dom.document)
+}
+
+fn children(parent: &Handle) -> Vec<Node> {
+    parent.children.borrow().iter().map(node).collect()
+}
+
+fn node(handle: &Handle) -> Node {
+    match &handle.data {
+        NodeData::Doctype { name, .. } => Node::Doctype(name.to_string()),
+        NodeData::Text { contents } => Node::Text(contents.borrow().to_string()),
+        NodeData::Comment { contents } => Node::Comment(contents.to_string()),
+        NodeData::Element {
+            name,
+            attrs,
+            template_contents,
+            ..
+        } => Node::Element {
+            name: name.local.to_string(),
+            attributes: attrs
+                .borrow()
+                .iter()
+                .map(|attribute| {
+                    let local = &attribute.name.local;
+                    let name = match &attribute.name.prefix {
+                        Some(prefix) => format!("{prefix}:{local}"),
+                        None => local.to_string(),
+                    };
+                    let value = if name == "srcdoc" {
+                        Value::Document(parse(&attribute.value))
+                    } else {
+                        Value::Text(attribute.value.to_string())
+                    };
+                    (name, value)
+                })
+                .collect(),
+            children: match template_contents.borrow().as_ref() {
+                Some(contents) => children(contents),
+                None => children(handle),
+            },
+        },
+        NodeData::Document | NodeData::ProcessingInstruction { .. } => {
+            unreachable!("not a child in an HTML document")
+        }
+    }
+}
+
+/// What the HTML parser makes of NUL in a text.
+#[derive(Clone, Copy)]
+pub enum Nul {
+    Dropped,
+    Replaced,
+}
+
+impl Nul {
+    /// `text` as the HTML parser reads it: line breaks are `\n`.
+    pub fn normalize(self, text: &str) -> String {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        match self {
+            Self::Dropped => text.replace('\0', ""),
+            Self::Replaced => text.replace('\0', "\u{fffd}"),
+        }
+    }
+}
+
+/// The nodes with `change` applied to every text and attribute value, normalized for its
+/// place. Text that becomes empty is dropped.
+fn map(nodes: Vec<Node>, nul: Nul, change: &dyn Fn(&str) -> String) -> Vec<Node> {
+    nodes
+        .into_iter()
+        .map(|node| match node {
+            Node::Text(text) => Node::Text(nul.normalize(&change(&text))),
+            Node::Element {
+                name,
+                attributes,
+                children,
+            } => {
+                let attributes = attributes.into_iter().map(|(name, value)| {
+                    let value = match value {
+                        Value::Text(text) => Value::Text(Nul::Replaced.normalize(&change(&text))),
+                        // The parser has read the attribute's value before the document.
+                        Value::Document(nodes) => {
+                            let change = |text: &str| Nul::Replaced.normalize(&change(text));
+                            Value::Document(map(nodes, Nul::Dropped, &change))
+                        }
+                    };
+                    (name, value)
+                });
+                let nul = match (name.as_str(), nul) {
+                    // The content of a `title` in `svg` is HTML.
+                    ("title", Nul::Replaced) => Nul::Dropped,
+                    ("title" | "textarea" | "svg" | "script" | "style" | "noscript", _) => {
+                        Nul::Replaced
+                    }
+                    _ => nul,
+                };
+                Node::Element {
+                    attributes: attributes.collect(),
+                    children: map(children, nul, change),
+                    name,
+                }
+            }
+            node => node,
+        })
+        .filter(|node| *node != Node::Text(String::new()))
+        .collect()
+}
+
+/// Checks that `render(value)` parses to the document of a harmless value, with `value` in
+/// its place.
+pub fn only_value_differs(value: &str, render: impl Fn(&str) -> String) -> TestCaseResult {
+    renders_as(value, |text| text.replace(PLACEHOLDER, value), render)
+}
+
+/// Checks that `render(value)` parses to the document of [`PLACEHOLDER`] with `change`
+/// applied to its texts and attribute values.
+pub fn renders_as(
+    value: &str,
+    change: impl Fn(&str) -> String,
+    render: impl Fn(&str) -> String,
+) -> TestCaseResult {
+    let html = render(value);
+    let expected = map(parse(&render(PLACEHOLDER)), Nul::Dropped, &change);
+    prop_assert_eq!(
+        parse(&html),
+        expected,
+        "the value changes the document of {}",
+        html
+    );
+    Ok(())
+}
+
+/// The text directly in the first element `name` of the document.
+pub fn text_of(html: &str, name: &str) -> String {
+    fn find(nodes: &[Node], wanted: &str) -> Option<String> {
+        nodes.iter().find_map(|node| match node {
+            Node::Element { name, children, .. } if name == wanted => {
+                Some(match children.first() {
+                    Some(Node::Text(text)) => text.clone(),
+                    _ => String::new(),
+                })
+            }
+            Node::Element { children, .. } => find(children, wanted),
+            _ => None,
+        })
+    }
+    find(&parse(html), name).unwrap_or_else(|| panic!("no `{name}` in {html:?}"))
+}
+
+/// The value of the first attribute `name` in the document, in source order.
+pub fn attribute(html: &str, name: &str) -> String {
+    fn find(nodes: &[Node], wanted: &str) -> Option<String> {
+        nodes.iter().find_map(|node| {
+            let Node::Element {
+                attributes,
+                children,
+                ..
+            } = node
+            else {
+                return None;
+            };
+            attributes
+                .iter()
+                .find_map(|(name, value)| match value {
+                    Value::Text(text) if name == wanted => Some(text.clone()),
+                    _ => None,
+                })
+                .or_else(|| find(children, wanted))
+        })
+    }
+    find(&parse(html), name).unwrap_or_else(|| panic!("no attribute `{name}` in {html:?}"))
+}
