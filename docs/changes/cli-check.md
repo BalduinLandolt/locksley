@@ -1,6 +1,6 @@
 # CLI: `locksley check`, lints, `list` and `--strict-html`
 
-Status: answered
+Status: part a done (2026-12-29); parts b, c and d answered
 
 Issues: #3 (part a: compile-time checks and formatter changes), #4 (part b: `locksley
 check` with lint levels), #5 (part c: `locksley list`, `--strict-html`), #6 (part d: the
@@ -401,7 +401,8 @@ div.card
 
 Decided (Q7), rustfmt's "overflow the last argument": when the **last** attribute's
 value is a multi-line Rust fragment or literal (a splice or a string, not `js!`) and is
-the only one, and the head up to its first line fits, the head stays on one line and
+the only one, the head up to its first line fits, and its last line fits with what follows
+it there (the ` {` of a body, ` {}` or `;`), the head stays on one line and
 the fragment continues verbatim (its continuation lines reindented as today); a body
 then follows the fragment's last line (`a, b)) { "x" }`). Any other multi-line fragment
 still wraps the head. Expanded `js!` values keep today's rule (a `js!` that expands
@@ -552,7 +553,7 @@ What an app does to use this:
 
 ## 9. Sub-steps
 
-### a: compile-time checks and formatter changes
+### a: compile-time checks and formatter changes (done, 2026-12-29)
 
 `check` rules of 4.3, formatter changes of 4.1 and 4.2. Done when: trybuild cases cover
 the new errors; `fmt/tests/rules.rs` covers the kept space before a `.` in a `data-`
@@ -682,21 +683,71 @@ From the complexity sweep (#48) and the discussion of #41.
 - **Q23. The names of the canonical-form lints** (2026-12-29): `constant_splice`,
   `family_splice`, `id_list_of_one`, `spliced_id_reference` (2.5).
 
-## 13. Open
+- **Q24. The heuristic lints** (`class_alias`, `id_from_loop_index`, `id_from_string`,
+  `url_from_string`) are built in part b right away, not on evidence (2026-12-29).
+- **Q25. The head-order `--fix` is built in part b as planned** (2.6); `locksley migrate`
+  reuses it (2026-12-29).
 
-Raised by the complexity sweep, not answered. Until answered, the plan
-stands as written.
-
-- **O1. The heuristic lints** (`class_alias`, `id_from_loop_index`, `id_from_string`,
-  `url_from_string`): build them in part b, or start with the purely syntactic lints and
-  add these on evidence (none fires on the surveyed app).
-- **O2. The head-order `--fix`** (2.6): it needs a function that moves source ranges with
-  their comments and a proof that the expansion is identical, while the error already
-  prints the reordered element. The other fixes are span replacements.
-- **O3. Formatter change 4.1**: it makes the formatter depend on input whitespace in one
-  spot, to keep evidence for `spaced_dot_in_name`, which runs only without `datastar`.
+Formatter change 4.1, which the sweep questioned, was implemented in part a as planned.
 
 ## Decision log
 
-Decisions made during implementation, one line each with the reason. Empty until work
-starts.
+Decisions made during implementation, one line each with the reason. **(visible)** marks
+what a template author sees.
+
+### Part a (#3)
+
+Status: done; the user accepted the log on 2026-12-29, with a veto on entry 12.
+
+The two compile errors (4.3):
+
+1. **(visible)** The help for `data-on:interval` keeps the modifiers as written and adds
+   none: `data-on:interval__duration.1s` gives `data-on-interval__duration.1s=js!{ .. }`,
+   `data-on:interval` gives `data-on-interval=js!{ .. }` (one second is Datastar's
+   default). A fixed example duration would be a second place that knows modifier names.
+   Modifiers the plugin does not have are dropped.
+2. **(visible)** A second help names the way out for an app's own event of that name: the
+   quoted attribute name (candidate 3).
+3. **(visible)** `data-on:signal-patch-filter` is an error too: it follows from "every
+   `data-on-X` plugin in the table". Datastar has no plugin of that name, only an attribute
+   that `on-signal-patch` reads, so the message says "is the attribute `data-on-..`" for all
+   four, not "is the plugin" as in 4.3.
+4. **(visible)** `data-on-signal-patch:filter` stays valid, although
+   `data-on-signal-patch-filter` is a plugin: the rule is for event keys, and the bundle
+   accepts that key.
+5. **(visible)** With a `__case` that changes the event name
+   (`data-on:signal-patch__case.camel` listens to `signalPatch`) there is no error: an app
+   can dispatch that event.
+6. **(visible)** Upper case, quoted parts and a double colon (`data-on:Interval`,
+   `data-on:"interval"`, `data-on::interval`) get this error directly, not first the one
+   about the spelling, whose help would lead to it. `data-onn:interval` gets no suggestion.
+7. **(visible)** `data-nonce` on an element without a name is an error (it is a `div`);
+   the quoted `"data-nonce"` is not checked, as every quoted name. `body data-NONCE=(n)` and
+   `body data-"nonce"=(n)` get the spelling error first and this one after it is fixed
+   (accepted review nit).
+8. No new column in the Datastar table: the rule for the nonce follows from the value kind
+   `Nonce`, which only `data-nonce` has.
+
+The space before a `.` (4.1):
+
+9. **(visible)** Any whitespace before the `.` counts, also in `__debounce . 300ms`, which
+   becomes `__debounce .300ms`: the formatter does not guess what is a class. The corpus
+   case `datastar.rs` changes in two lines for this reason.
+
+The overflow (4.2):
+
+10. **(visible)** Only `name=(expr)`, `name="text"` and their `name?=` forms overflow. A
+    toggler or option (`title=[..]`), an id reference (`for=#(..)`), a class or id splice
+    and a `{ .. }` value wrap as before: 4.2 names a splice or a string as the value.
+11. **(visible)** A comment between template tokens of the head, or before the body, wraps
+    the head as before.
+12. **(visible)** The value's last line, with the ` {`, ` {}` or `;` after it (and the comma
+    of a `@match` arm), has to fit too, else the head wraps. A line in the middle of the
+    value is verbatim and does not count. (The first version measured only the first line,
+    so the ` {` could pass the width: vetoed by the user, 2026-12-29; 4.2 states the rule.)
+13. The corpus case `multiline.rs` changes for its existing multi-line attribute, which
+    overflows now, and has two new functions, one each way.
+
+Not done, and left to part d as planned: the mark **lint** in the book. `spaced_dot_in_name`
+does not exist yet, so the "Formatting" chapter gives the reason for the kept space without
+naming a lint.

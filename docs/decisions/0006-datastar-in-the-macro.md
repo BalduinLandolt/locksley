@@ -1,7 +1,8 @@
 # 0006. Datastar is known to the macro
 
 Status: accepted (2026-12-19, values revised 2026-12-20, version policy
-2026-12-24; recorded 2026-12-20, when the repository was created)
+2026-12-24, event keys and nonce 2026-12-29; recorded 2026-12-20, when the repository was
+created)
 
 ## Context
 
@@ -19,6 +20,11 @@ user string runs as code.
   (`"data-theme"=(..)`), which is also the escape hatch for Datastar names Locksley
   does not know (Pro attributes, own plugins, a newer Datastar). One part of a name can be
   quoted on its own: the property of `data-bind`'s `__prop` (0011).
+- A `data-on:` key for which the table has an attribute `data-on-<key>` (`interval`,
+  `intersect`, `signal-patch`, `signal-patch-filter`) is an error: no DOM event of that name
+  fires. An app that dispatches one quotes the attribute name. Other event names are not
+  checked, because custom events are legitimate. `data-nonce` is an error on any element
+  but `html`, the only one Datastar reads it from.
 - The table lives only in `locksley_syntax::datastar` (`DATASTAR`). A test compares it
   with facts extracted from the Datastar release bundle (`just datastar-extract`).
 - Values are typed: each attribute has a value kind with a trait (`StatementValue`,
