@@ -111,24 +111,40 @@ fn id_families_print_glued() {
 #[test]
 fn datastar_modifiers_print_glued() {
     assert_fmt(
-        "html! {\n    input data-on:input__debounce . 300ms\n        .leading = (e) data-on-intersect__threshold.25__once=(f);\n}\n",
+        "html! {\n    input data-on:input__debounce. 300ms.leading = (e) data-on-intersect__threshold.25__once=(f);\n}\n",
         "html! {\n    input data-on:input__debounce.300ms.leading=(e) data-on-intersect__threshold.25__once=(f);\n}\n",
-    );
-    // Classes come before attributes, so a `.` after a modifier is a tag;
-    // it stays glued to the name.
-    assert_fmt(
-        "html! {\n    div data-ignore__self .card {}\n}\n",
-        "html! {\n    div data-ignore__self.card {}\n}\n",
     );
     // After another tag, `."x"` is a class.
     assert_fmt(
-        "html! {\n    x-y data-bind:tags__prop . \"selected-tags\" {}\n    p data-on-intersect__threshold.25 .\"md:flex\" {}\n}\n",
+        "html! {\n    x-y data-bind:tags__prop. \"selected-tags\" {}\n    p data-on-intersect__threshold.25 .\"md:flex\" {}\n}\n",
         "html! {\n    x-y data-bind:tags__prop.\"selected-tags\" {}\n    p data-on-intersect__threshold.25 .\"md:flex\" {}\n}\n",
     );
-    // Signal paths in keys print glued; a class after a keyed attribute is part of the key.
+    // Signal paths in keys print glued.
     assert_fmt(
-        "html! {\n    input data-bind:form . title;\n    div data-indicator:busy .card {}\n}\n",
-        "html! {\n    input data-bind:form.title;\n    div data-indicator:busy.card {}\n}\n",
+        "html! {\n    input data-bind : form.title;\n}\n",
+        "html! {\n    input data-bind:form.title;\n}\n",
+    );
+}
+
+#[test]
+fn a_space_before_a_dot_in_a_data_name_stays() {
+    // Classes come before attributes, so the `.` is part of the name; the space shows that
+    // a class was meant.
+    let kept = "html! {\n    div data-ignore__self .card {}\n    div data-indicator:busy .card.wide {}\n}\n";
+    assert_fmt(kept, kept);
+    // One space, whatever whitespace was there; none after the `.`.
+    assert_fmt(
+        "html! {\n    div data-ignore__self\n        .card {}\n    input data-on:input__debounce   . 300ms\t.leading=(e);\n    x-y data-bind:tags__prop . \"selected-tags\" {}\n}\n",
+        "html! {\n    div data-ignore__self .card {}\n    input data-on:input__debounce .300ms .leading=(e);\n    x-y data-bind:tags__prop .\"selected-tags\" {}\n}\n",
+    );
+    // In a wrapped head, and with a comment instead of the space.
+    let input = "html! {\n    div title=\"a long title\" data-ignore__self   .card {}\n    p data-ignore__self/* c */.card {}\n}\n";
+    let expected = "html! {\n    div\n        title=\"a long title\"\n        data-ignore__self .card {}\n    p\n        data-ignore__self /* c */ .card {}\n}\n";
+    assert_eq!(fmt_width(input, 40), expected);
+    // Elsewhere a `.` starts a class, and names have no space.
+    assert_fmt(
+        "html! {\n    div .card - wide .x title = \"x\" {}\n}\n",
+        "html! {\n    div.card-wide.x title=\"x\" {}\n}\n",
     );
 }
 
@@ -523,15 +539,15 @@ fn a_dot_stays_glued_where_no_float_can_form() {
 fn quoted_tags_after_numbers() {
     for (input, expected) in [
         (
-            "x-y data-bind:tag2__prop  .\"sel\" {}",
+            "x-y data-bind:tag2__prop.  \"sel\" {}",
             "x-y data-bind:tag2__prop.\"sel\" {}",
         ),
         (
-            "x-y data-bind:item-2__prop  .\"sel\" {}",
+            "x-y data-bind:item-2__prop.  \"sel\" {}",
             "x-y data-bind:item-2__prop.\"sel\" {}",
         ),
         (
-            "x-y data-bind:n__event.x-2__prop  .\"sel\" {}",
+            "x-y data-bind:n__event.x-2__prop.  \"sel\" {}",
             "x-y data-bind:n__event.x-2__prop.\"sel\" {}",
         ),
         // A class: glued, `25.` would be a float.

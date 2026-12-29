@@ -1,5 +1,5 @@
 //! Datastar names: modifiers and tags after `__` print glued as written (`.` like
-//! `-` and `:`), in short and wrapped heads.
+//! `-` and `:`), in short and wrapped heads; a space before a `.` stays.
 
 use locksley::{Html, html};
 
@@ -7,7 +7,7 @@ pub fn datastar(search: &Search, menu: &Menu, x: &Expr) -> Html {
     html! {
         input
             type="search"
-            data-on:input__debounce.300ms.leading=(search.run())
+            data-on:input__debounce .300ms .leading=(search.run())
             data-bind=(search.signal());
         button data-on:click__throttle.1s.noleading.trailing__prevent__stop=(menu.toggle()) {
             "Menu"
@@ -21,6 +21,6 @@ pub fn datastar(search: &Search, menu: &Menu, x: &Expr) -> Html {
         {
             "long"
         }
-        p data-on:click__once.x=(x) { "Tag" }
+        p data-on:click__once .x=(x) { "Tag" }
     }
 }

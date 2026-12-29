@@ -592,6 +592,9 @@ impl NameSink for PrinterNameSink<'_, '_, '_> {
 
 /// The parts of a name with the separator after each, glued: `a-b`, `task-(id)`. A part
 /// that is no token (an empty fragment) does not change the separator.
+///
+/// The author's space before a `.` stays, as one space: only names of `data-` attributes
+/// have a `.`, and in `data-ignore__self .card` the space is the sign that a class was meant.
 fn emit_name<'a>(
     sink: &mut impl NameSink,
     parts: impl Iterator<Item = (NamePart<'a>, Option<&'a HtmlNamePunct>)>,
@@ -618,7 +621,14 @@ fn emit_name<'a>(
         match punct {
             Some(HtmlNamePunct::Colon(colon)) => sink.tok(&colon.trivia, ":", sep),
             Some(HtmlNamePunct::Hyphen(hyphen)) => sink.tok(&hyphen.trivia, "-", sep),
-            Some(HtmlNamePunct::Dot(dot)) => sink.tok(&dot.trivia, ".", sep),
+            Some(HtmlNamePunct::Dot(dot)) => {
+                let sep = if dot.trivia.is_empty() {
+                    sep
+                } else {
+                    Sep::Space
+                };
+                sink.tok(&dot.trivia, ".", sep);
+            }
             None => {}
         }
         sep = Sep::Tight;
