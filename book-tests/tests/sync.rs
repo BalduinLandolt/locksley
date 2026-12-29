@@ -81,6 +81,7 @@ mod rules {
             p # "Legacy-Note" {}
             html "data-theme"=(theme) {}
             p "data-theme"=(theme) {}
+            input value="x" required;
             p title=(text) {}
             p #(row_id) {}
             animate attributeName="href" values="/a;/b" {}

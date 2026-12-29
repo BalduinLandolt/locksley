@@ -58,6 +58,7 @@ use syn::{
 
 use crate::{
     ast::{Delim, ErrorNode, HtmlName, IdName, IdRefItem, IdRefValue, Rust, Tok},
+    check::{SuffixWord, name_suffix, string_suffix},
     diagnostic::Diagnostic,
     names::{self, NameKind},
     parse::{DiagnosticParse, js_id, parse_recovering, rust_code, tokens_between},
@@ -806,12 +807,17 @@ fn braced(input: ParseStream) -> syn::Result<JsBraced> {
     })
 }
 
+/// The diagnostic as a `syn::Error` with its help lines.
+fn diagnostic_error(diagnostic: &Diagnostic) -> Error {
+    let helps: Vec<&str> = diagnostic.help.iter().map(String::as_str).collect();
+    error(diagnostic.span, &diagnostic.message, &helps)
+}
+
 /// The diagnostics as one `syn::Error` (with their help lines), or `None`.
 fn combine(diagnostics: Vec<Diagnostic>) -> Option<Error> {
     let mut combined: Option<Error> = None;
     for diagnostic in diagnostics {
-        let helps: Vec<&str> = diagnostic.help.iter().map(String::as_str).collect();
-        let error = error(diagnostic.span, &diagnostic.message, &helps);
+        let error = diagnostic_error(&diagnostic);
         match &mut combined {
             Some(combined) => combined.combine(error),
             None => combined = Some(error),
@@ -1291,8 +1297,12 @@ const MAX_SAFE_INTEGER: u64 = 1 << 53;
 
 fn literal(input: ParseStream) -> syn::Result<JsExpr> {
     let lit: Lit = input.parse()?;
+    if let Lit::Str(string) = &lit
+        && let Some(diagnostic) = string_suffix(string, SuffixWord::Nothing)
+    {
+        return Err(diagnostic_error(&diagnostic));
+    }
     let problem = match &lit {
-        Lit::Str(lit) if !lit.suffix().is_empty() => Some("a string literal takes no suffix"),
         Lit::Int(lit) if !lit.suffix().is_empty() => Some("write the number without a suffix"),
         Lit::Float(lit) if !lit.suffix().is_empty() => Some("write the number without a suffix"),
         Lit::Str(_) | Lit::Int(_) | Lit::Float(_) | Lit::Bool(_) => None,
@@ -2027,7 +2037,10 @@ impl JsChecker {
                 return;
             };
             match names::classify(&plain) {
-                NameKind::Checked(_) | NameKind::Quoted => {}
+                NameKind::Checked(_) => {}
+                NameKind::Quoted => self
+                    .diagnostics
+                    .extend(name_suffix(&plain, SuffixWord::Nothing)),
                 NameKind::Uncheckable(text) | NameKind::Mixed(text) => {
                     let diagnostic = on(&plain, format!("id name `{text}` cannot be checked")).map(
                         |diagnostic| {
@@ -2159,6 +2172,14 @@ mod tests {
             ("$a + 1", "`+` is not part of `js!`"),
             ("$a = (x) => 1", "`=>` is not part of `js!`"),
             ("new Date()", "`new` is not part of `js!`"),
+            (
+                "$a == \"x\"y",
+                "a string literal takes no suffix: Rust reads `\"x\"y` as one string literal",
+            ),
+            (
+                "@post(X, form = # \"x\"y)",
+                "a string literal takes no suffix: Rust reads `\"x\"y` as one string literal",
+            ),
             ("$a == /x/", "regular expressions are not part of `js!`"),
             (
                 "document.title",

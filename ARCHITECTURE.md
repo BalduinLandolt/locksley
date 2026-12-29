@@ -127,7 +127,8 @@ Where to change X:
 - One place per rule: the naming rule, the family function-name scheme, the
   id-reference, event handler, URL and SVG animation tables, `value_rule` and the quoted
   attribute name rule in `names`, with the test for an unchecked name
-  (`is_unchecked_attribute`); the Datastar table, the harmless properties and the version in
+  (`is_unchecked_attribute`); the error on a string literal with a suffix (`"a"b`), for
+  templates, `js!` and the path of `js_stubs!`, in `check::string_suffix`; the Datastar table, the harmless properties and the version in
   `datastar`
   (`locksley::datastar::VERSION` is read from it through the hidden macro
   `datastar_version!`); the `js!` grammar,

@@ -74,6 +74,7 @@ feature `datastar`.
 | `animate attributeName="href" values=(url)` | `animate attributeName="href" values="/a;/b"` | **enforced**: "would animate `href` to an unchecked URL" (`compile_fail/attr-animated-url-splice.rs`) |
 | `iframe srcdoc="<p>Hi</p>"` | `iframe srcdoc=(html! { p { "Hi" } })` | convention (compiles; unlike Maud, `srcdoc` renders like an element body, so a string or literal is text and the frame shows `<p>Hi</p>`) |
 | `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
+| `input value="x"required;` | `input value="x" required;` | **enforced**: "a string literal takes no suffix" (`compile_fail/string-suffix.rs`); Maud drops `required` |
 
 ## `script` and `style`
 
