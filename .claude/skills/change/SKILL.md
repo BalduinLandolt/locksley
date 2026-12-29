@@ -43,6 +43,9 @@ Read only the file for the current status.
    kebab-case name (`value-checks`). When the user agrees, continue.
 3. From the main checkout, without touching its working tree:
    `git fetch origin && git worktree add ../locksley-<name> -b <name> origin/main`.
+   If the change touches Datastar and the main checkout has `.datastar/`, copy it:
+   `cp -r .datastar ../locksley-<name>/` (`git worktree add` does not read
+   `.worktreeinclude`).
 4. Spawn the owner (below) in the background, named `owner-<name>`.
 
 **Small changes** (a bug fix with an obvious fix, a typo): no plan file. Spawn the owner

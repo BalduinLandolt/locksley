@@ -1,0 +1,2 @@
+# Ignored files that Claude Code copies into the worktrees it creates.
+/.datastar/

@@ -99,6 +99,40 @@ datastar-extract version:
     DATASTAR_BUNDLE="$dir/datastar.js" cargo test -p locksley-syntax --test datastar_table \
         -- --ignored --exact extract_facts
 
+# The commit of the tag `v<version>`, where <version> is `DATASTAR.version` in
+# syntax/src/datastar.rs. A tag can be moved, a commit cannot.
+datastar_commit := "fb03989a5fbb5584d15198e1a4bac151a848ef08"
+
+# The directory is ignored by git; `library/src/` is the TypeScript source.
+
+# Fetch the pinned Datastar release into .datastar/ (network).
+datastar-source:
+    #!/usr/bin/env sh
+    set -eu
+    version=$(sed -n 's/^    version: "\(.*\)",$/\1/p' syntax/src/datastar.rs)
+    if [ -z "$version" ]; then
+        echo "just datastar-source: no version found in syntax/src/datastar.rs" >&2
+        exit 1
+    fi
+    if [ "$(git -C .datastar rev-parse HEAD 2>/dev/null)" = "{{ datastar_commit }}" ] \
+        && [ "$(git -C .datastar rev-parse --show-toplevel)" = "$PWD/.datastar" ]; then
+        echo ".datastar/ holds Datastar $version ({{ datastar_commit }})"
+        exit 0
+    fi
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    git clone --quiet --depth 1 --branch "v$version" --filter=blob:none --sparse \
+        -c advice.detachedHead=false https://github.com/starfederation/datastar "$dir/datastar"
+    commit=$(git -C "$dir/datastar" rev-parse HEAD)
+    if [ "$commit" != "{{ datastar_commit }}" ]; then
+        echo "just datastar-source: tag v$version is $commit, expected {{ datastar_commit }}" >&2
+        exit 1
+    fi
+    git -C "$dir/datastar" sparse-checkout set library bundles
+    rm -rf .datastar
+    mv "$dir/datastar" .datastar
+    echo ".datastar/ holds Datastar $version ({{ datastar_commit }})"
+
 # TODO/FIXME, commented-out code and change history in comments.
 check-comments:
     scripts/check-comments.sh

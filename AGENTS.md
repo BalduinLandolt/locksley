@@ -42,7 +42,13 @@ just book            # build the book with llms.txt (needs mdbook, mdbook-llms)
 just bless           # rewrite snapshots (LOCKSLEY_BLESS=1) and trybuild .stderr files
 just check-comments  # TODO/FIXME, commented-out code, change-history words
 just datastar-extract 1.0.5  # regenerate syntax/tests/data/datastar.facts (network)
+just datastar-source # fetch the pinned Datastar release into .datastar/ (network)
 ```
+
+- What Datastar does is read from the pinned release, never from memory or the website
+  (which documents the latest release): `.datastar/library/src/` is the TypeScript
+  source, `.datastar/bundles/` the built bundles. The directory is ignored by git; when
+  it is missing, run `just datastar-source`.
 
 - nextest does not run doctests. Doctests run as
   `cargo test --doc --workspace --exclude locksley-book-tests --all-features` and

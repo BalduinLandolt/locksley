@@ -40,13 +40,16 @@ a new seed; so does the monthly workflow. When one fails:
 
 The `datastar` feature checks against one Datastar release. The repository holds no
 Datastar code, only facts read from the release bundle in
-`syntax/tests/data/datastar.facts`. To move to a new release:
+`syntax/tests/data/datastar.facts`. `just datastar-source` fetches the source and the
+bundles of that release into `.datastar/` (ignored by git) for reading. To move to a new
+release:
 
 1. `just datastar-extract <version>` downloads the bundle (jsDelivr, tag `v<version>`)
    and rewrites the facts file.
 2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `version`) until
    `cargo nextest run -p locksley-syntax --test datastar_table` passes. Modifiers are
-   not in the facts; check them against the bundle by hand.
+   not in the facts; check them against the bundle by hand. Set `datastar_commit` in the
+   `justfile` to the commit of the new tag and run `just datastar-source`.
 3. Re-bless (`just bless`) if messages changed, and update the book's version mentions.
 4. The commit type sets the release (the policy is in the book, "Datastar versions"). If
    the table changed other than in `version` (a name, key, value or modifier that compiled
