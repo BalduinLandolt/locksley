@@ -49,6 +49,21 @@ test-generated cases="2000" seed=`date +%s`:
     PROPTEST_CASES={{ cases }} PROPTEST_RNG_SEED={{ seed }} \
         cargo nextest run -p locksley-generated-tests
 
+# `cargo install locksley-cli` ignores Cargo.lock, so its users get these versions. Only the
+# crates of the tools: trybuild's output may change with any dependency. bash, because other
+# shells skip the trap on Ctrl-C.
+
+# The tests of the parser, formatter and CLI with the newest dependencies (network).
+test-newest-deps:
+    #!/usr/bin/env bash
+    set -eu
+    lock=$(mktemp)
+    cp Cargo.lock "$lock"
+    trap 'cp "$lock" Cargo.lock; rm "$lock"' EXIT
+    cargo update
+    cargo nextest run --no-fail-fast -p locksley-syntax -p locksley-fmt -p locksley-cli \
+        -p locksley-generated-tests
+
 # `locksley` is built with exactly the features of `[package.metadata.docs.rs]` in
 # locksley/Cargo.toml (a list on one line; without one the recipe fails), the other
 # published crates with their defaults. Plain feature names with `-p locksley`: because of
