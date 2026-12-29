@@ -131,7 +131,7 @@ jobs:
       # cargo orders the crates and verifies each package against a local overlay of the
       # others, so unpublished path versions work.
       - name: cargo package
-        run: cargo package --workspace --exclude locksley-book-tests
+        run: cargo package --workspace --exclude locksley-book-tests --exclude locksley-generated-tests
       - name: Package sizes
         run: ls -l target/package/*.crate
 

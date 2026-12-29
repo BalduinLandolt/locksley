@@ -19,8 +19,8 @@ allow = [
 ]
 confidence-threshold = 0.9
 
-# The unpublished test crate (`locksley-book-tests`) carries the workspace license but is
-# never released.
+# The unpublished test crates (`locksley-book-tests`, `locksley-generated-tests`) carry the
+# workspace license but are never released.
 [licenses.private]
 ignore = true
 

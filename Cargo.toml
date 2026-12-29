@@ -7,6 +7,7 @@ members = [
     "fmt",
     "cli",
     "book-tests",
+    "generated-tests",
 ]
 
 [workspace.package]
