@@ -14,7 +14,7 @@ Goal: a PR that can be merged with a rebase.
 4. Report to the user: the PR link, CI state, anything doubtful. The user decides each
    merge. When the user says that this PR is good to go, merge it yourself, if CI is
    green on its last commit: `gh pr merge <n> --rebase --delete-branch`. An accepted
-   decision log, or a go-ahead given for another PR, is not that. Never merge a
-   release PR (CONTRIBUTING.md).
+   decision log, or a go-ahead given for another PR, is not that. Do not merge a
+   release PR (CONTRIBUTING.md) unless explicitly instructed to.
 5. After the merge: tell the other running owners to rebase (SKILL.md), remove the
    worktree (`git worktree remove ../locksley-<name>`) and delete the local branch.
