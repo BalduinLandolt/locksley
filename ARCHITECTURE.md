@@ -167,7 +167,7 @@ Where to change X:
   rustc rejects. It guarantees that the printer adds no such text: the literals are those
   of the input, and `fmt/src/joins.rs` rejects each join of two tokens that rustc's lexer
   rejects (`0x1.(x)`, `a#b`, `#"a"`, `##`), unless the input has it too. It does not
-  guarantee that the output compiles: a malformed literal of the input (`1e`, `"a"_`)
+  guarantee that the output compiles: a malformed literal of the input (`1e`)
   stays. In Rust fragments the operators must stay joined or apart as in the input (`. .`
   and `..` are different tokens). In template syntax the spacing of punctuation is not
   compared: the printer changes it, and the parse check catches a change that matters.

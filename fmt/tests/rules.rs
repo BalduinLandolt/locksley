@@ -491,7 +491,7 @@ fn an_integer_and_a_dot_never_form_a_float() {
         ("p.h1.2 .(x) {}", "p.h1.2 .(x) {}"),
         ("p #a-2 ./* c */ on {}", "p #a-2 . /* c */ on {}"),
         ("p #a-2  .(x) {}", "p #a-2 .(x) {}"),
-        // rustc rejects `0x1.` as a hexadecimal float; proc-macro2 does not.
+        // rustc rejects `0x1.` as a hexadecimal float.
         ("p.a-0x1f  .(x) {}", "p.a-0x1f .(x) {}"),
         ("p.a-0b1  .(x) {}", "p.a-0b1 .(x) {}"),
     ] {
@@ -691,6 +691,100 @@ fn files_that_cannot_be_formatted() {
             ..
         })
     ));
+}
+
+fn lex_error(source: &str) -> (usize, usize, String) {
+    match format_file(source, &Options::default()) {
+        Err(FileError::Lex {
+            line: Some(line),
+            column: Some(column),
+            message,
+        }) => (line, column, message),
+        other => panic!("{source}: {other:?}"),
+    }
+}
+
+#[test]
+fn a_quoted_id_with_a_space_before_the_hash_is_formatted() {
+    assert_fmt_line("p #\"x\" {}", "p # \"x\" {}");
+    assert_fmt_line("p # \"x\" {}", "p # \"x\" {}");
+}
+
+#[test]
+fn reserved_prefixes_are_explained() {
+    let space_or_close = |prefix: &str, next: char| {
+        format!(
+            "`{prefix}` is read as a reserved prefix (Rust 2021): write a space before `{next}`, \
+             or close the string before it"
+        )
+    };
+    for (source, position, message) in [
+        (
+            "html! { section#main {} }\n",
+            (1, 9),
+            space_or_close("section#", '#'),
+        ),
+        ("html! { p# \"x\" {} }\n", (1, 9), space_or_close("p#", '#')),
+        (
+            "html! { \"é\" sectiön#main {} }\n",
+            (1, 13),
+            space_or_close("sectiön#", '#'),
+        ),
+        // Elements named like the prefix of a literal.
+        ("html! { b#main {} }\n", (1, 9), space_or_close("b#", '#')),
+        ("html! { br#main; }\n", (1, 9), space_or_close("br#", '#')),
+        // rustc accepts `'a"s"`; `proc-macro2` does not.
+        (
+            "html! { p {} }\nm!('a\"s\");\n",
+            (2, 5),
+            space_or_close("a\"", '"'),
+        ),
+        // The string that is not closed is in the first line.
+        (
+            "html! { p title=\"a {} }\nhtml! { p title=\"btn wide\" {} }\n",
+            (2, 22),
+            space_or_close("wide\"", '"'),
+        ),
+        (
+            "html! { p title=\"a {} }\nhtml! { a href=\"/books#top\" {} }\n",
+            (2, 18),
+            space_or_close("books#", '#'),
+        ),
+        (
+            "html! { p title='btn wide' {} }\n",
+            (1, 22),
+            "`wide'` is read as a reserved prefix (Rust 2021): write a space before `'`, or write \
+             strings in double quotes"
+                .to_owned(),
+        ),
+    ] {
+        let (line, column) = position;
+        assert_eq!(lex_error(source), (line, column, message), "{source}");
+    }
+}
+
+#[test]
+fn other_lex_errors_keep_the_message_of_the_lexer() {
+    for source in [
+        "html! { p {} }\n  )\n",
+        "html! { p.a-0x1.(x) {} }\n",
+        "f(b\"\\xZZ\");\n",
+        "f(b'ab');\n",
+        "f(c\"a\\0\");\n",
+        "html! { p { \"a } }\n",
+        "f(b\"a);\n",
+        "f(r\"a);\n",
+        "f(br\"a);\n",
+        "f(cr\"a);\n",
+        "f(cr#\"a);\n",
+        "f(r#\"a);\n",
+        "f(br#\"a);\n",
+        "f(r#self);\n",
+    ] {
+        let expected = source.parse::<proc_macro2::TokenStream>().err();
+        let expected = expected.expect("does not lex").to_string();
+        assert_eq!(lex_error(source).2, expected, "{source}");
+    }
 }
 
 #[test]

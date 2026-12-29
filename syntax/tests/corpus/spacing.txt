@@ -7,5 +7,5 @@ p
 "newlines"
 }
 @if x{}@else{}
-.a.b#c{}
+.a.b #c{}
 

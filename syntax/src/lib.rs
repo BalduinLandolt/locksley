@@ -120,7 +120,8 @@ pub fn parse_id_name(tokens: TokenStream) -> (Option<ast::IdName>, Vec<Diagnosti
 ///
 /// # Errors
 ///
-/// Lexing errors (unbalanced delimiters, malformed literals); parse errors are in the
+/// Lexing errors (unbalanced delimiters, malformed literals, and with `proc-macro2` 1.0.110
+/// or later a reserved prefix such as `section#id`); parse errors are in the
 /// returned [`Parsed::diagnostics`].
 pub fn parse_str(source: &str) -> Result<Parsed, LexError> {
     let tokens: TokenStream = source.parse()?;

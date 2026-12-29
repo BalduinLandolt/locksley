@@ -4,7 +4,8 @@ option selected?[is_selected] { "legacy question mark" }
 p.a.b."c-d".(dynamic)."quoted name" { }
 p.toggled[on].other [ off ] { }
 p #(id_value) { }
-p#"quoted-id" { }
+p #"quoted-id" { }
+p # "quoted-id" { }
 div data-foo:bar-baz="x" aria-label={ "a" (b) "c" } { }
 div "data-quoted"="v" 123-x="numbers" { }
 div class={ @if a { "x" } @else { "y" } } { }

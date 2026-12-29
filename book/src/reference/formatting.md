@@ -142,6 +142,11 @@ formatting does for ordinary code.
 
 ## Safety
 
+A file that does not lex as Rust is left unchanged and reported. That includes an id glued to
+the name or class before it (`section#main`, `p#"x"`), in every edition: since Rust 2021 it is a
+reserved prefix. Write a space before the `#`: `section #main`. One valid form is refused too, a
+lifetime glued to a string in a macro call (`m!('a"s")`); it needs the space as well.
+
 A template with a syntax error is left unchanged and reported. Every formatted body is
 checked before it is used: it parses without diagnostics, its token sequence and its
 comments (each with its position among the tokens) equal the original's, the operators in
