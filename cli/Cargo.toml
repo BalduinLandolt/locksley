@@ -1,7 +1,7 @@
 [package]
 name = "locksley-cli"
 description = "The locksley command line tool (formatter; check, list and migrate planned)."
-version = "0.0.2"
+version = "0.0.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -19,7 +19,7 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
-locksley-fmt = { path = "../fmt", version = "0.0.2" }
+locksley-fmt = { path = "../fmt", version = "0.0.3" }
 # Temporary files for atomic writes (also used by the tests).
 tempfile = "3.27.0"
 
