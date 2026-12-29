@@ -5,7 +5,10 @@
 //! `js!` expands `@name(..)` to (`js_gen.rs`): `action::name(args)` returning a
 //! `Call<K>`, each argument bounded by `Arg<K>`.
 
-use locksley_syntax::js::{BACKEND_ACTIONS, OTHER_DATASTAR_ACTIONS};
+use locksley_syntax::{
+    check::check_string,
+    js::{BACKEND_ACTIONS, OTHER_DATASTAR_ACTIONS},
+};
 use proc_macro2::{Literal, Span, TokenStream, TokenTree};
 use quote::{quote, quote_spanned};
 use syn::{
@@ -16,6 +19,8 @@ use syn::{
     punctuated::Punctuated,
     spanned::Spanned,
 };
+
+use crate::diagnostic::to_compile_error;
 
 const LINE: &str = "js_stubs!: expected `fn name(arg: Kind, ..) -> Kind;`";
 const PATH: &str =
@@ -43,6 +48,9 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
         Ok(parsed) => parsed,
         Err(error) => return Error::new(error.span(), PATH).to_compile_error(),
     };
+    let suffix = check_string(&path).map(|error| to_compile_error(&error));
+    // Without a suffix, which rustc would report again in the `include_str!`.
+    let path = LitStr::new(&path.value(), path.span());
     let mut errors: Option<Error> = None;
     let mut push = |error: Error| match &mut errors {
         Some(errors) => errors.combine(error),
@@ -81,6 +89,7 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
     }
     let errors = errors.map(|errors| errors.to_compile_error());
     quote! {
+        #suffix
         #errors
         #items
     }

@@ -1469,3 +1469,89 @@ fn a_negative_number_is_checked_as_a_literal() {
         }
     }
 }
+
+/// Rust lexes `"a"b` as one literal; the `b` would be lost.
+#[test]
+fn string_suffixes_are_errors() {
+    const ATTRIBUTE: Option<&str> = Some("attribute");
+    const ELEMENT: Option<&str> = Some("element");
+    for (source, word) in [
+        (r#"p "a"b="t" { }"#, ATTRIBUTE),
+        (r#"p x-"a"b="t" { }"#, ATTRIBUTE),
+        (r#"p "a"b[on] { }"#, ATTRIBUTE),
+        (r#"p "a"b=#x { }"#, ATTRIBUTE),
+        (r#"x-"a"b { }"#, ATTRIBUTE),
+        (r#"p title="a"b { }"#, ATTRIBUTE),
+        (r#"p title={ "a"b (x) } { }"#, None),
+        (r#"p title={ @if x { "a"b } @else { "c" } } { }"#, None),
+        (r#"p."a"b { }"#, ATTRIBUTE),
+        (r#"p."a"b[on] { }"#, ATTRIBUTE),
+        (r#"p.{ "a"b } { }"#, None),
+        (r#"p # "a"b { }"#, ATTRIBUTE),
+        (r#"p #{ "a"b } { }"#, None),
+        (r#"label for=# "a"b { }"#, ATTRIBUTE),
+        (r#"p aria-labelledby=(# "a"b #c) { }"#, None),
+        (r#"p aria-labelledby=(#c # "a"b) { }"#, None),
+        (r#"p."a"b.c { }"#, None),
+        (r#"p # "a"b.c { }"#, None),
+        (r#"x-"a"b.c { }"#, None),
+        (r#"p."a"b title="t" { }"#, ATTRIBUTE),
+        (r#""a"b"#, None),
+        (r#"p { "a"b (x) }"#, None),
+        (r#"p { "a"b.c { } }"#, ELEMENT),
+        (r#"p { "a"b { "c" } }"#, ELEMENT),
+        (r#"@for x in xs { "a"b }"#, None),
+        (r#"@match x { _ => "a"b }"#, None),
+        (r#"script { "a"b }"#, None),
+        (r#"script { p title="a"b { } }"#, ATTRIBUTE),
+    ] {
+        let diagnostic = assert_one(
+            source,
+            r#"a string literal takes no suffix: Rust reads `"a"b` as one string literal"#,
+        );
+        let mut help = vec!["remove `b`".to_owned()];
+        help.extend(word.map(|word| {
+            format!("if `b` is an {word} of its own, write a space before it: `\"a\" b`")
+        }));
+        assert_eq!(diagnostic.help, help, "{source}");
+        assert_eq!(&source[range(&diagnostic)], r#""a"b"#, "{source}");
+    }
+}
+
+/// `id`, `class` and the id references without a value are errors, Rust keywords in text and
+/// `script;` too.
+#[test]
+fn string_suffix_help_offers_only_words_that_compile() {
+    for (template, word) in [
+        (r#"p title="a"WORD { }"#, "class"),
+        (r#"p title="a"WORD { }"#, "id"),
+        (r#"p title="a"WORD { }"#, "for"),
+        (r#"p title="a"WORD { }"#, "list"),
+        (r#"p { "a"WORD { "b" } }"#, "if"),
+        (r#"p { "a"WORD { "b" } }"#, "script"),
+    ] {
+        let diagnostic = assert_one(
+            &template.replace("WORD", word),
+            &format!(
+                "a string literal takes no suffix: Rust reads `\"a\"{word}` as one string literal"
+            ),
+        );
+        assert_eq!(diagnostic.help, [format!("remove `{word}`")]);
+    }
+}
+
+#[test]
+fn string_suffix_messages_shorten_long_strings() {
+    let diagnostic = assert_one(
+        r#"p { "a sentence that is too long to repeat"b { } }"#,
+        r#"a string literal takes no suffix: Rust reads `".."b` as one string literal"#,
+    );
+    assert_eq!(
+        diagnostic.help[1],
+        r#"if `b` is an element of its own, write a space before it: `".." b`"#
+    );
+    assert_one(
+        r##"p { r#"a"#b }"##,
+        r##"a string literal takes no suffix: Rust reads `r#"a"#b` as one string literal"##,
+    );
+}

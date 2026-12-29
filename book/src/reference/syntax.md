@@ -204,7 +204,8 @@ assert_eq!(
 
 ## Splices and text
 
-Text is a string literal. `(expr)` splices any `ToHtml` value, escaped; a spliced `Html`
+Text is a string literal. A word directly after a string (`"a"b`) is an error, here and in
+names and values: Rust reads both as one literal. `(expr)` splices any `ToHtml` value, escaped; a spliced `Html`
 is not escaped again. `@let x = ..;` binds a value inside a block. In `script` and `style`
 other rules hold.
 

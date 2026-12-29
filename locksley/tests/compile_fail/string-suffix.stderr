@@ -1,0 +1,61 @@
+error: a string literal takes no suffix: Rust reads `"title"xyz` as one string literal
+       help: remove `xyz`
+       help: if `xyz` is an attribute of its own, write a space before it: `"title" xyz`
+ --> tests/compile_fail/string-suffix.rs:9:23
+  |
+9 |     let _ = html! { p "title"xyz="t" {} };
+  |                       ^^^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"x"required` as one string literal
+       help: remove `required`
+       help: if `required` is an attribute of its own, write a space before it: `"x" required`
+  --> tests/compile_fail/string-suffix.rs:10:33
+   |
+10 |     let _ = html! { input value="x"required; };
+   |                                 ^^^^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"a"b` as one string literal
+       help: remove `b`
+  --> tests/compile_fail/string-suffix.rs:11:31
+   |
+11 |     let _ = html! { p title={ "a"b (1) } {} };
+   |                               ^^^^
+
+error: a string literal takes no suffix: Rust reads `"md:flex"hidden` as one string literal
+       help: remove `hidden`
+       help: if `hidden` is an attribute of its own, write a space before it: `"md:flex" hidden`
+  --> tests/compile_fail/string-suffix.rs:12:23
+   |
+12 |     let _ = html! { p."md:flex"hidden {} };
+   |                       ^^^^^^^^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"Intro"hidden` as one string literal
+       help: remove `hidden`
+       help: if `hidden` is an attribute of its own, write a space before it: `"Intro" hidden`
+  --> tests/compile_fail/string-suffix.rs:13:25
+   |
+13 |     let _ = html! { p # "Intro"hidden {} };
+   |                         ^^^^^^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"Name"hidden` as one string literal
+       help: remove `hidden`
+       help: if `hidden` is an attribute of its own, write a space before it: `"Name" hidden`
+  --> tests/compile_fail/string-suffix.rs:14:33
+   |
+14 |     let _ = html! { label for=# "Name"hidden {} };
+   |                                 ^^^^^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"Name"b` as one string literal
+       help: remove `b`
+  --> tests/compile_fail/string-suffix.rs:15:42
+   |
+15 |     let _ = html! { p aria-labelledby=(# "Name"b #hint) {} };
+   |                                          ^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"Total: "b` as one string literal
+       help: remove `b`
+       help: if `b` is an element of its own, write a space before it: `"Total: " b`
+  --> tests/compile_fail/string-suffix.rs:16:25
+   |
+16 |     let _ = html! { p { "Total: "b { "3" } } };
+   |                         ^^^^^^^^^^

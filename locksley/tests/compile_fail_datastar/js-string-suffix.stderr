@@ -1,0 +1,13 @@
+error: a string literal takes no suffix: Rust reads `"a"b` as one string literal
+       help: remove `b`
+ --> tests/compile_fail_datastar/js-string-suffix.rs:5:19
+  |
+5 |     let _ = js! { "a"b == "c" };
+  |                   ^^^^
+
+error: a string literal takes no suffix: Rust reads `"Name"b` as one string literal
+       help: remove `b`
+ --> tests/compile_fail_datastar/js-string-suffix.rs:6:21
+  |
+6 |     let _ = js! { # "Name"b };
+  |                     ^^^^^^^

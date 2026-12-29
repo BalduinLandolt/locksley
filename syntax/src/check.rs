@@ -725,30 +725,166 @@ pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
     checker.diagnostics
 }
 
+/// What the suffix of a string literal is when it was meant as a separate word, for the
+/// help of [`string_suffix`]: only what compiles after a space.
+#[derive(Clone, Copy)]
+pub(crate) enum SuffixWord {
+    /// An attribute.
+    Attribute,
+    /// An element.
+    Element,
+    /// Nothing: a word there is an error too.
+    Nothing,
+}
+
+/// A string literal with a suffix as Rust source: `("\"a\"b", "\"a\"", "b")`. `None`
+/// without a suffix.
+fn split_suffix(lit: &LitStr) -> Option<(String, String, &str)> {
+    let suffix = lit.suffix();
+    if suffix.is_empty() {
+        return None;
+    }
+    let literal = lit.to_token_stream().to_string();
+    let quoted = literal.strip_suffix(suffix).unwrap_or(&literal).to_owned();
+    Some((literal, quoted, suffix))
+}
+
+/// The error on a string literal with a suffix: Rust lexes `"a"b` as one literal, and `b`
+/// would be lost.
+pub(crate) fn string_suffix(lit: &LitStr, word: SuffixWord) -> Option<Diagnostic> {
+    let (_, quoted, suffix) = split_suffix(lit)?;
+    let quoted = if quoted.chars().count() > SHORT || quoted.contains('\n') {
+        "\"..\"".to_owned()
+    } else {
+        quoted
+    };
+    let diagnostic = Diagnostic::new(
+        lit.span(),
+        format!(
+            "a string literal takes no suffix: Rust reads `{quoted}{suffix}` as one string literal"
+        ),
+    )
+    .help(format!("remove `{suffix}`"));
+    let word = match word {
+        // `id`, `class` and the id references need a value.
+        SuffixWord::Attribute
+            if names::is_id_ref_attribute(suffix)
+                || ["id", "class"]
+                    .iter()
+                    .any(|name| suffix.eq_ignore_ascii_case(name)) =>
+        {
+            return Some(diagnostic);
+        }
+        SuffixWord::Attribute => "attribute",
+        // Rust keywords need an `@`, and `script;` and `style;` have no end tag.
+        SuffixWord::Element
+            if [
+                "if", "else", "for", "while", "match", "let", "script", "style",
+            ]
+            .contains(&suffix) =>
+        {
+            return Some(diagnostic);
+        }
+        SuffixWord::Element => "element",
+        SuffixWord::Nothing => return Some(diagnostic),
+    };
+    Some(diagnostic.help(format!(
+        "if `{suffix}` is an {word} of its own, write a space before it: `{quoted} {suffix}`"
+    )))
+}
+
+/// Checks a string literal in the input of a macro outside templates (the path of
+/// `js_stubs!`): it takes no suffix.
+pub fn check_string(lit: &LitStr) -> Option<Diagnostic> {
+    string_suffix(lit, SuffixWord::Nothing)
+}
+
+/// [`string_suffix`] for the first quoted fragment of a name that has a suffix.
+pub(crate) fn name_suffix(name: &HtmlName, word: SuffixWord) -> Option<Diagnostic> {
+    name.name.iter().find_map(|fragment| match fragment {
+        HtmlNameFragment::LitStr(lit) => string_suffix(&lit.token, word),
+        _ => None,
+    })
+}
+
+/// What stands for an element in a [`Markup`]: an [`Element`], or [`NoElement`] in
+/// attribute values.
+trait CheckElement: Sized {
+    fn check(&self, checker: &mut Checker);
+
+    /// Whether `next` completes an element whose name stands directly before it:
+    /// `{ .. }`, `;` or `.class { .. }`.
+    fn completes_element(next: &Markup<Self>) -> bool;
+}
+
+impl CheckElement for Element {
+    fn check(&self, checker: &mut Checker) {
+        checker.element(self);
+    }
+
+    fn completes_element(next: &Markup<Self>) -> bool {
+        match next {
+            Markup::Block(_) | Markup::Semi(_) => true,
+            Markup::Element(element) => element.name.is_none(),
+            _ => false,
+        }
+    }
+}
+
+impl CheckElement for NoElement {
+    fn check(&self, _: &mut Checker) {
+        match *self {}
+    }
+
+    fn completes_element(_: &Markup<Self>) -> bool {
+        false
+    }
+}
+
 impl Checker {
     fn push(&mut self, diagnostic: Option<Diagnostic>) {
         self.diagnostics.extend(diagnostic);
     }
 
-    fn markups(&mut self, markups: &Markups<Element>) {
-        for markup in &markups.markups {
-            self.markup(markup);
+    fn markups<E: CheckElement>(&mut self, markups: &Markups<E>) {
+        for (index, markup) in markups.markups.iter().enumerate() {
+            let next = markups.markups.get(index + 1);
+            let word = if next.is_some_and(E::completes_element) {
+                SuffixWord::Element
+            } else {
+                SuffixWord::Nothing
+            };
+            self.markup(markup, word);
         }
     }
 
-    fn block(&mut self, block: &Block<Element>) {
+    fn block<E: CheckElement>(&mut self, block: &Block<E>) {
         self.markups(&block.markups);
     }
 
-    fn markup(&mut self, markup: &Markup<Element>) {
+    /// `word`: what a suffix is when `markup` is a string.
+    fn markup<E: CheckElement>(&mut self, markup: &Markup<E>, word: SuffixWord) {
         match markup {
             Markup::Block(block) => self.block(block),
-            Markup::Element(element) => self.element(element),
+            Markup::Element(element) => element.check(self),
             Markup::ControlFlow(control_flow) => self.control_flow(control_flow),
-            Markup::StrayKeyword { markup, .. } => self.markup(markup),
-            Markup::Lit(lit) => self.raw_text_literal(lit),
+            Markup::StrayKeyword { markup, .. } => self.markup(markup, word),
+            Markup::Lit(lit) => {
+                if let Lit::Str(string) = &lit.lit.node {
+                    self.push(string_suffix(string, word));
+                }
+                self.raw_text_literal(lit);
+            }
             Markup::Splice { .. } | Markup::Semi(_) | Markup::Error(_) => {}
         }
+    }
+
+    /// The markup of an attribute: a value, `.{ .. }` or `#{ .. }`. It is HTML text also on
+    /// an element in `script` or `style`.
+    fn attribute_markup(&mut self, markup: &Markup<NoElement>) {
+        let outer = std::mem::take(&mut self.context);
+        self.markup(markup, SuffixWord::Attribute);
+        self.context = outer;
     }
 
     /// A literal directly inside `script` or `style` is written as it is, so it must not end
@@ -786,7 +922,7 @@ impl Checker {
             )));
     }
 
-    fn control_flow(&mut self, control_flow: &ControlFlow<Element>) {
+    fn control_flow<E: CheckElement>(&mut self, control_flow: &ControlFlow<E>) {
         match &control_flow.kind {
             ControlFlowKind::Let(_) => {}
             ControlFlowKind::If(if_expr) => self.if_expr(if_expr),
@@ -794,13 +930,14 @@ impl Checker {
             ControlFlowKind::While(while_expr) => self.block(&while_expr.body),
             ControlFlowKind::Match(match_expr) => {
                 for arm in &match_expr.arms {
-                    self.markup(&arm.body);
+                    // An arm is one markup.
+                    self.markup(&arm.body, SuffixWord::Nothing);
                 }
             }
         }
     }
 
-    fn if_expr(&mut self, if_expr: &IfExpr<Element>) {
+    fn if_expr<E: CheckElement>(&mut self, if_expr: &IfExpr<E>) {
         self.block(&if_expr.then_branch);
         if let Some((_, _, branch)) = &if_expr.else_branch {
             match &**branch {
@@ -811,8 +948,23 @@ impl Checker {
     }
 
     fn element(&mut self, element: &Element) {
-        for attr in &element.attrs {
-            self.attr(attr);
+        // An attribute before a class or an id is an error.
+        let last = element
+            .attrs
+            .iter()
+            .rposition(|attr| !matches!(attr, Attribute::Named { .. }));
+        let word = |index: Option<usize>| {
+            if last > index {
+                SuffixWord::Nothing
+            } else {
+                SuffixWord::Attribute
+            }
+        };
+        if let Some(name) = &element.name {
+            self.push(name_suffix(name, word(None)));
+        }
+        for (index, attr) in element.attrs.iter().enumerate() {
+            self.attr(attr, word(Some(index)));
         }
         self.order(element);
         self.animation(element);
@@ -926,21 +1078,25 @@ impl Checker {
         self.push(diagnostic);
     }
 
-    fn attr(&mut self, attr: &Attribute) {
+    /// `word`: what the suffix of a string that ends a class or an id is.
+    fn attr(&mut self, attr: &Attribute, word: SuffixWord) {
         match attr {
-            Attribute::Class { name, .. } => self.class_name(name),
-            Attribute::Id { id, .. } => self.element_id(id),
+            Attribute::Class { name, .. } => self.class_name(name, word),
+            Attribute::Id { id, .. } => self.element_id(id, word),
             Attribute::Named {
                 name, attr_type, ..
             } => self.named(attr, name, attr_type),
         }
     }
 
-    fn class_name(&mut self, name: &HtmlNameOrMarkup) {
+    fn class_name(&mut self, name: &HtmlNameOrMarkup, word: SuffixWord) {
         let kind = Kind::Class;
         match name {
-            HtmlNameOrMarkup::HtmlName(name) => self.literal_name(name, kind, kind.sigil()),
+            HtmlNameOrMarkup::HtmlName(name) => {
+                self.literal_name(name, kind, kind.sigil(), word);
+            }
             HtmlNameOrMarkup::Markup(markup) => {
+                self.attribute_markup(markup);
                 if let Markup::Splice { expr, .. } = markup
                     && let Some((path, name)) = constant_path(&expr.node, kind.word())
                 {
@@ -958,10 +1114,12 @@ impl Checker {
 
     /// An element's `#id`: a name or family is checked against its declaration's rules,
     /// a splice of a declared id is an error with the literal form as the fix, the block
-    /// form `#{ .. }` is not checked.
-    fn element_id(&mut self, id: &ElementId) {
+    /// form `#{ .. }` is not checked (only its string literals for suffixes).
+    fn element_id(&mut self, id: &ElementId, word: SuffixWord) {
         match id {
-            ElementId::Value(IdRefValue::Name(name)) => self.id_name(name, "#"),
+            ElementId::Value(IdRefValue::Name(name)) => {
+                self.id_name(name, "#", word);
+            }
             ElementId::Value(IdRefValue::Splice { paren, expr }) => {
                 if let Some(literal) = id_literal(&expr.node) {
                     self.constant_splice(
@@ -972,15 +1130,16 @@ impl Checker {
                     );
                 }
             }
-            ElementId::Markup(_) => {}
+            ElementId::Markup(markup) => self.attribute_markup(markup),
         }
     }
 
     /// An id name written literally: a fixed id against the naming rule, an id family
-    /// against the rules of a shape. `prefix` is what precedes it (`#`, `for=#`).
-    fn id_name(&mut self, name: &IdName, prefix: &str) {
+    /// against the rules of a shape. `prefix` is what precedes it (`#`, `for=#`),
+    /// `word` what a suffix of it is.
+    fn id_name(&mut self, name: &IdName, prefix: &str, word: SuffixWord) {
         match name.plain() {
-            Some(plain) => self.literal_name(&plain, Kind::Id, prefix),
+            Some(plain) => self.literal_name(&plain, Kind::Id, prefix, word),
             // The first item of a list starts with `attr=(#`; a fix shows the item.
             None => self.push(family_diagnostic(
                 name,
@@ -1067,11 +1226,12 @@ pub(crate) fn family_diagnostic(name: &IdName, form: Form<'_>) -> Option<Diagnos
 
 impl Checker {
     /// A class or id name written literally (also the name of an `attr=#name` value).
-    /// `prefix` is what precedes the name: `.`, `#` or `for=#`.
-    fn literal_name(&mut self, name: &HtmlName, kind: Kind, prefix: &str) {
+    /// `prefix` is what precedes the name: `.`, `#` or `for=#`; `next` what a suffix is.
+    fn literal_name(&mut self, name: &HtmlName, kind: Kind, prefix: &str, next: SuffixWord) {
         let word = kind.word();
         match names::classify(name) {
-            NameKind::Checked(_) | NameKind::Quoted => {}
+            NameKind::Checked(_) => {}
+            NameKind::Quoted => self.push(name_suffix(name, next)),
             NameKind::Uncheckable(text) => {
                 let diagnostic =
                     on(name, format!("{word} name `{text}` cannot be checked")).map(|diagnostic| {
@@ -1259,6 +1419,13 @@ impl Checker {
             self.quoted_tag_suffix(name, tag);
             return;
         }
+        if let Some(diagnostic) = name_suffix(name, SuffixWord::Attribute) {
+            self.diagnostics.push(diagnostic);
+            return;
+        }
+        if let AttributeType::Normal { value, .. } = attr_type {
+            self.attribute_markup(value);
+        }
         if matches!(
             attr_type,
             AttributeType::Js { .. } | AttributeType::Signal { .. }
@@ -1314,10 +1481,10 @@ impl Checker {
     /// Reports a quoted tag with a suffix: Rust lexes `"y"__event` as one literal, so a
     /// quoted tag has to end the name.
     fn quoted_tag_suffix(&mut self, name: &HtmlName, tag: &LitStr) {
+        let Some((literal, quoted, suffix)) = split_suffix(tag) else {
+            return;
+        };
         let written = name_text(name);
-        let literal = tag.to_token_stream().to_string();
-        let suffix = tag.suffix();
-        let quoted = literal.strip_suffix(suffix).unwrap_or(&literal);
         let help = match written.split_once(&literal) {
             Some((before, after)) if suffix.starts_with("__") && suffix.len() > 2 => {
                 let (head, modifier) = before.split_at(before.rfind("__").unwrap_or(before.len()));
@@ -1601,7 +1768,9 @@ impl Checker {
     /// id-reference attribute `attr`.
     fn id_ref_item(&mut self, attr: &str, item: &IdRefItem) {
         match &item.value {
-            IdRefValue::Name(name) => self.id_name(name, &format!("{attr}=#")),
+            IdRefValue::Name(name) => {
+                self.id_name(name, &format!("{attr}=#"), SuffixWord::Attribute);
+            }
             // `attr=#(x)`: one form per thing, `attr=(x)` is the splice.
             IdRefValue::Splice { expr, .. } => {
                 if let Some(literal) = id_literal(&expr.node) {
@@ -1646,7 +1815,7 @@ impl Checker {
                     } else {
                         "#".to_owned()
                     };
-                    self.id_name(name, &prefix);
+                    self.id_name(name, &prefix, SuffixWord::Nothing);
                 }
                 IdRefValue::Splice { expr, .. } => {
                     if let Some(literal) = id_literal(&expr.node) {
