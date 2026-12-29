@@ -1,5 +1,5 @@
 //! Datastar names: modifiers and tags after `__` print glued as written (`.` like
-//! `-` and `:`), in short and wrapped heads.
+//! `-` and `:`), in short and wrapped heads; a space before a `.` stays.
 
 use locksley::{Html, html};
 

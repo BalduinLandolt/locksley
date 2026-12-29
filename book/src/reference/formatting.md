@@ -96,7 +96,10 @@ attributes) is a compile error to fix by hand, not a formatting change.
   2024). A class after a name that ends in a number keeps a space unless it starts with a
   letter or `_` (`p.mt-2 .(class)`, but `p.mt-2.on`), because Rust reads `2.` as a float.
   Names print glued as written: `-`, `:` and the `.` of Datastar modifier tags
-  (`data-on:input__debounce.300ms`) take no spaces. A list of ids
+  (`data-on:input__debounce.300ms`) take no spaces. One exception: a space the author
+  wrote before a `.` in a `data-` name stays, as one space (`data-ignore__self .card`).
+  The `.card` is part of the name, and the space is the only sign that a class was
+  meant. A list of ids
   (`aria-labelledby=(#a #b)`) has `(` glued to `=`, the first item glued to `(`, one
   space between items and `)` glued to the last item, and stays on its line in a head
   that fits. A head that does not fit (or holds a comment or a multi-line fragment)
