@@ -93,26 +93,34 @@ attributes) is a compile error to fix by hand, not a formatting change.
   toggler or a splice); every other attribute is preceded by one space. Togglers attach
   (`.on[active]`, `title=[opt]`), and so do id references (`for=#new-title`; a quoted
   one keeps a space, `for=# "x"`, because `#"` is a reserved guarded string in Rust
-  2024). A class after a name that ends in a number keeps a space unless it starts with a
-  letter or `_` (`p.mt-2 .(class)`, but `p.mt-2.on`), because Rust reads `2.` as a float.
-  Names print glued as written: `-`, `:` and the `.` of Datastar modifier tags
+  2024). A class after a name that ends in a number keeps a space unless it starts with
+  a letter or `_` (`p.mt-2 .(class)`, but `p.mt-2.on`), because Rust reads `2.` as a
+  float. Names print glued as written: `-`, `:` and the `.` of Datastar modifier tags
   (`data-on:input__debounce.300ms`) take no spaces. One exception: a space the author
   wrote before a `.` in a `data-` name stays, as one space (`data-ignore__self .card`).
   The `.card` is part of the name, and the space is the only sign that a class was
-  meant. A list of ids
-  (`aria-labelledby=(#a #b)`) has `(` glued to `=`, the first item glued to `(`, one
-  space between items and `)` glued to the last item, and stays on its line in a head
-  that fits. A head that does not fit (or holds a comment or a multi-line fragment)
-  wraps: the name and the leading classes and ids on the first line (only the first of
-  them if they do not fit), each further attribute on its own line one level deeper, and
-  a non-empty body opens with `{` on its own line at the element's indent. `{}` and `;`
-  stay on the last attribute line. In a wrapped head, a list of ids that does not fit on
-  its line (or holds a comment after `(`, between items or before `)`, or a multi-line
+  meant. A list of ids (`aria-labelledby=(#a #b)`) has `(` glued to `=`, the first item
+  glued to `(`, one space between items and `)` glued to the last item, and stays on its
+  line in a head that fits. A head that does not fit (or holds a comment or a multi-line
+  fragment) wraps: the name and the leading classes and ids on the first line (only the
+  first of them if they do not fit), each further attribute on its own line one level
+  deeper, and a non-empty body opens with `{` on its own line at the element's indent.
+  `{}` and `;` stay on the last attribute line. A last attribute `name=(expr)` or
+  `name="text"` (or with `?=`) whose value spans lines does not wrap the head: it
+  overflows, like the last argument of a call in rustfmt. The head stays on one line up
+  to the value's first line break, and the body follows the value's last line (`a, b)) {
+  "x" }`). For that, the head up to that line break has to fit, and so does the value's
+  last line with the ` {`, ` {}` or `;` after it and the comma of a `@match` arm (a long
+  line in the middle does not count); nothing else in the head may span lines, and no
+  comment may stand between the template tokens up to the body's `{` or `;` (one inside
+  the Rust expression may). In a wrapped head, a list of ids that does not fit on its
+  line (or holds a comment after `(`, between items or before `)`, or a multi-line
   splice item) breaks inside the parentheses: `attr=(` stays on the attribute's line,
   each item goes on its own line one level deeper, and `)` on its own line at the
   attribute's indent; author breaks inside a list are not kept. A head whose only
-  movable attribute would overflow anyway is not wrapped (a list of ids counts with its
-  first line, `attr=(`). A line that is still too long overflows.
+  movable attribute has a value on one line and would overflow anyway is not wrapped (a
+  list of ids counts with its first line, `attr=(`). A line that is still too long
+  overflows.
 - **`js!` values** (`attr=js!{ .. }`) print on one line when they fit
   (`js!{ $a = 1; @post(Route) }`), with spaces around binary operators, `? :` and `=`,
   `!`, `$`, `@`, `.` and call parentheses glued, `, ` between arguments and `; ` between

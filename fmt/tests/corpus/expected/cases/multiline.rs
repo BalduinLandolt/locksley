@@ -24,14 +24,32 @@ second line"
 
 pub fn attribute(items: &[&str]) -> Html {
     html! {
-        button
-            type="button"
-            data-on:click=(items.join(
+        button type="button" data-on:click=(items.join(
+            ";",
+        )) { "Go" }
+    }
+}
+
+pub fn overflow(items: &[&str]) -> Html {
+    html! {
+        ul {
+            li {
+                input type="hidden" name="items" value=(items.iter()
+                    .map(|item| item.trim())
+                    .collect::<String>());
+            }
+        }
+    }
+}
+
+pub fn wrapped(items: &[&str]) -> Html {
+    html! {
+        input
+            type="hidden"
+            value=(items.join(
                 ";",
             ))
-        {
-            "Go"
-        }
+            name="items";
     }
 }
 

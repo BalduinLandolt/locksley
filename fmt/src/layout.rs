@@ -359,7 +359,65 @@ impl Elem for Element {
                 _ => {}
             }
         }
+        if !has_comment(body_lead(&self.body))
+            && let Some(overflow) = Overflow::new(self)
+            && printer.overflowing_element(self, &overflow, indent, trail)?
+        {
+            return Ok(());
+        }
         printer.wrapped_element(self, indent)
+    }
+}
+
+/// A head that stays on one line although its last value, a splice or a string, spans lines.
+struct Overflow<'a> {
+    before: Code,
+    value: &'a Markup<NoElement>,
+    first_line_width: usize,
+}
+
+impl<'a> Overflow<'a> {
+    fn new(element: &'a Element) -> Option<Self> {
+        let (last, others) = element.attrs.split_last()?;
+        let Attribute::Named {
+            name,
+            question,
+            attr_type: AttributeType::Normal { eq, value },
+        } = last
+        else {
+            return None;
+        };
+
+        let mut flat = Flat::new();
+        if let Some(name) = &element.name {
+            flat_name(&mut flat, name, Sep::Lead);
+        }
+        let seps = attr_seps(element, Sep::Lead);
+        for (attr, sep) in others.iter().zip(&seps) {
+            flat_attr(&mut flat, attr, *sep);
+        }
+        flat_name(&mut flat, name, *seps.last()?);
+        if let Some(question) = question {
+            flat.tok(&question.trivia, "?", Sep::Tight);
+        }
+        flat.tok(&eq.trivia, "=", Sep::Tight);
+
+        let (comment, text) = match value {
+            Markup::Lit(lit) => (has_comment(&lit.lit.trivia), token_text(&lit.lit.node)),
+            Markup::Splice { paren, expr } => (
+                has_comment(&paren.open_trivia)
+                    || has_comment(&expr.trivia)
+                    || has_comment(&paren.close_trivia),
+                format!("({}", expr.text.as_deref()?),
+            ),
+            _ => return None,
+        };
+        let (first, _) = text.split_once('\n')?;
+        (flat.ok && !comment).then(|| Self {
+            first_line_width: width(&flat.text) + width(first),
+            before: flat.text,
+            value,
+        })
     }
 }
 
@@ -593,8 +651,7 @@ impl NameSink for PrinterNameSink<'_, '_, '_> {
 /// The parts of a name with the separator after each, glued: `a-b`, `task-(id)`. A part
 /// that is no token (an empty fragment) does not change the separator.
 ///
-/// The author's space before a `.` stays, as one space: only names of `data-` attributes
-/// have a `.`, and in `data-ignore__self .card` the space is the sign that a class was meant.
+/// A space before a `.` stays, as one space.
 fn emit_name<'a>(
     sink: &mut impl NameSink,
     parts: impl Iterator<Item = (NamePart<'a>, Option<&'a HtmlNamePunct>)>,
@@ -1622,6 +1679,42 @@ impl Printer<'_> {
     fn id_ref_item(&mut self, item: &IdRefItem, sep: Sep, cont: &str) -> Result {
         self.tok(&item.pound.trivia, "#", sep, cont);
         self.id_ref_value(&item.value, Sep::Tight, cont)
+    }
+
+    /// An element whose head overflows with its last value; the body follows the value's last
+    /// line. Prints nothing and returns `false` if the value's first line, or its last line
+    /// with what follows it, does not fit.
+    fn overflowing_element(
+        &mut self,
+        element: &Element,
+        overflow: &Overflow<'_>,
+        indent: &str,
+        trail: usize,
+    ) -> Result<bool> {
+        if !self.fits(overflow.first_line_width) {
+            return Ok(false);
+        }
+        let start = self.out.text.len();
+        self.push(&overflow.before);
+        self.markup(overflow.value, Sep::Tight, indent, 0)?;
+        let after = match &element.body {
+            ElementBody::Void(_) => 1 + trail,
+            ElementBody::VoidSlash(_) => return Err(Unsupported("void element with `/`")),
+            ElementBody::Block(block) if is_empty_block(block) => 3 + trail,
+            ElementBody::Block(_) => 2,
+        };
+        if !self.fits(after) {
+            self.out.text.truncate(start);
+            return Ok(false);
+        }
+        match &element.body {
+            ElementBody::Block(block) if !is_empty_block(block) => {
+                self.block(block, Sep::Space, indent, trail)?;
+            }
+            ElementBody::Block(_) => self.push(" {}"),
+            _ => self.push(";"),
+        }
+        Ok(true)
     }
 
     /// An element whose head does not fit (or holds a comment or a multi-line fragment):

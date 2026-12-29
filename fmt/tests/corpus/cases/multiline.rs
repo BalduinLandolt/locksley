@@ -28,6 +28,25 @@ pub fn attribute(items: &[&str]) -> Html {
     }
 }
 
+pub fn overflow(items: &[&str]) -> Html {
+    html! {
+        ul { li { input
+            type="hidden"
+            name="items"
+            value=(items.iter()
+                .map(|item| item.trim())
+                .collect::<String>()); } }
+    }
+}
+
+pub fn wrapped(items: &[&str]) -> Html {
+    html! {
+        input type="hidden" value=(items.join(
+            ";",
+        )) name="items";
+    }
+}
+
 pub fn raw() -> Html {
     html! {
         pre { r#"a "raw" literal"# }
