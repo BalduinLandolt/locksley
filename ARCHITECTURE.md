@@ -192,6 +192,11 @@ Where to change X:
   `RAW_TEXT_TAGS` in `syntax/src/check.rs` (literals) and `write_code` in
   `locksley/src/raw_text.rs` (`Trusted`, without `<!--`).
   `compile_fail/raw-text-values.rs` and `raw-text-literals.rs` pin the rule.
+- Where the HTML parser drops a line break after the start tag
+  (`TextContext::drops_leading_newline`: `textarea`, `pre`, `listing`), content that starts
+  with one gets a newline in front (0016). The check has two copies, kept in sync:
+  `Builder::before_text` in `macros/src/generate.rs` (literals) and
+  `macro_private::keep_leading_newline` (rendered values).
 - An unused local signal (`_name`) is reported through a private helper constant
   `local_signal_name` that only `signal::_name` uses; this relies on rustc computing
   the liveness of `_` items and only not reporting them (0013).
