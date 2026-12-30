@@ -102,9 +102,10 @@ attributes) is a compile error to fix by hand, not a formatting change.
   (`data-on:input__debounce.300ms`) take no spaces. One exception: a space the author
   wrote before a `.` in a `data-` name stays, as one space (`data-ignore__self .card`).
   The `.card` is part of the name, and the space is the only sign that a class was
-  meant. A list of ids (`aria-labelledby=(#a #b)`) has `(` glued to `=`, the first item
-  glued to `(`, one space between items and `)` glued to the last item, and stays on its
-  line in a head that fits. A head that does not fit (or holds a comment or a multi-line
+  meant (without the feature `datastar` the lint
+  [`spaced_dot_in_name`](lints.md#spaced_dot_in_name) reports it).
+  A list of ids (`aria-labelledby=(#a #b)`) has `(` glued to `=`, the first item glued to
+  `(`, one space between items and `)` glued to the last item, and stays on its line in a head that fits. A head that does not fit (or holds a comment or a multi-line
   fragment) wraps: the name and the leading classes and ids on the first line (only the
   first of them if they do not fit), each further attribute on its own line one level
   deeper, and a non-empty body opens with `{` on its own line at the element's indent.

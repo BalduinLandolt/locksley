@@ -40,26 +40,29 @@ rules on this page. In short:
   `#(expr)` take an `Id` only, and URL attributes take only literals and typed routes.
   Without it they accept strings, as Maud does.
 
-Each row below is either **enforced** (the macro or rustc rejects the wrong form; the
-row quotes the start of the error and names the trybuild case under `locksley/tests/`
-that pins it) or a **convention** (nothing checks it yet). The Datastar rows assume the
-feature `datastar`.
+Each row below has one of three marks. The Datastar rows assume the feature `datastar`.
+
+- **enforced**: the macro or rustc rejects the wrong form. The row quotes the start of the
+  error and names the trybuild case under `locksley/tests/` that pins it.
+- **lint**: the wrong form compiles, and [`locksley check`](checking.md) reports it. The row
+  links the lint and names its default level (`allow` reports only when a project turns it on).
+- **convention**: nothing checks it.
 
 ## Maud and HTML habits
 
 | Wrong | Right | Check |
 |---|---|---|
-| `div.(class::BOOK_LIST)` | `div.book-list` | convention (compiles and renders the same; `locksley check` denies it: `constant_splice`) |
-| `input #(id::NEW_TITLE);` | `input #new-title;` | convention (compiles and renders the same; `locksley check` denies it: `constant_splice`) |
-| `label for=(id::NEW_TITLE)` | `label for=#new-title` | convention (compiles and renders the same; `locksley check` denies it: `constant_splice`) |
+| `div.(class::BOOK_LIST)` | `div.book-list` | **lint** [`constant_splice`](lints.md#constant_splice), `deny` by default: renders the same |
+| `input #(id::NEW_TITLE);` | `input #new-title;` | **lint** [`constant_splice`](lints.md#constant_splice), `deny` by default: renders the same |
+| `label for=(id::NEW_TITLE)` | `label for=#new-title` | **lint** [`constant_splice`](lints.md#constant_splice), `deny` by default: renders the same |
 | `p id="legacy"`, `p class="panel lead"` | `p #legacy`, `p.panel.lead` | **enforced**: "write ids with `#name`", "write classes with `.name`" (`compile_fail/id-attribute-literal.rs`) |
 | `p title="Note" .lead` | `p.lead title="Note"` | **enforced**: "`.lead` comes after the attribute `title`" (`compile_fail/order-class-after-attribute.rs`) |
 | `br /` | `br;` | **enforced**: "void elements must use `;`, not `/`" (`compile_fail/void-element-slash.rs`) |
 | `if late { .. }` | `@if late { p { "Delayed" } }` | **enforced**: "found keyword `if`" (`compile_fail/keyword-without-at.rs`) |
-| `div.(if open { class::OPEN } else { class::CLOSED })` | `div.open[open].closed[!open]` | convention (lint `constant_in_class_splice`) |
-| `p #(Id::new("legacy"))` | `p #legacy` | convention (a constant id belongs in `ids!`; lint `constant_id_new`) |
-| `p #(format!("book-{id}"))` | `p #book-(id)` | convention (lint `id_from_string`); an error under `strict-values` |
-| `p #(id::book__(id))` | `p #book-(id)` | convention (compiles and renders the same; `locksley check` denies it: `family_splice`) |
+| `div.(if open { class::OPEN } else { class::CLOSED })` | `div.open[open].closed[!open]` | **lint** [`constant_in_class_splice`](lints.md#constant_in_class_splice), `warn` by default |
+| `p #(Id::new("legacy"))` | `p #legacy` | **lint** [`constant_id_new`](lints.md#constant_id_new), `warn` by default: a constant id belongs in `ids!` |
+| `p #(format!("book-{id}"))` | `p #book-(id)` | **lint** [`id_from_string`](lints.md#id_from_string), `warn` by default, where the syntax shows a string; an error under `strict-values` |
+| `p #(id::book__(id))` | `p #book-(id)` | **lint** [`family_splice`](lints.md#family_splice), `deny` by default: renders the same |
 
 ## Attribute values
 
@@ -68,9 +71,9 @@ feature `datastar`.
 | `p title=(markup)` with an `Html` or another markup value | `p title=(text)` | **enforced**: "attribute values are text" (`compile_fail/attr-markup-value.rs`) |
 | `p #(markup)` with an `Html` or another markup value | `p #(row_id)` | **enforced**: "attribute values are text" (`compile_fail_permissive/attr-markup-element-id.rs`) |
 | `button onclick=(handler)` | `button data-on:click=(save)` | **enforced**: "event handler attributes take only a literal" (`compile_fail/attr-event-handler-splice.rs`) |
-| `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; lint `inline_handler`) |
+| `button onclick="history.back()"` | `button data-on:click=(save)` | **lint** [`inline_handler`](lints.md#inline_handler), `warn` by default |
 | `a href="javascript:void(0)"` | `a href="/books"` | **enforced**: "takes a URL with the scheme" (`compile_fail/url-literal-scheme.rs`) |
-| `a href=(user_string)` | `a href=(page)` with a typed route | convention (checked when rendered: a rejected scheme renders `about:invalid#locksley`; lint `url_from_string`); an error under `strict-values` |
+| `a href=(user_string)` | `a href=(page)` with a typed route | **lint** [`url_from_string`](lints.md#url_from_string), `warn` by default, where the syntax shows a string (a `&str` parameter, `format!`): checked when rendered (a rejected scheme renders `about:invalid#locksley`); an error under `strict-values` |
 | `animate attributeName="href" values=(url)` | `animate attributeName="href" values="/a;/b"` | **enforced**: "would animate `href` to an unchecked URL" (`compile_fail/attr-animated-url-splice.rs`) |
 | `iframe srcdoc="<p>Hi</p>"` | `iframe srcdoc=(html! { p { "Hi" } })` | convention (compiles; unlike Maud, `srcdoc` renders like an element body, so a string or literal is text and the frame shows `<p>Hi</p>`) |
 | `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
@@ -84,7 +87,7 @@ feature `datastar`.
 | `style { (css_string) }` | `style { (Trusted(CSS)) }` | **enforced**: "JavaScript or CSS you vouch for" (`compile_fail/raw-text-values.rs`) |
 | `script { "let x = '</script>';" }` | `script { r"let x = '<\/script>';" }` | **enforced**: "`</script` can end the element" (`compile_fail/raw-text-literals.rs`) |
 | `script src="/app.js";` | `script src="/app.js" {}` | **enforced**: "has no end tag" (`compile_fail/raw-text-unclosed.rs`) |
-| `script { "let x = \"" (json(name)) "\";" }` | `script { "let x = " (json(name)) ";" }` | convention (compiles, and the value runs as code: `json` brings its own quotes; lint `script_style_splice`) |
+| `script { "let x = \"" (json(name)) "\";" }` | `script { "let x = " (json(name)) ";" }` | **lint** [`script_style_splice`](lints.md#script_style_splice), `warn` by default: the value runs as code, since `json` brings its own quotes |
 
 ## Id references
 
@@ -92,8 +95,8 @@ feature `datastar`.
 |---|---|---|
 | `label for="new-title"` | `label for=#new-title` | **enforced**: "`for` takes an id, not a string" (`compile_fail/id-ref-string-literal.rs`) |
 | `section aria-labelledby=#books-title #books-hint` | `section aria-labelledby=(#books-title #books-hint)` | **enforced**: "comes after the attribute `aria-labelledby`", "a list of ids is written in parentheses" (`compile_fail/order-id-after-attribute.rs`) |
-| `p aria-describedby=(#title-hint)` | `p aria-describedby=#title-hint` | convention (compiles and renders the same; `locksley check` denies it: `id_list_of_one`) |
-| `label for=#(row_id)` | `label for=(row_id)` | convention (compiles and renders the same; `locksley check` denies it: `spliced_id_reference`) |
+| `p aria-describedby=(#title-hint)` | `p aria-describedby=#title-hint` | **lint** [`id_list_of_one`](lints.md#id_list_of_one), `deny` by default: renders the same |
+| `label for=#(row_id)` | `label for=(row_id)` | **lint** [`spliced_id_reference`](lints.md#spliced_id_reference), `deny` by default: renders the same |
 | `label for=(#new-title #title-hint)` | `label for=#new-title` | **enforced**: "`for` takes one id, not a list" (`compile_fail/id-list-on-single-id-attribute.rs`) |
 | `p title=#title-hint` | `p title=(hint)` | **enforced**: "are only for id-reference attributes" (`compile_fail/id-ref-wrong-attribute.rs`) |
 | `label for=(row.as_str())` | `label for=(Id::new(&row))` | **enforced**: "id-reference attributes take an `Id`, not `&str`" (`compile_fail/id-ref-not-id.rs`) |
@@ -106,11 +109,11 @@ that is not Datastar's.
 
 | Wrong | Right | Check |
 |---|---|---|
-| `div."panel"`, `p # "books"` | `div.panel`, `p #books` | convention (works, but skips the check) |
+| `div."panel"`, `p # "books"` | `div.panel`, `p #books` | **lint** [`quoted_checkable_name`](lints.md#quoted_checkable_name), `warn` by default: the quotes skip the check |
 | `div.md:flex` | `div."md:flex"` | **enforced**: "mixes bare and quoted parts or contains `:`" (`compile_fail/class-name-unchecked.rs`) |
 | `p #"Legacy-Note"` | `p # "Legacy-Note"` | **enforced** by rustc: "invalid string literal" (Rust 2024 reserves `#"`) (`compile_fail/id-quoted-without-space.rs`) |
 | `html data-theme=(theme)` | `html "data-theme"=(theme)` | **enforced**: "unknown Datastar attribute `data-theme`" (`compile_fail_datastar/datastar-unknown-name.rs`) |
-| `button "data-on:click"="save()"` | `button data-on:click=(save)` | convention (a quoted Datastar name skips name and type checks) |
+| `button "data-on:click"=(save)` | `button data-on:click=(save)` | **lint** [`quoted_datastar_name`](lints.md#quoted_datastar_name), `warn` by default: the quotes skip the name and type checks; with a string (`="save()"`) no lint reports it |
 
 ## Datastar names and values
 
@@ -137,7 +140,7 @@ that is not Datastar's.
 | `button data-on:"click"=(save)` | `button data-on:click=(save)` | **enforced**: "write Datastar names unquoted" (`compile_fail_datastar/datastar-quoted-fragment.rs`) |
 | `div data-on:interval=(keep_alive)` | `div data-on-interval__duration.60s=(keep_alive)` | **enforced**: "listens to a DOM event named `interval`, which never fires" (`compile_fail_datastar/datastar-dash-plugin.rs`) |
 | `div data-on:intersect=(load_more)` | `div data-on-intersect__once=(load_more)` | **enforced**: "Datastar's `intersect` is the attribute `data-on-intersect`" (`compile_fail_datastar/datastar-dash-plugin.rs`) |
-| `p data-show=js!{ $open }` alone | `p style="display: none" data-show=js!{ $open }` | convention: avoids a flash before Datastar runs ([attributes](https://data-star.dev/reference/attributes#data-show)) |
+| `p data-show=js!{ $open }` alone | `p style="display: none" data-show=js!{ $open }` | **lint** [`data_show_without_hidden`](lints.md#data_show_without_hidden), `allow` by default: avoids a flash before Datastar runs ([attributes](https://data-star.dev/reference/attributes#data-show)) |
 
 `data-on-interval`, `data-on-intersect` and `data-on-signal-patch` are plugins of their
 own in 1.0.5. The bundle splits a name at the first `__`, then at the first `:`, so

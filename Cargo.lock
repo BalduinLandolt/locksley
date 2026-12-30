@@ -322,6 +322,7 @@ dependencies = [
  "locksley-syntax",
  "percent-encoding",
  "serde",
+ "syn 3.0.10",
 ]
 
 [[package]]
