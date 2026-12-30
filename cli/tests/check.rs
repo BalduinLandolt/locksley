@@ -526,3 +526,218 @@ fn local_signal_deserialized() {
         assert!(lints(source).is_empty(), "{source}");
     }
 }
+
+/// Runs `check --fix` with `args` on `source`: the exit status, the file, stdout and stderr.
+/// Without errors a second run changes nothing.
+fn fix(source: &str, args: &[&str]) -> (i32, String, String, String) {
+    let dir = project(source);
+    let args: Vec<&str> = ["--fix"].iter().chain(args).copied().collect();
+    let (code, stdout, stderr) = check(&dir, &args);
+    let read = || fs::read_to_string(dir.path().join("a.rs")).expect("read");
+    let fixed = read();
+    if code != 2 {
+        let (_, _, again) = check(&dir, &args);
+        assert_eq!(again, "", "a second run fixes nothing");
+        assert_eq!(read(), fixed);
+    }
+    (code, fixed, stdout, stderr)
+}
+
+/// `body` in a function, as the formatter leaves it.
+fn function(body: &str) -> String {
+    format!("fn f() -> Html {{\n    html! {{\n        {body}\n    }}\n}}\n")
+}
+
+#[test]
+fn fix_applies_and_formats() {
+    let (code, fixed, stdout, stderr) = fix(
+        &function("p title=\"x\" .\"b\" #\"a\" { (\"ü\") span.(class::C) {} }"),
+        &["-D", "warnings"],
+    );
+    assert_eq!((code, stdout.as_str()), (0, ""), "{fixed}");
+    assert_eq!(fixed, function("p.b #a title=\"x\" { (\"ü\") span.c {} }"));
+    assert!(stderr.starts_with("./a.rs: "), "{stderr}");
+    assert!(stderr.contains("fixes applied"), "{stderr}");
+    assert!(stderr.contains("needs its constant"), "{stderr}");
+}
+
+#[test]
+fn fix_leaves_the_rest_of_the_file_alone() {
+    let untouched = "fn g()->Html{html!{p   title=\"x\"{}}}\n";
+    let source = format!("{untouched}{}{untouched}", function("p.\"a\" {}"));
+    let (_, fixed, _, _) = fix(&source, &[]);
+    assert_eq!(
+        fixed,
+        format!("{untouched}{}{untouched}", function("p.a {}"))
+    );
+
+    // Neither what is allowed, nor what a comment suppresses.
+    let (_, fixed, _, stderr) = fix(&source, &["-A", "quoted_checkable_name"]);
+    assert_eq!((fixed.as_str(), stderr.as_str()), (source.as_str(), ""));
+    let source = function(
+        "// locksley: allow(quoted_checkable_name) legacy\n        p.\"a\" title=\"x\" .b {}",
+    );
+    let (code, fixed, _, _) = fix(&source, &[]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        fixed,
+        function(
+            "// locksley: allow(quoted_checkable_name) legacy\n        p.\"a\".b title=\"x\" {}"
+        )
+    );
+}
+
+#[test]
+fn fix_where_the_formatter_does_not_work() {
+    for (source, expected) in [
+        ("fn f() { html!(p.\"a\"  {}) }", "fn f() { html!(p.a  {}) }"),
+        (
+            "fn f() {\n\thtml! {\n\t\tp.\"a\"  {}\n\t}\n}",
+            "fn f() {\n\thtml! {\n\t\tp.a  {}\n\t}\n}",
+        ),
+        (
+            "fn f() { js! { @focus(#  \"x\") }; }",
+            "fn f() { js! { @focus(#x) }; }",
+        ),
+    ] {
+        assert_eq!(fix(source, &["--datastar"]).1, expected);
+    }
+    let nested = function("p { (row(html! { b title=\"x\" .\"a\" {} })) }");
+    let (code, fixed, _, _) = fix(&nested, &[]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        fixed,
+        function("p { (row(html! { b .a title=\"x\" {} })) }")
+    );
+}
+
+#[test]
+fn fix_prints_what_remains() {
+    let source = function("p.\"a\" for=\"x\" {}");
+    let (code, fixed, stdout, _) = fix(&source, &["--format", "json"]);
+    assert_eq!(code, 1);
+    assert_eq!(fixed, function("p.a for=\"x\" {}"));
+    // Positions are those of the fixed file.
+    let record: Value = serde_json::from_str(&stdout).expect("one record");
+    assert_eq!(record["lint"], Value::Null);
+    assert_eq!(
+        (&record["line"], &record["column"]),
+        (&json!(3), &json!(13))
+    );
+}
+
+#[test]
+fn fix_refuses_what_the_formatter_refuses() {
+    for (source, reason) in [
+        ("fn f() {\r\n html! { p.\"a\" {} }\r\n}", "CRLF"),
+        ("\u{feff}fn f() { html! { p.\"a\" {} } }", "byte order mark"),
+    ] {
+        let (code, fixed, stdout, stderr) = fix(source, &[]);
+        assert_eq!((code, fixed.as_str()), (2, source));
+        assert!(
+            stderr.contains(reason) && stderr.contains("not fixed"),
+            "{stderr}"
+        );
+        assert!(stdout.contains("could not be applied"), "{stdout}");
+    }
+    // Without a fix there is nothing to refuse.
+    assert_eq!(fix("fn f() {\r\n html! { p {} }\r\n}", &[]).0, 0);
+}
+
+#[test]
+fn fix_moves_ids_before_it_shortens_values() {
+    let source = function("p.\"a\" aria-labelledby=(id::X) #y {}");
+    let (code, fixed, _, _) = fix(&source, &[]);
+    assert_eq!(code, 0);
+    assert_eq!(fixed, function("p.a #y aria-labelledby=#x {}"));
+}
+
+#[test]
+fn fix_goes_on_after_formatting() {
+    let source = function("p.\"b\" \"data-bind:foo\"\"data-ignore\" {}");
+    let (code, fixed, stdout, _) = fix(&source, &["--datastar"]);
+    assert_eq!((code, stdout.as_str()), (0, ""));
+    assert_eq!(fixed, function("p.b data-bind:foo data-ignore {}"));
+}
+
+/// Options of the backend actions with objects and lists of signals.
+#[test]
+fn objects_and_signal_lists_in_js() {
+    let action = "@query(Search { page: 1 }, signals = [$query, $(signal::PAGE)], \
+                  headers = { \"X-Csrf\": (token) }, retryInterval = 500)";
+    let payload = "@post(Save, payload = { title: $title, nested: { n: 1 } })";
+    let source = function(&format!(
+        "p data-on:click=js!{{ {action} }} title=\"x\" {{}}"
+    ));
+    assert!(lints(&source).is_empty(), "{source}");
+    assert!(lints(&format!("fn f() {{ js! {{ {action}; {payload} }}; }}")).is_empty());
+
+    // A fix elsewhere in the element and one in an object leave the rest as it is.
+    let tokens = |text: &str| text.split_whitespace().collect::<String>();
+    let source = function(&format!(
+        "p.\"a\" data-on:click=js!{{ {action}; {payload} }} {{}}"
+    ));
+    let (code, fixed, stdout, _) = fix(&source, &["--datastar"]);
+    assert_eq!((code, stdout.as_str()), (0, ""));
+    assert_eq!(tokens(&fixed), tokens(&source.replace("\"a\"", "a")));
+    let source = "fn f() { js! { @post(Save, payload = { at: { id: # \"x\" } }) }; }";
+    assert_eq!(lints(source), ["quoted_checkable_name"]);
+    assert_eq!(
+        fix(source, &["--datastar"]).1,
+        "fn f() { js! { @post(Save, payload = { at: { id: #x } }) }; }"
+    );
+    let allowed = source.replace(
+        "js! { ",
+        "js! {\n// locksley: allow(quoted_checkable_name) legacy\n",
+    );
+    assert!(lints(&allowed).is_empty(), "{allowed}");
+}
+
+#[test]
+fn fix_keeps_a_word_glued_to_a_string() {
+    for body in [
+        "p.\"panel\"hidden { \"x\" }",
+        "p # \"panel\"hidden {}",
+        "p \"data-ignore\"hidden {}",
+        "label for=# \"x\"hidden {}",
+        "p data-on:click=js!{ @focus(# \"x\"foo) } {}",
+    ] {
+        let source = function(body);
+        let (code, fixed, _, _) = fix(&source, &["--datastar"]);
+        assert_eq!((code, fixed), (1, source));
+    }
+}
+
+/// Every fix of the registry's examples leaves a file that is formatted, clean of the lint
+/// and without a new error.
+#[test]
+fn fix_of_every_lint() {
+    let mut fixed_lints = 0;
+    for lint in locksley_syntax::lint::REGISTRY {
+        let wrong = lint.example.wrong;
+        let source = function(wrong);
+        let allow_level = ["--datastar", "-W", lint.name];
+        let before = records(&project(&source), &allow_level);
+        let Some(record) = before.iter().find(|record| record["lint"] == lint.name) else {
+            continue;
+        };
+        if record.get("fix").is_none() {
+            continue;
+        }
+        fixed_lints += 1;
+        let (_, fixed, _, _) = fix(&source, &allow_level);
+        let dir = project(&fixed);
+        let after = records(&dir, &allow_level);
+        assert!(
+            after.iter().all(|record| !record["lint"].is_null()),
+            "{fixed}"
+        );
+        assert!(
+            after.iter().all(|record| record["lint"] != lint.name),
+            "{fixed}"
+        );
+        let formatted = locksley(dir.path(), &["fmt", "--check"]);
+        assert_eq!(formatted.status.code(), Some(0), "{fixed}");
+    }
+    assert!(fixed_lints >= 5, "{fixed_lints}");
+}
