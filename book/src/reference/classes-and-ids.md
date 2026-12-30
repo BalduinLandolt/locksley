@@ -45,9 +45,9 @@
   prints it that way).
 - **Literals over splices of constants.** `.(class::X)`, `#(id::X)`, `for=(id::X)` and
   `#(id::book__(x))` compile and render the same as `.x`, `#x`, `for=#x` and `#book-(x)`.
-  [`locksley check`](checking.md) reports them (the lints `constant_splice` and
-  `family_splice`, `deny` by default); `locksley check --fix` writes the literal. A constant
-  of another module (`admin::id::X`) has no literal form and is not reported.
+  [`locksley check`](checking.md) reports them (the lints
+  [`constant_splice`](lints.md#constant_splice) and [`family_splice`](lints.md#family_splice));
+  `locksley check --fix` writes the literal. A constant of another module (`admin::id::X`) has no literal form and is not reported.
 - **`#(expr)`** on an element takes any `Display` value (rendered as escaped attribute
   text), and `#{ .. }` a block; markup does not compile. With the feature
   [`strict-values`](strict-values.md) `#(expr)` takes an `Id` only and `#{ .. }` does not
@@ -168,8 +168,9 @@ let markup = html! {
 - Errors: a list on a single-id attribute (`for=(#a #b)`: "`for` takes one id, not a
   list") and a name that appears twice in one list.
 - A list of one (`(#a)`, `(#(x))`) and a single `#(x)` compile, and render what `attr=#a` and
-  `attr=(x)` render. `locksley check` reports them (the lints `id_list_of_one` and
-  `spliced_id_reference`, `deny` by default).
+  `attr=(x)` render. `locksley check` reports them (the lints
+  [`id_list_of_one`](lints.md#id_list_of_one) and
+  [`spliced_id_reference`](lints.md#spliced_id_reference)).
 - To add an id to a spliced list, build the list in Rust (`aria-labelledby=(list) #x`
   is the splice followed by a misplaced element id). An option `[opt]` is moved; use
   `[opt.as_ref()]` for an owned list (inside `html_lazy!` that is required).

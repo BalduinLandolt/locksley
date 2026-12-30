@@ -4,9 +4,10 @@
 //!   includes the README).
 //! - Every fenced block of the book and the README has a language tag, and no Rust line
 //!   is hidden by accident.
-//! - The rule tables of "Coming from Maud": every right form, and every wrong form marked
-//!   as a convention, compiles in this file (the modules below); every enforced rule names
-//!   its trybuild case under `locksley/tests/`, and its quotes are in the case's `.stderr`.
+//! - The rule tables of "Coming from Maud": every right form, and every wrong form that is
+//!   not enforced, compiles in this file (the modules below); every enforced rule names
+//!   its trybuild case under `locksley/tests/`, and its quotes are in the case's `.stderr`;
+//!   a rule marked **lint** names the lint that reports its wrong form and not its right one.
 //! - The list in "Lints" is what the registry of `locksley_syntax::lint` gives;
 //!   `LOCKSLEY_BLESS=1` rewrites it.
 //!
@@ -20,10 +21,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use locksley_syntax::lint::{Input, REGISTRY};
+use locksley_syntax::{
+    check::CheckOptions,
+    lint::{Input, REGISTRY, Scope, find, lint},
+    parse_str,
+};
 
 /// The right forms of "Maud and HTML habits", "`script` and `style`", "Id references" and
-/// "Quoted escape hatches", and the wrong forms of those tables marked as conventions.
+/// "Quoted escape hatches", and the wrong forms of those tables that compile.
 mod rules {
     use locksley::{Html, Id, Trusted, html, json};
 
@@ -100,7 +105,7 @@ mod rules {
         }
     }
 
-    pub fn conventions(open: bool, id: u32) -> Html {
+    pub fn wrong_forms(open: bool, id: u32) -> Html {
         let name = "Dune";
         let row_id = Id::new("row");
         html! {
@@ -114,7 +119,6 @@ mod rules {
             p #(Id::new("legacy")) {}
             div."panel" {}
             p # "books" {}
-            button "data-on:click"="save()" {}
             button onclick="history.back()" {}
             iframe srcdoc="<p>Hi</p>" {}
             script { "let x = \"" (json(name)) "\";" }
@@ -123,7 +127,7 @@ mod rules {
 
     /// Wrong forms that `strict-values` turns into errors, so they compile only without it.
     #[cfg(not(feature = "strict-values"))]
-    pub fn permissive_conventions(id: u32, user_string: &str) -> Html {
+    pub fn permissive_wrong_forms(id: u32, user_string: &str) -> Html {
         html! {
             p #(format!("book-{id}")) {}
             a href=(user_string) {}
@@ -132,8 +136,7 @@ mod rules {
 }
 
 /// The right forms of "Datastar names and values" and "`js!` values and signals" (and the
-/// Datastar one of "Quoted escape hatches"), and the Datastar wrong forms marked as
-/// conventions.
+/// Datastar one of "Quoted escape hatches"), and the Datastar wrong forms that compile.
 mod ds {
     use std::fmt;
 
@@ -251,9 +254,11 @@ mod ds {
         }
     }
 
-    /// The Datastar wrong forms marked as conventions: they compile.
-    pub fn conventions() -> Html {
+    /// The Datastar wrong forms that compile.
+    pub fn wrong_forms() -> Html {
+        let save = js! { @post(Route::Save) };
         html! {
+            button "data-on:click"=(save) {}
             p data-show=js!{ $open } {}
         }
     }
@@ -274,8 +279,8 @@ fn forms_render() {
         r#"<script>let x = "Dune";</script><style>a > b {}</style>"#,
         r"<script>let x = '<\/script>';</script>"
     )));
-    let conventions = rules::conventions(true, 7).into_string();
-    assert!(conventions.contains(r#"<div class="open"></div><p id="legacy"></p>"#));
+    let wrong = rules::wrong_forms(true, 7).into_string();
+    assert!(wrong.contains(r#"<div class="open"></div><p id="legacy"></p>"#));
 
     let html = ds::right_forms("n0nce", "Dune", "row-more-7").into_string();
     assert!(html.contains(r#"<p style="display: none" data-show="$open"></p>"#));
@@ -286,8 +291,14 @@ fn forms_render() {
     assert!(html.contains(r#"<div class="card" data-ignore__self></div>"#));
     assert!(html.contains(r#"<button data-on:click="$title = &quot;Dune&quot;"></button>"#));
     assert!(html.contains(r#"<button data-on:click="@focusId(&quot;row-more-7&quot;)"></button>"#));
-    let conventions = ds::conventions().into_string();
-    assert_eq!(conventions, r#"<p data-show="$open"></p>"#);
+    let wrong = ds::wrong_forms().into_string();
+    assert_eq!(
+        wrong,
+        concat!(
+            r#"<button data-on:click="@post(&quot;/save&quot;)"></button>"#,
+            r#"<p data-show="$open"></p>"#
+        )
+    );
     assert_eq!(
         ds::PageSignals::default().to_string(),
         r#"{"page":0,"title":"","open":false,"pop":"","count":0,"menu_x":0}"#
@@ -297,9 +308,9 @@ fn forms_render() {
 
 #[cfg(not(feature = "strict-values"))]
 #[test]
-fn permissive_conventions_render() {
+fn permissive_wrong_forms_render() {
     assert_eq!(
-        rules::permissive_conventions(7, "javascript:x").into_string(),
+        rules::permissive_wrong_forms(7, "javascript:x").into_string(),
         r#"<p id="book-7"></p><a href="about:invalid#locksley"></a>"#
     );
 }
@@ -485,6 +496,22 @@ fn named_cases(cell: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The lints that report something in a form of a rule table, with the feature `datastar`.
+fn lints_of(form: &str) -> Vec<&'static str> {
+    let scope = Scope::of_function(&syn::parse_quote!(fn view(user_string: &str)));
+    // Most forms leave out the element's body.
+    for source in [form.to_owned(), format!("{form} {{}}")] {
+        if let Ok(parsed) = parse_str(&source)
+            && parsed.diagnostics.is_empty()
+        {
+            let options = CheckOptions { datastar: true };
+            let findings = lint(&source, &parsed.template, &options, &scope);
+            return findings.into_iter().map(|finding| finding.lint).collect();
+        }
+    }
+    panic!("the form `{form}` does not parse");
+}
+
 fn trybuild_dir() -> PathBuf {
     root().join("locksley/tests")
 }
@@ -559,17 +586,45 @@ fn rule_tables_agree_with_the_code() {
                 );
             }
         } else {
-            // A convention's wrong form compiles; a check that starts rejecting it fails
-            // this test, so the mark cannot go stale silently.
-            assert!(
-                check.trim_start().starts_with("convention"),
-                "no mark: {line}"
-            );
+            // The wrong form compiles; a check that starts rejecting it fails this test, so
+            // the mark cannot go stale silently.
             for form in code_spans(wrong) {
                 assert!(
                     occurs_as_tokens(&code, &collapsed(form)),
-                    "the convention's wrong form `{form}` is not compiled in tests/sync.rs"
+                    "the wrong form `{form}` is not compiled in tests/sync.rs"
                 );
+            }
+            if check.contains("**lint**") {
+                let name = code_spans(check).first().copied().unwrap_or_default();
+                let lint = find(name).unwrap_or_else(|| panic!("no lint `{name}`: {line}"));
+                let level = lint.default.as_str();
+                let mark = format!("**lint** [`{name}`](lints.md#{name}), `{level}` by default");
+                assert!(
+                    check.trim_start().starts_with(&mark),
+                    "the mark is not `{mark}`: {line}"
+                );
+                for form in code_spans(wrong) {
+                    assert!(
+                        lints_of(form).contains(&name),
+                        "`{name}` does not report `{form}`"
+                    );
+                }
+                for form in code_spans(right) {
+                    let found = lints_of(form);
+                    assert!(found.is_empty(), "{found:?} report the right form `{form}`");
+                }
+            } else {
+                assert!(
+                    check.trim_start().starts_with("convention"),
+                    "no mark: {line}"
+                );
+                for form in code_spans(wrong) {
+                    let found = lints_of(form);
+                    assert!(
+                        found.is_empty(),
+                        "{found:?} report the convention's wrong form `{form}`: mark it **lint**"
+                    );
+                }
             }
         }
         rows += 1;
@@ -644,4 +699,17 @@ fn lint_reference_is_the_registry() {
          (syntax/src/lint/registry.rs).\nRun `LOCKSLEY_BLESS=1 cargo nextest run -p \
          locksley-book-tests lint_reference` and review the diff."
     );
+}
+
+#[test]
+fn links_to_lints_name_a_lint() {
+    let mut links = 0;
+    for (chapter, text) in chapters() {
+        for (start, prefix) in text.match_indices("lints.md#") {
+            let name = text[start + prefix.len()..].split(')').next().unwrap();
+            assert!(find(name).is_some(), "{chapter}: there is no lint `{name}`");
+            links += 1;
+        }
+    }
+    assert!(links > 15, "the book links too few lints ({links})");
 }

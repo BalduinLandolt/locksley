@@ -5,7 +5,8 @@ Datastar's team states how it means Datastar to be used in the
 set of opinions from the core team"), in the docs and in talks. This chapter collects
 those recommendations and what they mean for Locksley templates. An unmarked
 recommendation is stated by the docs or the Tao; **opinion** marks one that only a talk
-makes. Talk links carry a timestamp; the point is made within a minute after it. "SSW" is
+makes; **lint** names the lint of [`locksley check`](../reference/checking.md) that reports the
+opposite. Talk links carry a timestamp; the point is made within a minute after it. "SSW" is
 Delaney Gillilan's talk "Put State in the Right Place"; the other talks are named by
 show.
 
@@ -66,7 +67,8 @@ show.
   from the record, never from a loop index
   ([Software Unscripted](https://www.youtube.com/watch?v=CpLEVZ3r5mM&t=1590)). In
   Locksley, fixed regions use `ids!`; records use a family (`#book-(id)`, declared
-  `book-(i64)`), not `Id::new(&format!("book-{}", id))`.
+  `book-(i64)`), not `Id::new(&format!("book-{}", id))`. For loop indexes:
+  **lint** [`id_from_loop_index`](../reference/lints.md#id_from_loop_index).
 - A subtree the client owns gets `data-ignore-morph`; an attribute the user changes
   (`open` on `<details>`) gets `data-preserve-attr`
   ([attributes](https://data-star.dev/reference/attributes)).
@@ -148,6 +150,7 @@ pub fn cart(items: &[Item]) -> Html {
   have a polling how-to with `data-on-interval`
   ([how-to](https://data-star.dev/how_tos/poll_the_backend_at_regular_intervals)). Poll
   only a resource that has no stream.
+  **lint** [`polling`](../reference/lints.md#polling).
 - **opinion**: users never see a 4xx or 5xx; answer 200 with content that shows what
   they can do now ([go podcast](https://www.youtube.com/watch?v=SbR7ex0fA7I&t=1737)).
 
@@ -240,7 +243,8 @@ Datastar, even with the whole spec in context
 to do instead:
 
 - **Client routing** (click handlers that swap the page, `href="#"` plus `data-on`):
-  link with `<a href>`, redirect from the backend.
+  link with `<a href>`, redirect from the backend. For `href="#"`:
+  **lint** [`client_routing`](../reference/lints.md#client_routing).
 - **History management** (`pushState`, rewriting query parameters on a live page): a URL
   names a resource; view preferences such as the last tab go in a cookie.
 - **Client-held domain state** (records in signals, a client store): render from the
