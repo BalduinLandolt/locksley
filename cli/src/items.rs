@@ -1,15 +1,17 @@
-//! What `locksley check` reads from the Rust code around the macros: names in scope, where
-//! statements start, and the lint `local_signal_deserialized`.
+//! What the Rust code around the macros says: names in scope, where statements start, the
+//! declared signals, and the lint `local_signal_deserialized`.
 
 use std::collections::HashMap;
 
 use locksley_syntax::lint::{Finding, Scope};
 use proc_macro2::{Span, TokenTree};
 use quote::ToTokens;
+use serde::Serialize;
 use syn::{
-    Attribute, Block, ExprClosure, ExprForLoop, ExprIf, ExprLet, ExprWhile, Field, File, ImplItem,
-    ImplItemFn, Item, ItemFn, ItemStruct, Local, Macro, Meta, Path, Signature, Stmt, Token,
-    TraitItem, TraitItemFn, Type,
+    Attribute, Block, ExprClosure, ExprForLoop, ExprIf, ExprLet, ExprWhile, Field, File,
+    GenericArgument, ImplItem, ImplItemFn, Item, ItemFn, ItemStruct, Local, Macro, Meta, Path,
+    PathArguments, Signature, Stmt, Token, TraitItem, TraitItemFn, Type,
+    ext::IdentExt,
     punctuated::Punctuated,
     spanned::Spanned,
     visit::{self, Visit},
@@ -20,7 +22,61 @@ use syn::{
 pub(crate) struct Items {
     /// The macro calls, by the offset of their opening delimiter.
     calls: HashMap<usize, Call>,
+    pub(crate) signals: Vec<SignalField>,
     pub(crate) findings: Vec<Finding>,
+}
+
+/// A field of a struct that derives `Signals`, not of a patch.
+pub(crate) struct SignalField {
+    pub(crate) name: String,
+    pub(crate) at: usize,
+    pub(crate) owner: String,
+    pub(crate) ty: String,
+    pub(crate) kind: SignalKind,
+    /// Whether only the server reads it: `#[signals(server)]`.
+    pub(crate) server: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) enum SignalKind {
+    Bool,
+    Num,
+    Str,
+    /// An alias, or a type that is no signal.
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+
+impl SignalKind {
+    /// Keep in sync with the implementations of `SignalType` in `locksley/src/js.rs`
+    /// (`cli/tests/list.rs` compares them).
+    fn of(ty: &Type) -> Self {
+        match ty {
+            Type::Reference(reference) if is_named(&reference.elem, "str") => Self::Str,
+            Type::Paren(paren) => Self::of(&paren.elem),
+            Type::Path(path) => match path.path.segments.last() {
+                Some(last) => match last.ident.to_string().as_str() {
+                    "bool" => Self::Bool,
+                    "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "f64" => Self::Num,
+                    "String" => Self::Str,
+                    "Cow" if borrows_str(&last.arguments) => Self::Str,
+                    _ => Self::Unknown,
+                },
+                None => Self::Unknown,
+            },
+            _ => Self::Unknown,
+        }
+    }
+}
+
+fn borrows_str(arguments: &PathArguments) -> bool {
+    match arguments {
+        PathArguments::AngleBracketed(arguments) => arguments
+            .args
+            .iter()
+            .any(|argument| matches!(argument, GenericArgument::Type(ty) if is_named(ty, "str"))),
+        _ => false,
+    }
 }
 
 #[derive(Default)]
@@ -131,6 +187,7 @@ impl<'ast> Visit<'ast> for Reader<'ast> {
 
     fn visit_item_struct(&mut self, item: &'ast ItemStruct) {
         self.local_signals(item);
+        self.declared_signals(item);
     }
 
     fn visit_block(&mut self, block: &'ast Block) {
@@ -219,16 +276,32 @@ impl<'ast> Visit<'ast> for Reader<'ast> {
 }
 
 impl Reader<'_> {
+    fn declared_signals(&mut self, item: &ItemStruct) {
+        if !derives(&item.attrs, "Signals") || has_signals_option(&item.attrs, "patch") {
+            return;
+        }
+        for field in &item.fields {
+            let Some(name) = &field.ident else {
+                continue;
+            };
+            let ty = field.ty.span().source_text();
+            self.items.signals.push(SignalField {
+                name: name.unraw().to_string(),
+                at: name.span().byte_range().start,
+                owner: item.ident.to_string(),
+                ty: ty.unwrap_or_else(|| field.ty.to_token_stream().to_string()),
+                kind: SignalKind::of(&field.ty),
+                server: has_signals_option(&field.attrs, "server"),
+            });
+        }
+    }
+
     /// `local_signal_deserialized`.
     fn local_signals(&mut self, item: &ItemStruct) {
-        let derives = |name: &str| {
-            metas(&item.attrs)
-                .iter()
-                .filter(|meta| meta.path().is_ident("derive"))
-                .flat_map(paths)
-                .any(|path| path.segments.last().is_some_and(|last| last.ident == name))
-        };
-        if !derives("Signals") || !derives("Deserialize") || needs_no_value(&item.attrs) {
+        if !derives(&item.attrs, "Signals")
+            || !derives(&item.attrs, "Deserialize")
+            || needs_no_value(&item.attrs)
+        {
             return;
         }
         for field in &item.fields {
@@ -265,8 +338,32 @@ fn end(field: &Field) -> usize {
 /// Whether the last segment of `ty` is `Option`, for which serde reads a missing value as
 /// `None`.
 fn is_option(ty: &Type) -> bool {
+    is_named(ty, "Option")
+}
+
+/// Whether the last segment of `ty` is `name`.
+fn is_named(ty: &Type, name: &str) -> bool {
     matches!(ty, Type::Path(path)
-        if path.path.segments.last().is_some_and(|last| last.ident == "Option"))
+        if path.path.segments.last().is_some_and(|last| last.ident == name))
+}
+
+/// Whether `attrs` derive the trait `name`, whatever its path.
+fn derives(attrs: &[Attribute], name: &str) -> bool {
+    metas(attrs)
+        .iter()
+        .filter(|meta| meta.path().is_ident("derive"))
+        .flat_map(paths)
+        .any(|path| path.segments.last().is_some_and(|last| last.ident == name))
+}
+
+/// Whether `attrs` have `#[signals(option)]`. Keep the options in sync with the derive
+/// (`macros/src/signals.rs`).
+fn has_signals_option(attrs: &[Attribute], option: &str) -> bool {
+    metas(attrs)
+        .iter()
+        .filter(|meta| meta.path().is_ident("signals"))
+        .flat_map(arguments)
+        .any(|argument| argument.path().is_ident(option))
 }
 
 /// Whether serde gets by without the value: the field is skipped or has a default, or the

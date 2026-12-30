@@ -1000,6 +1000,54 @@ pub fn lookup<'t, 'a>(table: &'t AttributeTable, name: &'a str) -> Option<Lookup
     Some(Lookup { parts, spec })
 }
 
+/// `my-key` -> `myKey` (camel) or `MyKey` (pascal), as the bundle's conversions do.
+/// Like the bundle's `/-[a-z]/` replacement, only a `-` followed by a lowercase letter
+/// is converted; other `-` stay.
+pub(crate) fn convert_kebab(kebab: &str, pascal: bool) -> String {
+    let mut out = String::new();
+    let mut chars = kebab.chars().peekable();
+    let mut first = true;
+    while let Some(c) = chars.next() {
+        if c == '-' && chars.peek().is_some_and(char::is_ascii_lowercase) {
+            if let Some(next) = chars.next() {
+                out.push(next.to_ascii_uppercase());
+            }
+        } else if first && pascal {
+            out.push(c.to_ascii_uppercase());
+        } else {
+            out.push(c);
+        }
+        first = false;
+    }
+    out
+}
+
+/// The name that the key of a Datastar attribute stands for, after the conversion that its
+/// `__case` or its default asks for: `data-signals:my-key` defines `myKey`. `None` without a
+/// key.
+pub fn converted_key(lookup: &Lookup<'_, '_>) -> Option<String> {
+    let key = lookup.parts.key.as_ref()?.text;
+    let spec = lookup.spec?;
+    let Some((modifier, tags)) = spec.case_modifier() else {
+        return Some(key.to_owned());
+    };
+    let written = lookup.parts.modifiers_named(modifier.name).next();
+    let tag = match written.and_then(|modifier| modifier.tags.first()) {
+        Some(tag) => tag.text,
+        None if spec.default_case == Some(KeyCase::Camel) => tags.camel,
+        None => tags.as_written,
+    };
+    Some(if tag == tags.camel {
+        convert_kebab(key, false)
+    } else if tag == tags.pascal {
+        convert_kebab(key, true)
+    } else if tag == "snake" {
+        key.replace('-', "_")
+    } else {
+        key.to_owned()
+    })
+}
+
 /// The kind of the value written for the attribute `name`, for code generation: `None`
 /// for names the table does not know (they are check errors).
 pub fn value_kind(table: &AttributeTable, name: &str) -> Option<ValueKind> {
@@ -1034,7 +1082,7 @@ pub(crate) fn edit_distance(a: &str, b: &str) -> usize {
 /// The closest of `candidates` to `word`, if it is close enough to be a likely typo: an
 /// edit distance of at most 2 and at most a third of the longer word (so `foo` does not
 /// suggest `on`).
-pub(crate) fn did_you_mean<'c>(
+pub fn did_you_mean<'c>(
     word: &str,
     candidates: impl IntoIterator<Item = &'c str>,
 ) -> Option<&'c str> {
