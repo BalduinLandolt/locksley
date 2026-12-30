@@ -20,7 +20,7 @@ use locksley_syntax::{
     ast::{HtmlName, IdRefItem, IdRefValue},
     js::{
         self, BackendCancellation, BackendRetry, BackendSend, JsBinOp, JsBlock, JsCall, JsCallArgs,
-        JsElse, JsExpr, JsIf, JsMember, JsMode, JsSignal, JsSignalTarget, JsStmt,
+        JsData, JsElse, JsExpr, JsIf, JsMember, JsMode, JsObject, JsSignal, JsSignalTarget, JsStmt,
     },
     names::{self, NameKind},
 };
@@ -335,6 +335,28 @@ impl JsGenerator {
         }
     }
 
+    /// The value of `payload` or of a field in it, as a `Js<Data>`.
+    fn payload(&self, data: &JsData) -> TokenStream {
+        match data {
+            JsData::Value(value) => {
+                let span = operand_span(value);
+                let value = self.value(value);
+                quote_spanned!(span=> ::locksley::js::payload(#value))
+            }
+            JsData::Object(object) => Self::object(object, |data| self.payload(data)),
+        }
+    }
+
+    /// An object: its names as string literals, its values through `value`.
+    fn object(object: &JsObject, value: impl Fn(&JsData) -> TokenStream) -> TokenStream {
+        let fields = object.fields.iter().map(|field| {
+            let name = field.name.text();
+            let value = value(&field.value);
+            quote_spanned!(field.name.span()=> (#name, #value))
+        });
+        quote_spanned!(object.brace.token.span.open()=> ::locksley::js::object([#(#fields),*]))
+    }
+
     fn call(&self, call: &JsCall) -> TokenStream {
         let span = call.name.token.span();
         let name = call.name.token.to_string();
@@ -356,10 +378,26 @@ impl JsGenerator {
                         };
                         quote_spanned!(span=> Form(::core::option::Option::Some(#form)))
                     }
+                    BackendSend::Payload(data) => {
+                        let payload = self.payload(data);
+                        quote_spanned!(span=> Payload(#payload))
+                    }
                 };
                 let mut written = quote_spanned! {span=>
                     ::locksley::js::Options::new(::locksley::js::Send::#send)
                 };
+                if let Some(headers) = options.headers {
+                    let headers = Self::object(headers, |data| match data {
+                        JsData::Value(value) => {
+                            let span = operand_span(value);
+                            let value = self.value(value);
+                            quote_spanned!(span=> ::locksley::js::header(#value))
+                        }
+                        // Reported by the check.
+                        JsData::Object(object) => error(object.brace.token.span.open()),
+                    });
+                    written.extend(quote_spanned!(span=> .headers(#headers)));
+                }
                 if let Some(value) = options.open_when_hidden {
                     let value = self.value(value);
                     written.extend(quote_spanned!(span=> .open_when_hidden(#value)));

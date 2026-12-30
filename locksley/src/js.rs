@@ -1,7 +1,7 @@
 //! `js!` values (feature `datastar`): typed Datastar expressions.
 //!
 //! [`js!`](crate::js!) expands to calls of the functions in this module, and every value
-//! has a kind ([`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`]) that rustc checks. A [`Js`]
+//! has a kind ([`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`], [`Data`]) that rustc checks. A [`Js`]
 //! is never made from a runtime string. The grammar and the kind rules:
 //! <https://balduinlandolt.github.io/locksley/reference/js.html>.
 
@@ -36,6 +36,11 @@ pub struct Stmts;
 #[derive(Debug, Clone, Copy)]
 pub struct Any;
 
+/// The kind of an object `{ name: value }` and of [`json(..)`](crate::json()): what only the
+/// `payload` of a backend action takes.
+#[derive(Debug, Clone, Copy)]
+pub struct Data;
+
 /// Sealing: the traits whose methods hand text to a `Js` (a signal's name, a field's
 /// JSON) are implemented only here, so no other crate can feed raw text into one.
 mod sealed {
@@ -45,6 +50,7 @@ mod sealed {
     impl Sealed for super::Str {}
     impl Sealed for super::Stmts {}
     impl Sealed for super::Any {}
+    impl Sealed for super::Data {}
 
     pub trait SealedSignal {}
     impl<K> SealedSignal for super::Signal<K> {}
@@ -65,7 +71,7 @@ mod sealed {
     impl SealedSignalType for alloc::borrow::Cow<'_, str> {}
 }
 
-/// A kind: [`Bool`], [`Num`], [`Str`], [`Stmts`] or [`Any`].
+/// A kind: [`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`] or [`Data`].
 pub trait Kind: sealed::Sealed + 'static {}
 
 impl Kind for Bool {}
@@ -73,6 +79,7 @@ impl Kind for Num {}
 impl Kind for Str {}
 impl Kind for Stmts {}
 impl Kind for Any {}
+impl Kind for Data {}
 
 /// JavaScript precedence, from loosest to tightest (only the levels `js!` writes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -164,7 +171,8 @@ fn json_string(value: &str) -> String {
 #[diagnostic::on_unimplemented(
     message = "js!: `{Self}` cannot be a value in `js!`",
     label = "not a `js!` value",
-    note = "Rust values in `js!` are `bool`, integers up to 32 bits, `i64`, `f64`, `str`, `String`, `Cow<str>`, `Id` and `Js` values; `u64`, `usize` and 128-bit integers do not fit a JavaScript number"
+    note = "Rust values in `js!` are `bool`, integers up to 32 bits, `i64`, `f64`, `str`, `String`, `Cow<str>`, `Id` and `Js` values; `u64`, `usize` and 128-bit integers do not fit a JavaScript number",
+    note = "a backend action's `payload` also takes any `Serialize` value as `locksley::json(&value)`"
 )]
 pub trait ToJs {
     /// The kind of the value.
@@ -254,6 +262,15 @@ impl ToJs for Id<'_> {
             Some(name) => name.to_js(),
             None => self.to_string().to_js(),
         }
+    }
+}
+
+impl ToJs for crate::Json {
+    type Kind = Data;
+
+    fn to_js(&self) -> Js<Data> {
+        // JSON has a `;` only inside strings.
+        Js::new(self.text().replace(';', "\\u003b"), Prec::Primary)
     }
 }
 
@@ -635,7 +652,7 @@ pub trait ArgKind<P> {}
 #[diagnostic::on_unimplemented(
     message = "js!: the branches of `? :` have different kinds, `{A}` and `{Self}`",
     label = "a `{Self}` value",
-    note = "both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`"
+    note = "both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`"
 )]
 pub trait Branch<A> {}
 
@@ -684,6 +701,8 @@ impl Branch<Any> for Str {}
 impl Branch<Bool> for Any {}
 impl Branch<Num> for Any {}
 impl Branch<Str> for Any {}
+impl Branch<Data> for Data {}
+impl Branch<Data> for Any {}
 // Two statement branches: the first branch reports that statements are not a value,
 // and this impl keeps the second from repeating it as a kind mismatch.
 impl Branch<Stmts> for Stmts {}
@@ -739,6 +758,8 @@ impl ValueKind for Bool {}
 impl ValueKind for Num {}
 impl ValueKind for Str {}
 impl ValueKind for Any {}
+// For `? :`: nothing compares with it.
+impl ValueKind for Data {}
 
 fn binary<A, B, K>(a: &Js<A>, op: &str, b: &Js<B>, prec: Prec, left: Prec, right: Prec) -> Js<K> {
     Js::new(
@@ -932,7 +953,7 @@ impl<T: axum_extra::routing::TypedPath> Route for T {}
 
 /// What a backend action sends.
 #[doc(hidden)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Send {
     /// Every signal (Datastar's default).
     All,
@@ -940,6 +961,8 @@ pub enum Send {
     None,
     /// The form with the id, or the form around the element: `{contentType: "form"}`.
     Form(Option<FormId>),
+    /// A value in place of the signals: `{payload: ..}`.
+    Payload(Js<Data>),
 }
 
 /// Which running requests Datastar aborts, other than its default: one with the same action
@@ -1032,6 +1055,62 @@ impl OptionBool for Any {}
 impl OptionNum for Num {}
 impl OptionNum for Any {}
 
+/// The value of a `payload` or of a field in it.
+#[diagnostic::on_unimplemented(
+    message = "js!: a `payload` holds values, not `{Self}`",
+    label = "a `{Self}` here"
+)]
+pub trait PayloadValue {}
+
+/// The value of a header.
+#[diagnostic::on_unimplemented(
+    message = "js!: a header is a `Str`, a `Num` or a `Bool`, not `{Self}`",
+    label = "a `{Self}` value"
+)]
+pub trait HeaderValue {}
+
+impl PayloadValue for Bool {}
+impl PayloadValue for Num {}
+impl PayloadValue for Str {}
+impl PayloadValue for Any {}
+impl PayloadValue for Data {}
+impl HeaderValue for Bool {}
+impl HeaderValue for Num {}
+impl HeaderValue for Str {}
+impl HeaderValue for Any {}
+
+/// A value in a `payload`. An app function that returns nothing gives `undefined`, which
+/// Datastar takes for no payload: it sends every signal. So what may hold a call ends in
+/// `?? null` (`a && b` is one of its operands, not a boolean).
+#[doc(hidden)]
+pub fn payload<K: PayloadValue>(value: Js<K>) -> Js<Data> {
+    if matches!(
+        value.prec,
+        Prec::Assign | Prec::Or | Prec::And | Prec::Postfix
+    ) {
+        let text = format!("{} ?? null", value.operand(Prec::Postfix));
+        Js::new(text, Prec::Assign)
+    } else {
+        value.retype()
+    }
+}
+
+/// A value in `headers`.
+#[doc(hidden)]
+pub fn header<K: HeaderValue>(value: Js<K>) -> Js<Data> {
+    value.retype()
+}
+
+/// `{"name": value}`.
+#[doc(hidden)]
+pub fn object<const N: usize>(fields: [(&str, Js<Data>); N]) -> Js<Data> {
+    let fields: Vec<String> = fields
+        .iter()
+        .map(|(name, value)| format!("{}: {}", json_string(name), value.operand(Prec::Assign)))
+        .collect();
+    Js::new(format!("{{{}}}", fields.join(", ")), Prec::Primary)
+}
+
 /// The options of a backend action, in the order they are written: one method per option.
 #[doc(hidden)]
 pub struct Options(Vec<String>);
@@ -1048,8 +1127,13 @@ impl Options {
                     options.push(format!("selector: {}", json_string(&selector)));
                 }
             }
+            Send::Payload(payload) => options.push(format!("payload: {}", payload.text)),
         }
         Self(options)
+    }
+
+    pub fn headers(self, headers: Js<Data>) -> Self {
+        self.option("headers", &headers.text)
     }
 
     pub fn open_when_hidden<K: OptionBool>(self, value: Js<K>) -> Self {

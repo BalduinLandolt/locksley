@@ -40,11 +40,23 @@ pub fn bell(open: bool) -> Html {
             } {}
         button data-on:click=js!{ @post(SaveDraft, form, retry = always) } {}
         button
+            data-on:click=js!{
+                @put(
+                    SaveDraft,
+                    payload = { title: $title, draft: true },
+                    headers = { "X-CSRF-Token": token }
+                )
+            } {}
+        button
             data-on:click=js!{ @post(Publish { id: item }, form = #edit-(item), retry = never) } {}
         button
             data-on:click=js!{
                 $saving = true;
-                @post(PublishWithNotification { id: item, level }, form = # "edit.form", retry = never)
+                @post(
+                    PublishWithNotification { id: item, level },
+                    form = # "edit.form",
+                    retry = never
+                )
             } {}
         p data-text=js!{ $open ? "Open" : "Shut" } data-style:--menu-x=js!{ @menuLeft($menu_x) } {}
         button

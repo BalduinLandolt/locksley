@@ -28,12 +28,13 @@ use crate::{Html, HtmlLazy, Output, ToHtml, display, escape};
 #[derive(Debug, Clone, Copy)]
 pub struct Trusted<T>(pub T);
 
-/// A value as JSON, for a `script`; made by [`json`].
+/// A value as JSON, for a `script` or a `js!` payload; made by [`json`].
 #[cfg(feature = "json")]
 #[derive(Debug, Clone)]
 pub struct Json(String);
 
-/// Data for a `script`, as JSON (feature `json`): in a data island, or as a JavaScript value.
+/// Data as JSON (feature `json`): for a `script`, in a data island or as a JavaScript value,
+/// and for the `payload` of a backend action in `js!`.
 ///
 /// Write no quotes around it: a string brings its own. `<`, `>`, `&`, `'`, `/` and the line
 /// separators U+2028 and U+2029 are written as JSON escapes, so the data cannot end the
@@ -84,6 +85,13 @@ pub fn json(value: impl serde_core::Serialize) -> Json {
         after_backslash = char == '\\' && !after_backslash;
     }
     Json(escaped)
+}
+
+#[cfg(feature = "datastar")]
+impl Json {
+    pub(crate) fn text(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The raw text element a value goes into.

@@ -1194,7 +1194,7 @@ fn runs_at_the_top_level_and_in_attribute_values_and_control_flow() {
 }
 
 #[test]
-fn backend_action_options_print_on_one_line() {
+fn backend_action_options_print_on_one_line_if_they_fit() {
     assert_fmt(
         "html! {\n    button data-on:click=js!{ @post( Save ,form=# edit,retry  =never ) } {}\n}\n",
         "html! {\n    button data-on:click=js!{ @post(Save, form = #edit, retry = never) } {}\n}\n",
@@ -1202,6 +1202,67 @@ fn backend_action_options_print_on_one_line() {
     assert_fmt(
         "html! {\n    p data-init=js!{ @get(Stock,form,retryInterval=1_000,openWhenHidden =$open) } {}\n}\n",
         "html! {\n    p data-init=js!{ @get(Stock, form, retryInterval = 1_000, openWhenHidden = $open) } {}\n}\n",
+    );
+    assert_fmt(
+        "html! {\n    p data-init=js!{ @post(Save,payload={title:$title , \"a b\" :{ id:1, }, c:{ }},headers = {\"X-A\":x}) } {}\n}\n",
+        "html! {\n    p\n        data-init=js!{\n            @post(\n                Save,\n                payload = { title: $title, \"a b\": { id: 1, }, c: {} },\n                headers = { \"X-A\": x }\n            )\n        } {}\n}\n",
+    );
+    // Too long: an argument per line, and in an object that is still too long a field per line.
+    let input = r#"html! {
+    button
+        data-on:click=js!{
+            @post(
+                PublishWithNotification { id },
+                payload = {
+                    title: $title,
+                    subtitle: $subtitle,
+                    author: { first: $first_name, last: $last_name },
+                    description: $description
+                },
+                headers = { "X-CSRF-Token": token }
+            );
+            $open = false
+        } {}
+}
+"#;
+    assert_fmt(input, input);
+    let words: Vec<&str> = input.split_whitespace().collect();
+    assert_fmt(&(words.join(" ") + "\n"), input);
+    let input = r#"html! {
+    button
+        data-on:click=js!{
+            @post(
+                Save,
+                payload = {
+                    // nothing yet
+                },
+                form
+            )
+        } {}
+}
+"#;
+    assert_fmt(input, input);
+    // Comments stay with their option or field, and a `//` comment breaks a short call too.
+    assert_fmt(
+        r#"html! {
+    button data-on:click=js!{ @post(/* a */ PublishWithNotification { id: item.id, level }, /* b */ retry = never, payload = { title: $title, // c
+        id: 1 /* d */ } /* e */) } {}
+}
+"#,
+        r#"html! {
+    button
+        data-on:click=js!{
+            @post( /* a */
+                PublishWithNotification { id: item.id, level }, /* b */
+                retry = never,
+                payload = {
+                    title: $title, // c
+                    id: 1 /* d */
+                } /* e */
+            )
+        } {}
+}
+"#,
     );
     // A comment between options stays where it is.
     let input = "html! {\n    button\n        data-on:click=js!{\n            @post(Save, /* that one */ form = #edit, retry = never)\n        } {}\n}\n";

@@ -61,7 +61,10 @@ pub fn menu(shelf: &Shelf, first: bool, last: bool) -> Html {
                     role="menuitem"
                     type="button"
                     data-on:click=js!{
-                        @post(MoveShelf { shelf: shelf.id, direction: Direction::Up }, signals = none)
+                        @post(
+                            MoveShelf { shelf: shelf.id, direction: Direction::Up },
+                            signals = none
+                        )
                     }
                 {
                     "Move up"
@@ -72,7 +75,10 @@ pub fn menu(shelf: &Shelf, first: bool, last: bool) -> Html {
                     role="menuitem"
                     type="button"
                     data-on:click=js!{
-                        @post(MoveShelf { shelf: shelf.id, direction: Direction::Down }, signals = none)
+                        @post(
+                            MoveShelf { shelf: shelf.id, direction: Direction::Down },
+                            signals = none
+                        )
                     }
                 {
                     "Move down"

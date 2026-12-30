@@ -18,6 +18,7 @@ use locksley_syntax::datastar::{
     TagRule, ValueKind, ValueRule, find, is_aria_state, lookup, property_name, split_name,
     value_kind,
 };
+use locksley_syntax::js::DATASTAR_HEADERS;
 
 /// The path of the facts file.
 fn facts_path() -> PathBuf {
@@ -221,6 +222,7 @@ fn extract_facts() {
         "===\"always\"",
         "===\"never\"",
         "===\"cleanup\"",
+        "payload:",
         "openWhenHidden:",
         "retryInterval:",
         "retryScaler:",
@@ -232,15 +234,29 @@ fn extract_facts() {
             "`{text}` is not in the bundle: its backend actions take other options"
         );
     }
-    // The bundle has other `selector`s: this one stands before `contentType`.
+    // The bundle has other `selector`s and `headers`: these stand before `contentType`.
     let (before, _) = bundle.split_once("contentType:").unwrap_or_default();
     assert!(
         before
             .rsplit('{')
             .next()
-            .is_some_and(|names| names.starts_with("selector:")),
-        "the backend actions of the bundle do not take `selector`"
+            .is_some_and(|names| names.starts_with("selector:") && names.contains(",headers:")),
+        "the backend actions of the bundle do not take `selector` and `headers`"
     );
+    let lower = bundle.to_ascii_lowercase();
+    for header in DATASTAR_HEADERS {
+        let name = header.to_ascii_lowercase();
+        // `{accept:"..","datastar-request":..}` and `headers["content-type"]=..`.
+        let set = [
+            format!("{{{name}:\""),
+            format!("\"{name}\":"),
+            format!("[\"{name}\"]="),
+        ];
+        assert!(
+            set.iter().any(|set| lower.contains(set)),
+            "the bundle does not set the header `{header}`"
+        );
+    }
     // `auto` is not written, so it has to be the bundle's default. (`disabled` of
     // `requestCancellation` is only in the type `FetchArgs` of the source.)
     for option in ["retry:", "requestCancellation:"] {

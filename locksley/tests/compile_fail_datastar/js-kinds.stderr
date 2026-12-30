@@ -77,7 +77,7 @@ error[E0277]: js!: the branches of `? :` have different kinds, `locksley::js::St
    |                         required by a bound introduced by this call
    |
    = help: the trait `Branch<locksley::js::Str>` is not implemented for `Num`
-   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`
 help: `Num` implements trait `Branch<A>`
   --> src/js.rs
    |
@@ -172,17 +172,12 @@ error[E0277]: js!: a `Stmts` is not a value
    |
    = help: the trait `ValueKind` is not implemented for `Stmts`
    = note: a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`
-help: the following other types implement trait `ValueKind`
-  --> src/js.rs
-   |
-   | impl ValueKind for Bool {}
-   | ^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Bool`
-   | impl ValueKind for Num {}
-   | ^^^^^^^^^^^^^^^^^^^^^^ `Num`
-   | impl ValueKind for Str {}
-   | ^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Str`
-   | impl ValueKind for Any {}
-   | ^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+   = help: the following other types implement trait `ValueKind`:
+             Data
+             Num
+             locksley::js::Any
+             locksley::js::Bool
+             locksley::js::Str
 note: required by a bound in `locksley::js::cond`
   --> src/js.rs
    |
