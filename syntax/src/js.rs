@@ -2966,6 +2966,14 @@ impl JsChecker {
             };
             match names::classify(&plain) {
                 NameKind::Checked(_) => {}
+                NameKind::Unlexable(text) => {
+                    let diagnostic =
+                        on(&plain, names::unlexable_message("id", &text)).map(|diagnostic| {
+                            diagnostic
+                                .help(format!("write `{}` (unchecked)", names::quoted("#", &text)))
+                        });
+                    self.diagnostics.extend(diagnostic);
+                }
                 NameKind::Quoted => self
                     .diagnostics
                     .extend(name_suffix(&plain, SuffixWord::Nothing)),

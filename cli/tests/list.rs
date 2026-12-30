@@ -320,6 +320,19 @@ fn uses_of_ids() {
 }
 
 #[test]
+fn names_with_underscores_are_listed_as_they_render() {
+    let source = "\
+mod id { locksley::ids! { main_nav } }
+fn f() -> Html {
+    html! { nav.card__title.card--title #main_nav {} p.card__title {} }
+}
+";
+    let expected = [("card--title", 1), ("card__title", 2)];
+    assert_eq!(uses("classes", source), owned(&expected));
+    assert_eq!(uses("ids", source), owned(&[("main_nav", 1)]));
+}
+
+#[test]
 fn uses_of_signals_and_classes() {
     let source = r#"
         fn f() -> Html {

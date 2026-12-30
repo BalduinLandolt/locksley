@@ -454,7 +454,7 @@ impl<'s> Linter<'s> {
             return;
         };
         let help = match (kind, strip(expr), constants.as_slice()) {
-            (Kind::Class, Expr::If(if_expr), [(_, then), (_, otherwise)])
+            (Kind::Class, Expr::If(if_expr), [then, otherwise])
                 if !has_let(&if_expr.cond) && chooses_directly(if_expr) =>
             {
                 let condition = self.slice(range_of_expr(&if_expr.cond));
@@ -463,10 +463,17 @@ impl<'s> Linter<'s> {
                 } else {
                     format!("!({condition})")
                 };
+                let class = |(path, name): &(String, String)| {
+                    if is_bare(kind, name) {
+                        literal(kind, name)
+                    } else {
+                        format!(".({path})")
+                    }
+                };
                 format!(
                     "toggle the literal classes: `{}[{condition}]{}[{negated}]`",
-                    literal(kind, then),
-                    literal(kind, otherwise)
+                    class(then),
+                    class(otherwise)
                 )
             }
             (Kind::Class, ..) => {
@@ -858,7 +865,7 @@ fn head_errors(head: &str) -> Option<(Vec<String>, Vec<String>)> {
 /// Whether `text` can stand unquoted as a class or id: it meets the naming rule and Rust
 /// lexes it as this name.
 pub(super) fn is_bare(kind: Kind, text: &str) -> bool {
-    if !names::is_checkable(text) || !text.split('-').all(names::lexes_in_a_name) {
+    if !names::is_bare(text) {
         return false;
     }
     let Ok(parsed) = parse_str(&format!("p {}{text} {{}}", kind.sigil())) else {

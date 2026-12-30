@@ -62,7 +62,7 @@ error: write `&'static str`: family keys come from the code (in `task-(&'a str)`
    |         ^^^^^^^^^^^^^^
 
 error: id family `"task"-(i64)` is quoted
-       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: id families use a-z, 0-9 and `-` and start with a letter (`#book-(id)`)
        help: write `task-(i64)`
   --> tests/compile_fail/ids-families.rs:16:9
    |
@@ -70,7 +70,7 @@ error: id family `"task"-(i64)` is quoted
    |         ^^^^^^^^^^^^
 
 error: id `Task-(i64)` cannot be declared
-       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: id families use a-z, 0-9 and `-` and start with a letter (`#book-(id)`)
        help: write `task-(i64)`
   --> tests/compile_fail/ids-families.rs:17:9
    |

@@ -1,14 +1,44 @@
 error[E0425]: cannot find value `LIST_PANEL` in module `class`
-  --> tests/compile_fail/class-misspelled.rs:10:13
+  --> tests/compile_fail/class-misspelled.rs:12:13
    |
  5 |     pub(crate) const LIST_PANE: &str = "list-pane";
    |     ----------------------------------------------- similarly named constant `LIST_PANE` defined here
 ...
-10 |         div.list-panel {}
+12 |         div.list-panel {}
    |             ^^^^
    |
 help: a constant with a similar name exists
    |
-10 -         div.list-panel {}
-10 +         div.LIST_PANE-panel {}
+12 -         div.list-panel {}
+12 +         div.LIST_PANE-panel {}
+   |
+
+error[E0425]: cannot find value `CARD··TITEL` in module `class`
+  --> tests/compile_fail/class-misspelled.rs:14:13
+   |
+ 6 |     pub(crate) const CARD··TITLE: &str = "card__title";
+   |     --------------------------------------------------- similarly named constant `CARD··TITLE` defined here
+...
+14 |         div.card__titel {}
+   |             ^^^^^^^^^^^
+   |
+help: a constant with a similar name exists
+   |
+14 -         div.card__titel {}
+14 +         div.CARD··TITLE {}
+   |
+
+error[E0425]: cannot find value `CARD··ACTIVE` in module `class`
+  --> tests/compile_fail/class-misspelled.rs:15:13
+   |
+ 7 |     pub(crate) const CARD__ACTIVE: &str = "card--active";
+   |     ----------------------------------------------------- similarly named constant `CARD__ACTIVE` defined here
+...
+15 |         div.card__active {}
+   |             ^^^^^^^^^^^^
+   |
+help: a constant with a similar name exists
+   |
+15 -         div.card__active {}
+15 +         div.CARD__ACTIVE {}
    |

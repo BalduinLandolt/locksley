@@ -824,6 +824,45 @@ fn fix_applies_and_formats() {
 }
 
 #[test]
+fn ids_that_rust_does_not_lex() {
+    let dir = project(
+        "mod id { locksley::ids! { ok, col-2__title, m-2e } }\n\
+         fn f() -> Js<Str> {\n    js!{ #col-2__element }\n}\n",
+    );
+    let messages: Vec<String> = records(&dir, &["--datastar"])
+        .iter()
+        .map(|record| record["message"].as_str().expect("a message").to_owned())
+        .collect();
+    let message = |name: &str| {
+        format!(
+            "id name `{name}` does not compile unquoted: Rust reads its part that starts with a \
+             digit as a malformed number"
+        )
+    };
+    assert_eq!(messages, [message("m-2e"), message("col-2__element")]);
+}
+
+#[test]
+fn fix_of_names_with_underscores() {
+    let source = function(r#"p."m-2"."col-2__element" {}"#);
+    assert_eq!(
+        fix(&source, &[]).1,
+        function(r#"p.m-2 ."col-2__element" {}"#)
+    );
+    let source = function(
+        r#"p."card__title--active"."col-2__element".(class::CARD··TITLE).(class::COL_2··ELEMENT) {}"#,
+    );
+    let (code, fixed, stdout, _) = fix(&source, &[]);
+    assert_eq!((code, stdout.as_str()), (0, ""), "{fixed}");
+    assert_eq!(
+        fixed,
+        function(
+            r#"p.card__title--active."col-2__element".card__title.(class::COL_2··ELEMENT) {}"#
+        )
+    );
+}
+
+#[test]
 fn fix_leaves_the_rest_of_the_file_alone() {
     let untouched = "fn g()->Html{html!{p   title=\"x\"{}}}\n";
     let source = format!("{untouched}{}{untouched}", function("p.\"a\" {}"));

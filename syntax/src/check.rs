@@ -63,7 +63,7 @@ pub fn check(template: &Template, options: &CheckOptions) -> Vec<Diagnostic> {
 }
 
 /// Class or id position.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Class,
     Id,
@@ -594,7 +594,7 @@ pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
     match name.plain() {
         Some(plain) => {
             let text = plain.to_string();
-            let help = match names::const_name(&text) {
+            let help = match names::const_name(&text).filter(|_| names::is_bare(&text)) {
                 Some(constant) => format!("write `id::{constant}` for the fixed id `{text}`"),
                 None => "write a fixed id as its constant `id::NAME` (declared with \
                          `locksley::ids!`), or `Id::new(..)` for an id built from data"
@@ -1087,7 +1087,7 @@ pub(crate) fn family_diagnostic(name: &IdName, form: Form<'_>) -> Option<Diagnos
         }
         Err(FamilyProblem::Unchecked(_)) => {
             on(name, format!("id family name `{text}` cannot be checked")).map(|diagnostic| {
-                let diagnostic = diagnostic.help(names::ID_RULE_HELP);
+                let diagnostic = diagnostic.help(names::FAMILY_RULE_HELP);
                 match &repaired {
                     Some(fixed) => diagnostic.help(format!("write `{}`", form.show(fixed))),
                     None => diagnostic
@@ -1115,6 +1115,23 @@ impl Checker<'_> {
     fn literal_name(&mut self, name: &HtmlName, kind: Kind, prefix: &str, next: SuffixWord) {
         let word = kind.word();
         match names::classify(name) {
+            NameKind::Unlexable(text) => {
+                let diagnostic =
+                    on(name, names::unlexable_message(word, &text)).map(|diagnostic| {
+                        // An `id` constant with this name cannot exist: `ids!` takes the same tokens.
+                        let checked = match names::const_name(&text) {
+                            Some(constant) if kind == Kind::Class => {
+                                format!("`.(class::{constant})`, or ")
+                            }
+                            _ => String::new(),
+                        };
+                        diagnostic.help(format!(
+                            "write {checked}`{}` (unchecked)",
+                            names::quoted(prefix, &text)
+                        ))
+                    });
+                self.push(diagnostic);
+            }
             NameKind::Checked(_) => {}
             NameKind::Quoted => self.push(name_suffix(name, next)),
             NameKind::Uncheckable(text) => {
@@ -1572,7 +1589,7 @@ impl Checker<'_> {
             }
         };
 
-        // The string's words, if they all meet the naming rule (exactly one word for a
+        // The string's words, if they can all be written without quotes (exactly one word for a
         // single-id attribute).
         let words: Option<Vec<String>> = match attr_type {
             AttributeType::Normal {
@@ -1592,7 +1609,7 @@ impl Checker<'_> {
                 } else {
                     words.len() == 1 && words[0] == value
                 };
-                (fits && words.iter().all(|word| names::is_checkable(word))).then_some(words)
+                (fits && words.iter().all(|word| names::is_bare(word))).then_some(words)
             }
             _ => None,
         };
@@ -1776,7 +1793,11 @@ impl Checker<'_> {
             .filter(|word| !word.is_empty() && !word.contains(|c: char| c.is_ascii_whitespace()))
             .collect();
         let sigil = kind.sigil();
-        let checked = !words.is_empty() && words.iter().all(|word| names::is_checkable(word));
+        let checked = !words.is_empty()
+            && words.iter().all(|word| {
+                // An id that does not lex cannot be declared.
+                names::is_bare(word) || (kind == Kind::Class && names::is_checkable(word))
+            });
         let quoted: String = words
             .iter()
             .map(|word| names::quoted(sigil, word))
@@ -1797,7 +1818,19 @@ impl Checker<'_> {
             ));
         }
         if checked {
-            let literal: String = words.iter().map(|word| format!("{sigil}{word}")).collect();
+            let mut literal = String::new();
+            for word in &words {
+                match names::const_name(word).filter(|_| !names::is_bare(word)) {
+                    Some(constant) => {
+                        // `2.` would lex as a float.
+                        if literal.ends_with(|c: char| c.is_ascii_digit()) {
+                            literal.push(' ');
+                        }
+                        literal.push_str(&format!(".(class::{constant})"));
+                    }
+                    None => literal.push_str(&format!("{sigil}{word}")),
+                }
+            }
             let constants: Vec<String> = words
                 .iter()
                 .filter_map(|word| names::const_name(word))

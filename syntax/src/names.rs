@@ -1,9 +1,11 @@
 //! The naming rule for checked class and id names, the function names of id families,
 //! and the id-reference attributes (single-id and list-valued).
 //!
-//! A checked name matches `[a-z][a-z0-9-]*`. Its constant is the name in upper case with
-//! `-` replaced by `_` (`list-pane` -> `LIST_PANE`). Within that character set the
-//! mapping is one-to-one.
+//! A checked name matches `[a-z][a-z0-9_-]*`. Its constant is the name in upper case with
+//! `-` replaced by `_` and `_` by a middle dot (`list-pane` -> `LIST_PANE`, `card__title` ->
+//! `CARD··TITLE`). Within that character set the mapping is one-to-one. rustc takes the dot
+//! (U+00B7) in an upper-case identifier, but its lint `confusable_idents` compares such
+//! constants: `STEP··0` and `STEP··O` look alike.
 //!
 //! An id family is a name with holes (`user-(i64)-access`): segments separated by single
 //! hyphens, each a literal `[a-z0-9]+` (the first starts with a letter) or a hole. Its
@@ -368,18 +370,45 @@ fn describe_char(c: char) -> String {
 }
 
 /// The help line that states the rule, for diagnostics.
-pub const RULE_HELP: &str = "checked names use a-z, 0-9 and `-` and start with a letter \
-                             (`.list-pane` -> `class::LIST_PANE`)";
+pub const RULE_HELP: &str = "checked names use a-z, 0-9, `-` and `_` and start with a letter \
+                             (`.list-pane` -> `class::LIST_PANE`, `.card__title` -> \
+                             `class::CARD··TITLE`)";
 
 /// The help line that states the rule for ids, for diagnostics about ids.
-pub const ID_RULE_HELP: &str = "ids use a-z, 0-9 and `-` and start with a letter \
-                                (`#page-title` -> `id::PAGE_TITLE`)";
+pub const ID_RULE_HELP: &str = "ids use a-z, 0-9, `-` and `_` and start with a letter \
+                                (`#page-title` -> `id::PAGE_TITLE`, `#main_nav` -> \
+                                `id::MAIN·NAV`)";
 
-/// Whether `name` meets the rule `[a-z][a-z0-9-]*`.
+/// The help line that states the rule for id families, whose parts have no `_`.
+pub const FAMILY_RULE_HELP: &str = "id families use a-z, 0-9 and `-` and start with a letter \
+                                    (`#book-(id)`)";
+
+/// Whether `name` meets the rule `[a-z][a-z0-9_-]*`.
 pub fn is_checkable(name: &str) -> bool {
     let mut bytes = name.bytes();
     bytes.next().is_some_and(|first| first.is_ascii_lowercase())
-        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && bytes.all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
+}
+
+/// Whether `name` is a checkable name that can be written without quotes: `col-2__element`
+/// does not lex, and a written name does not end with `-`.
+pub fn is_bare(name: &str) -> bool {
+    is_checkable(name) && lexes(name) && !name.ends_with('-')
+}
+
+/// Whether rustc lexes every part of the checkable name `name`.
+fn lexes(name: &str) -> bool {
+    name.split('-').all(lexes_in_a_name)
+}
+
+/// The error on a [`NameKind::Unlexable`] name; `word` is `class` or `id`.
+pub fn unlexable_message(word: &str, name: &str) -> String {
+    format!(
+        "{word} name `{name}` does not compile unquoted: Rust reads its part that starts with a \
+         digit as a malformed number"
+    )
 }
 
 /// Whether rustc lexes `fragment`, a piece of a bare name without `-` and `.`, as one word or
@@ -403,16 +432,26 @@ pub(crate) fn lexes_in_a_name(fragment: &str) -> bool {
             || suffix.starts_with(|c: char| c.is_ascii_alphabetic() && c != 'e' && c != 'E'))
 }
 
-/// The constant name for a checked name (`list-pane` -> `LIST_PANE`), or `None` when the
-/// name does not meet the rule.
+/// What a `_` of a name is in its constant.
+const MIDDLE_DOT: &str = "\u{b7}";
+
+/// The constant name for a checked name (`list-pane` -> `LIST_PANE`, `card__title` ->
+/// `CARD··TITLE`), or `None` when the name does not meet the rule.
 pub fn const_name(name: &str) -> Option<String> {
-    is_checkable(name).then(|| name.to_ascii_uppercase().replace('-', "_"))
+    is_checkable(name).then(|| {
+        name.to_ascii_uppercase()
+            .replace('_', MIDDLE_DOT)
+            .replace('-', "_")
+    })
 }
 
 /// The name a constant stands for (`LIST_PANE` -> `list-pane`), or `None` when the
 /// constant is not the image of a checked name.
 pub fn name_of_const(constant: &str) -> Option<String> {
-    let name = constant.to_ascii_lowercase().replace('_', "-");
+    let name = constant
+        .to_ascii_lowercase()
+        .replace('_', "-")
+        .replace(MIDDLE_DOT, "_");
     (const_name(&name).as_deref() == Some(constant)).then_some(name)
 }
 
@@ -424,7 +463,10 @@ pub enum NameKind {
     Checked(String),
     /// A single quoted fragment (`."md:flex"`): unchecked.
     Quoted,
-    /// Bare fragments that break the rule (upper case, `_`, a leading digit or `-`).
+    /// Bare fragments that meet the rule but that rustc does not lex (`col-2__element`).
+    /// Holds the name.
+    Unlexable(String),
+    /// Bare fragments that break the rule (upper case, a leading digit, `-` or `_`).
     /// Holds the name.
     Uncheckable(String),
     /// Bare and quoted fragments mixed, or a `:`. Holds the name.
@@ -453,7 +495,11 @@ pub fn classify(name: &HtmlName) -> NameKind {
     } else if quoted > 0 || colon {
         NameKind::Mixed(text)
     } else if is_checkable(&text) {
-        NameKind::Checked(text)
+        if lexes(&text) {
+            NameKind::Checked(text)
+        } else {
+            NameKind::Unlexable(text)
+        }
     } else {
         NameKind::Uncheckable(text)
     }
@@ -835,12 +881,23 @@ mod tests {
         assert_eq!(const_name("a--b").as_deref(), Some("A__B"));
         assert_eq!(const_name("x").as_deref(), Some("X"));
         assert_eq!(const_name("trailing-").as_deref(), Some("TRAILING_"));
+        assert_eq!(const_name("card-title").as_deref(), Some("CARD_TITLE"));
+        assert_eq!(const_name("card--title").as_deref(), Some("CARD__TITLE"));
+        assert_eq!(const_name("card_title").as_deref(), Some("CARD·TITLE"));
+        assert_eq!(const_name("card__title").as_deref(), Some("CARD··TITLE"));
+        assert_eq!(
+            const_name("card__title--active").as_deref(),
+            Some("CARD··TITLE__ACTIVE")
+        );
+        assert_eq!(const_name("col_2").as_deref(), Some("COL·2"));
+        assert_eq!(const_name("a-_").as_deref(), Some("A_·"));
     }
 
     #[test]
     fn const_name_rejects_names_outside_the_rule() {
         for name in [
-            "", "Foo", "fooBar", "foo_bar", "md:flex", "2col", "-x", "a b", "é", "r#type",
+            "", "Foo", "fooBar", "Foo_bar", "_x", "md:flex", "2col", "-x", "a b", "a·b", "é",
+            "r#type",
         ] {
             assert_eq!(const_name(name), None, "{name:?}");
         }
@@ -851,10 +908,40 @@ mod tests {
         assert_eq!(name_of_const("LIST_PANE").as_deref(), Some("list-pane"));
         assert_eq!(name_of_const("H2").as_deref(), Some("h2"));
         assert_eq!(name_of_const("A__B").as_deref(), Some("a--b"));
+        assert_eq!(name_of_const("CARD··TITLE").as_deref(), Some("card__title"));
+        assert_eq!(name_of_const("card··title"), None);
+        assert_eq!(name_of_const("·X"), None);
         assert_eq!(name_of_const("List_Pane"), None);
         assert_eq!(name_of_const("_X"), None);
         assert_eq!(name_of_const("2X"), None);
         assert_eq!(name_of_const(""), None);
+    }
+
+    #[test]
+    fn constants_are_unique() {
+        let mut names = vec!["a".to_owned()];
+        let mut constants = std::collections::HashSet::new();
+        for _ in 0..6 {
+            for name in &names {
+                let constant = const_name(name).unwrap_or_else(|| panic!("{name}"));
+                assert_eq!(name_of_const(&constant).as_ref(), Some(name));
+                assert!(constants.insert(constant), "{name}");
+            }
+            names = names
+                .iter()
+                .flat_map(|name| ["a", "2", "-", "_"].map(|end| format!("{name}{end}")))
+                .collect();
+        }
+    }
+
+    #[test]
+    fn names_that_need_quotes() {
+        for name in ["card__title", "col-2__title", "col_2e", "m-2", "a-_"] {
+            assert!(is_bare(name), "{name}");
+        }
+        for name in ["col-2__element", "m-2e", "card-", "card__-", "Foo"] {
+            assert!(!is_bare(name), "{name}");
+        }
     }
 
     fn shape(text: &str) -> Vec<Segment> {
