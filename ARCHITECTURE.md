@@ -47,6 +47,10 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `locksley-generated-tests` (`generated-tests/`, unpublished): property tests over
   `locksley`, `locksley-syntax` and `locksley-fmt`. It has only dev-dependencies, so
   trybuild, the MSRV job and the published manifests never see `proptest` or `html5ever`.
+- `locksley-example-axum` (`examples/axum/`, unpublished): a small app for the feature `axum`.
+  A later framework feature gets its own app beside it, `locksley-example-<framework>`: CI's
+  package and MSRV jobs and `just doc` exclude that pattern
+  ([0023](docs/decisions/0023-example-apps.md)).
 
 ## Code map
 
@@ -278,6 +282,9 @@ Where to change X:
   rules quote their trybuild output, that the lints report the forms of the rules marked
   **lint**, and that the chapter "Lints" is the registry; `tests/js.rs` checks the `js` blocks against the
   JS files the `js_stubs!` doctests read (`book/src/static/js/actions/`).
+- **Example apps** (`examples/*/src/tests.rs`): requests to the router; the import map against
+  the pinned Datastar release. `cli/tests/examples.rs` runs `locksley check -D warnings` and
+  `locksley fmt --check` in each app.
 - `locksley` has a self dev-dependency with `axum`, `datastar` and `maud`, so
   its tests always build with them; the library without features is checked by clippy
   per feature and `cargo check --no-default-features`.
