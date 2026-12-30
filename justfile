@@ -2,7 +2,7 @@
 # CI (.github/workflows/ci.yml) runs the same commands without Nix.
 
 # The features of `locksley`; `lint` runs clippy on the library once per feature.
-locksley_features := "axum json datastar typed-routing strict-values maud"
+locksley_features := "axum json datastar strict-values maud"
 
 default:
     @just --list
@@ -20,7 +20,7 @@ lint: && lint-features
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# The self dev-dependency turns `datastar`, `maud` and `typed-routing` on in every
+# The self dev-dependency turns `axum`, `datastar` and `maud` on in every
 # workspace test build, so the library without them is only built here.
 
 # The `locksley` library without features and once per single feature.

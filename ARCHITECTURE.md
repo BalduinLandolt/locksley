@@ -240,6 +240,6 @@ Where to change X:
   `strict-values` chapter with that feature); sync tests check that enforced
   rules quote their trybuild output; `tests/js.rs` checks the `js` blocks against the
   JS files the `js_stubs!` doctests read (`book/src/static/js/actions/`).
-- `locksley` has a self dev-dependency with `datastar`, `maud` and `typed-routing`, so
+- `locksley` has a self dev-dependency with `axum`, `datastar` and `maud`, so
   its tests always build with them; the library without features is checked by clippy
   per feature and `cargo check --no-default-features`.

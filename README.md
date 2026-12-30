@@ -19,7 +19,7 @@ dependency pinned to a revision.
 locksley = { git = "https://github.com/BalduinLandolt/locksley", rev = "<commit>" }
 ```
 
-Features: `json`, `datastar`, `axum`, `typed-routing`, `maud` and `strict-values` (see
+Features: `json`, `datastar`, `axum`, `maud` and `strict-values` (see
 [Crates and features](https://balduinlandolt.github.io/locksley/reference/crates-and-features.html)).
 
 ## Example

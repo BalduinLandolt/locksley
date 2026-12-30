@@ -14,7 +14,7 @@ Then those three forms take an `Id` only (a declared id, a family member or
 `Id::new(&s)`), and each other value is a compile error that names the feature, the fix
 and an example. URL attributes take only a string literal (scheme-checked at compile
 time) or a typed route: a `locksley::js::Route` (every axum-extra `TypedPath` with the
-feature `typed-routing`, or an app type that implements `Route`). `&R` and `&&R` of a
+feature `axum`, or an app type that implements `Route`). `&R` and `&&R` of a
 route `R` count as the route; another pointer (`&mut R`, `Box<R>`) is dereferenced:
 `href=(*r)`. A `String`, a `&str`, a number and a block value (other than a block of
 only literals) do not compile. `Route` exists only with the feature `datastar`; without

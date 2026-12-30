@@ -15,18 +15,17 @@ include = ["/src/**/*", "/Cargo.toml", "/README.md", "/LICENSE-MIT", "/LICENSE-A
 [package.metadata.docs.rs]
 # Not all-features: that would turn on `strict-values` and document the strict bounds.
 # `just doc` reads the list from this line.
-features = ["axum", "json", "datastar", "typed-routing", "maud"]
+features = ["axum", "json", "datastar", "maud"]
 
 [features]
-axum = ["dep:axum-core", "dep:http"]
+# `Html` is an axum response. With `datastar`, every `axum_extra::routing::TypedPath` is a
+# `locksley::js::Route`, so `js!` takes it in `@post(route)`.
+axum = ["dep:axum-core", "dep:http", "dep:axum-extra"]
 # `json(&value)`: data in a `script`.
 json = ["dep:serde_core", "dep:serde_json"]
 # Datastar 1.0.5 attributes: checked names and typed values (`locksley::datastar`),
 # `js!`, `js_stubs!` and `derive(Signals)` (`locksley::js`).
 datastar = ["locksley-macros/datastar", "json"]
-# Every `axum_extra::routing::TypedPath` is a `locksley::js::Route`, so `js!` takes it in
-# `@post(route)`.
-typed-routing = ["datastar", "dep:axum-extra"]
 # A bridge to Maud 0.28 for an app that converts its views one at a time: either kind of
 # template splices the other with `(x)`, and `From` converts both ways.
 maud = ["dep:maud"]
@@ -50,9 +49,9 @@ serde_json = { version = "1.0.157", optional = true, default-features = false, f
 axum-extra = { version = "0.12.6", optional = true, default-features = false, features = ["typed-routing"] }
 
 [dev-dependencies]
-# The crate itself with `datastar`, `maud` and `typed-routing`, so its tests and doctests
+# The crate itself with `axum`, `datastar` and `maud`, so its tests and doctests
 # always build with them (`just test` runs nextest without `--all-features`).
-locksley = { path = ".", features = ["datastar", "maud", "typed-routing"] }
+locksley = { path = ".", features = ["axum", "datastar", "maud"] }
 trybuild = "1.0.128"
 tokio = { version = "1.54.2", features = ["macros", "rt"] }
 http-body-util = "0.1.5"

@@ -8,6 +8,7 @@ so a handler returns the template directly:
 ```toml
 [dependencies]
 locksley = { git = "https://github.com/BalduinLandolt/locksley", rev = "<commit>", features = ["axum"] }
+axum = "0.8"
 ```
 
 ```rust
@@ -30,8 +31,16 @@ region's root element a declared id, so a Datastar patch finds it.
 
 `@get`, `@post`, `@put`, `@patch` and `@delete` take a route: a type that implements
 `locksley::js::Route` (`Display` gives the path), or `&R` or `&&R` of such a type `R`.
-With the feature `typed-routing`, every axum-extra `TypedPath` is a `Route`, so the
+With the features `axum` and `datastar`, every axum-extra `TypedPath` is a `Route`, so the
 router and the templates share one type:
+
+```toml
+[dependencies]
+locksley = { git = "https://github.com/BalduinLandolt/locksley", rev = "<commit>", features = ["axum", "datastar"] }
+axum = "0.8"
+axum-extra = { version = "0.12", features = ["typed-routing"] }
+serde = { version = "1", features = ["derive"] }
+```
 
 ```rust
 use axum::Router;
