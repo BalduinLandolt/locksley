@@ -41,7 +41,7 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   `axum`, the Datastar value traits, `js`). It never depends on `locksley-syntax`.
   Generated code refers to it as `::locksley`.
 - `locksley-fmt` (`fmt/`): the formatter as a library.
-- `locksley-cli` (`cli/`): the `locksley` binary.
+- `locksley-cli` (`cli/`): the `locksley` binary. It also uses `locksley-syntax` directly.
 - `locksley-book-tests` (`book-tests/`, unpublished): includes the README and each book
   chapter as a doctest, so `cargo package` never needs `book/`.
 - `locksley-generated-tests` (`generated-tests/`, unpublished): property tests over
@@ -55,6 +55,13 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   lexed by `proc-macro2` with span locations, trivia attached).
 - `syntax/src/check.rs`, `check/table.rs`: every compile error that is not rustc's
   (naming, ordering, id references, Datastar names, keys and modifiers).
+- `syntax/src/check/reorder.rs`: the fix of a misplaced id or class. `diagnostic.rs`:
+  `Diagnostic` and `Fix`, whose constructor refuses a fix that would lose a comment.
+- `syntax/src/lint.rs`, `lint/`: the lints. `registry.rs`: names, default levels, examples;
+  `template.rs`, `canonical.rs`, `ids.rs`: the rules; `scope.rs` and `expr.rs`: what a name or
+  an expression is, as far as the syntax shows; `suppress.rs`: suppression comments.
+- `syntax/src/find.rs`: the macro calls in a Rust file, for the formatter and the CLI, and
+  the size limits.
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
   function names, the id-reference, event handler and URL attribute tables, the SVG
   animation elements and their value attributes, `value_rule` (how an attribute's value is
@@ -75,6 +82,10 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   into `script` and `style`; `datastar.rs`: value traits; `js.rs`: `Js<K>`, kinds, the members
   (modules `evt`, `el`, `string`), `Signal`, `Call`, `Route`, `export_arity` (the scan
   behind `js_stubs!`).
+- `cli/src/analyze.rs`: everything found in one file, in file offsets; `items.rs`: what `syn`
+  says about the Rust code around a macro (scopes, `local_signal_deserialized`); `config.rs`:
+  `locksley.toml`; `check.rs`: levels and exit status; `report.rs`: text and JSON; `fix.rs`:
+  `--fix`.
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check;
   `joins.rs`: the glued tokens that only rustc's lexer rejects; `comments.rs`: what
   whitespace and a comment are.
@@ -107,6 +118,9 @@ Where to change X:
   the corpus, and the book's "Formatting" chapter.
 - **A check (compile error):** `syntax/src/check.rs`, a trybuild case under
   `locksley/tests/compile_fail*/`, a case in `syntax/tests/check.rs`.
+- **A lint:** a row in `syntax/src/lint/registry.rs` (its examples are tested), the rule in
+  `template.rs`, `canonical.rs` or `ids.rs` (in `cli/src/items.rs` for a Rust item), cases in
+  `syntax/tests/lint.rs`. With a fix: `cli/tests/check.rs` fixes every example.
 - **An id-reference, event handler or URL attribute:** the tables in `syntax/src/names.rs`.
 
 ## Invariants
@@ -126,6 +140,13 @@ Where to change X:
 - Semantic checks live in `check`, never in the parser: the formatter must parse and
   format templates that do not compile. The parser accepts ids, classes and attributes
   in any order and an id list on any attribute; `check` rejects what is wrong.
+- A `check` rule is a compile error, a lint has a level: lints live in `lint` (or
+  `cli/src/items.rs`), never in `check`, and a rule about spelling or values starts as a lint
+  ([0021](docs/decisions/0021-cli-check.md)). A lint that guesses prefers a miss to a false
+  report.
+- `check --fix` never loses a comment or a token, never adds an error that `check`
+  sees, and is done when
+  a second run changes nothing (`cli/tests/check.rs`).
 - One place per rule: the naming rule, the family function-name scheme, the
   id-reference, event handler, URL and SVG animation tables, `value_rule` and the quoted
   attribute name rule in `names`, with the test for an unchecked name

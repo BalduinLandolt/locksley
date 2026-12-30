@@ -30,8 +30,8 @@ before named attributes, id lists in parentheses, no string Datastar values).
 Locksley is strict about the syntax and the names it can check: those are compile
 errors. It is permissive about values that adopters need (they compile, safely escaped).
 A project opts into more strictness: the feature [`strict-values`](../reference/strict-values.md)
-for value checks that need types, which only an application enables, and lints as they
-come.
+for value checks that need types, which only an application enables, and the lints of
+[`locksley check`](../reference/checking.md) with levels per project.
 
 ## Checks where you work
 

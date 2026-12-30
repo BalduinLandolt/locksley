@@ -46,7 +46,8 @@ unquoted, or in a `style`, a string was one already.)
 
 - An app that splices strings into `script` or `style` stops compiling there.
 - What compiles and is probably a mistake is listed in the book
-  (`reference/syntax.md`, "What the compiler does not catch") until the lints exist. The
+  (`reference/syntax.md`, "What the compiler does not catch"); the lint
+  `script_style_splice` ([0021](0021-cli-check.md)) reports most of it. The
   main one is a quote or a backtick next to `json(..)`, which lets the value run as code.
 - A template with a `script` or `style` that another template splices into an `svg` is
   written for HTML: the macro sees one template. Only literals and `Trusted` are affected.

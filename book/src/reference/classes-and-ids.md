@@ -45,8 +45,9 @@
   prints it that way).
 - **Literals over splices of constants.** `.(class::X)`, `#(id::X)`, `for=(id::X)` and
   `#(id::book__(x))` compile and render the same as `.x`, `#x`, `for=#x` and `#book-(x)`.
-  `locksley check` reports them (the lints `constant_splice` and `family_splice`, `deny` by
-  default); `locksley check --fix` writes the literal where it surely means the same.
+  [`locksley check`](checking.md) reports them (the lints `constant_splice` and
+  `family_splice`, `deny` by default); `locksley check --fix` writes the literal. A constant
+  of another module (`admin::id::X`) has no literal form and is not reported.
 - **`#(expr)`** on an element takes any `Display` value (rendered as escaped attribute
   text), and `#{ .. }` a block; markup does not compile. With the feature
   [`strict-values`](strict-values.md) `#(expr)` takes an `Id` only and `#{ .. }` does not

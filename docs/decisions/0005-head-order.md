@@ -1,6 +1,7 @@
 # 0005. Ids and classes before named attributes
 
-Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created;
+revised 2026-12-30 by [0021](0021-cli-check.md))
 
 ## Context
 
@@ -24,4 +25,5 @@ several ids after `attr=#x`). On a list-valued attribute the help shows the list
   quotes and no guessing rules are needed.
 - The rendered order is unchanged (classes, the id, then named attributes).
 - The rule is enforced in `check`, not in the parser. The formatter keeps the author's
-  order and never reorders (0010); a machine fix belongs to `locksley check --fix`.
+  order and never reorders (0010); `locksley check --fix` does, where the help shows the
+  reordered element.
