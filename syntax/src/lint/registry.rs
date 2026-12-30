@@ -270,6 +270,15 @@ pub const REGISTRY: &[Lint] = &[
         "script { \"let x = \" (json(name)) \";\" }",
     ),
     lint(
+        "signal_patch_filter_alone",
+        Level::Warn,
+        "`data-on-signal-patch-filter` on an element without `data-on-signal-patch`",
+        Input::Datastar,
+        "div data-on-signal-patch-filter=js!{ include = [$query] } {}",
+        "div data-on-signal-patch=js!{ $page = 1 } \
+         data-on-signal-patch-filter=js!{ include = [$query] } {}",
+    ),
+    lint(
         "spaced_dot_in_name",
         Level::Warn,
         "a space before a `.` that is part of a `data-` name (without the feature `datastar`)",

@@ -199,6 +199,7 @@ impl<'s> Linter<'s> {
             }
             linter.client_routing(element);
             linter.data_show(element);
+            linter.signal_patch_filter(element);
             linter.nested_raw_text(element);
         });
         if let ElementBody::Block(block) = &element.body {
@@ -792,6 +793,35 @@ impl<'s> Linter<'s> {
                 )
                 .help("start it hidden: `style=\"display: none\"`"),
             );
+        }
+    }
+
+    fn signal_patch_filter(&mut self, element: &Element) {
+        let find = |plugin: &str| {
+            element.attrs.iter().find(|attr| {
+                matches!(attr, Attribute::Named { name, .. }
+                    if datastar::split_name(&DATASTAR, &name.to_string().to_ascii_lowercase())
+                        .is_some_and(|parts| parts.plugin.text == plugin))
+            })
+        };
+        if let Some(attr) = find("on-signal-patch-filter")
+            && find("on-signal-patch").is_none()
+        {
+            let range = range_of(attr);
+            self.anchored(range.start, |linter| {
+                linter.report(
+                    Finding::new(
+                        "signal_patch_filter_alone",
+                        range,
+                        "this filter does nothing: the element has no `data-on-signal-patch`",
+                    )
+                    .help("write it on the element with the `data-on-signal-patch` that it filters")
+                    .help(
+                        "if that is added in another way, say how: \
+                         `// locksley: allow(signal_patch_filter_alone) reason`",
+                    ),
+                );
+            });
         }
     }
 }
