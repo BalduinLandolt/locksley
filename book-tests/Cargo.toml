@@ -20,6 +20,8 @@ locksley = { path = "../locksley", features = ["axum", "datastar"] }
 axum = { version = "0.8.9", default-features = false }
 axum-extra = { version = "0.12.6", default-features = false, features = ["typed-routing"] }
 serde = { version = "1.0.230", features = ["derive"] }
+# Text in a path segment (the how-to on routes).
+percent-encoding = "2.3.2"
 
 [lints]
 workspace = true

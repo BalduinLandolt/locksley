@@ -102,9 +102,9 @@ pub fn search_form(state: &SearchSignals) -> Html {
 - `data-bind=$query` binds the input to the signal `query`. `data-indicator=$_busy` sets
   `_busy` while a request runs.
 - `js!{ .. }` is a small checked expression language. `$_busy` is the signal,
-  `@post(Route::Search)` Datastar's backend action with a typed route. `js!` values have
-  kinds (`Bool`, `Num`, `Str`, statements), and rustc checks that each attribute gets the
-  kind it needs.
+  `@post(Route::Search)` Datastar's backend action with a
+  [typed route](../how-to/routes.md). `js!` values have kinds (`Bool`, `Num`, `Str`,
+  statements), and rustc checks that each attribute gets the kind it needs.
 - Datastar's names keep Datastar's spelling, unquoted: `data-on:submit`,
   `data-attr:disabled`, `data-on:input__debounce.300ms`.
 
