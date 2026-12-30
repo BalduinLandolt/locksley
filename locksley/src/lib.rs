@@ -1008,7 +1008,7 @@ mod axum_support {
 /// copies it once.
 #[cfg(feature = "maud")]
 mod maud_support {
-    use crate::{Html, Output, ToHtml};
+    use crate::{Html, HtmlLazy, Output, ToHtml};
 
     impl ToHtml for maud::Html {
         fn append_html_to(&self, output: &mut Output) {
@@ -1021,6 +1021,12 @@ mod maud_support {
         fn append_html_to(&self, output: &mut maud::Output) {
             // XSS-SAFETY: an `Html` holds HTML that Locksley has already escaped.
             output.push_already_escaped(&self.inner);
+        }
+    }
+
+    impl<F: Fn(&mut Output)> maud::ToHtml for HtmlLazy<F> {
+        fn append_html_to(&self, output: &mut maud::Output) {
+            maud::ToHtml::append_html_to(&ToHtml::to_html(self), output);
         }
     }
 
@@ -1562,49 +1568,49 @@ pub mod macro_private {
         }
     }
 
+    /// Writes a splice in an element body through the first of these its type has: Locksley's
+    /// `ToHtml`, Maud's (feature `maud`), `Display`.
+    // The template's expression is in the scope of the `use`, so the `use` names nothing: a
+    // name would shadow the app's.
     #[doc(hidden)]
     #[macro_export]
     macro_rules! render_to {
         ($x:expr, $buffer:expr) => {{
-            use $crate::macro_private::*;
-            match ChooseToHtmlOrDisplay($x) {
-                x => (&&x)
-                    .implements_to_html_or_display()
-                    .render_to(x.0, $buffer),
-            }
+            use $crate::macro_private::RenderSplice as _;
+            (&&&$crate::macro_private::Splice($x)).render_splice($buffer)
         }};
     }
 
     pub use render_to;
 
-    pub struct ChooseToHtmlOrDisplay<T>(pub T);
+    /// A spliced value, as written.
+    pub struct Splice<T>(pub T);
 
-    pub struct ViaRenderTag;
-    pub struct ViaDisplayTag;
-
-    pub trait ViaRender {
-        fn implements_to_html_or_display(&self) -> ViaRenderTag {
-            ViaRenderTag
-        }
-    }
-    pub trait ViaDisplay {
-        fn implements_to_html_or_display(&self) -> ViaDisplayTag {
-            ViaDisplayTag
-        }
+    /// The method of [`render_to!`]. A call on `&&&Splice<T>` takes the impl with the most
+    /// references whose bound holds.
+    pub trait RenderSplice {
+        fn render_splice(&self, output: &mut Output);
     }
 
-    impl<T: ToHtml> ViaRender for &ChooseToHtmlOrDisplay<T> {}
-    impl<T: Display> ViaDisplay for ChooseToHtmlOrDisplay<T> {}
-
-    impl ViaRenderTag {
-        pub fn render_to<T: ToHtml + ?Sized>(self, value: &T, output: &mut Output) {
-            value.append_html_to(output);
+    impl<T: ToHtml> RenderSplice for &&Splice<T> {
+        fn render_splice(&self, output: &mut Output) {
+            self.0.append_html_to(output);
         }
     }
 
-    impl ViaDisplayTag {
-        pub fn render_to<T: Display + ?Sized>(self, value: &T, output: &mut Output) {
-            display(value).append_html_to(output);
+    #[cfg(feature = "maud")]
+    impl<T: maud::ToHtml> RenderSplice for &Splice<T> {
+        fn render_splice(&self, output: &mut Output) {
+            // `T` is a reference (`html!` passes `&(expr)`), so this calls the type's
+            // `append_html_to`, as Maud's `html!` does, and never a `to_html` of its own.
+            // XSS-SAFETY: a `maud::Html` holds HTML that Maud has already escaped.
+            output.push_already_escaped(&maud::ToHtml::to_html(&self.0).into_string());
+        }
+    }
+
+    impl<T: Display> RenderSplice for Splice<T> {
+        fn render_splice(&self, output: &mut Output) {
+            display(&self.0).append_html_to(output);
         }
     }
 }

@@ -166,24 +166,24 @@ note: required by a bound in `locksley::macro_private::raw_text`
    | pub fn raw_text<E, T: RawTextValue<E> + ?Sized>(output: &mut Output, value: &T, foreign: bool) {
    |                       ^^^^^^^^^^^^^^^ required by this bound in `raw_text`
 
-error[E0599]: the method `implements_to_html_or_display` exists for reference `&&locksley::macro_private::ChooseToHtmlOrDisplay<&Trusted<&str>>`, but its trait bounds were not satisfied
+error[E0599]: the method `render_splice` exists for reference `&&&locksley::macro_private::Splice<&Trusted<&str>>`, but its trait bounds were not satisfied
   --> tests/compile_fail/raw-text-values.rs:32:13
    |
 32 |     let _ = html! { p { (Trusted(name)) } };
-   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |             |
-   |             method cannot be called due to unsatisfied trait bounds
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method cannot be called on `&&&locksley::macro_private::Splice<&Trusted<&str>>` due to unsatisfied trait bounds
    |
   ::: src/lib.rs
    |
-   |     pub struct ChooseToHtmlOrDisplay<T>(pub T);
-   |     ----------------------------------- doesn't satisfy `_: ViaDisplay`
+   |     pub struct Splice<T>(pub T);
+   |     -------------------- doesn't satisfy `_: RenderSplice`
    |
    = note: the following trait bounds were not satisfied:
            `&Trusted<&str>: ToHtml`
-           which is required by `&locksley::macro_private::ChooseToHtmlOrDisplay<&Trusted<&str>>: locksley::macro_private::ViaRender`
+           which is required by `&&locksley::macro_private::Splice<&Trusted<&str>>: locksley::macro_private::RenderSplice`
+           `&Trusted<&str>: maud::ToHtml`
+           which is required by `&locksley::macro_private::Splice<&Trusted<&str>>: locksley::macro_private::RenderSplice`
            `&Trusted<&str>: std::fmt::Display`
-           which is required by `locksley::macro_private::ChooseToHtmlOrDisplay<&Trusted<&str>>: locksley::macro_private::ViaDisplay`
+           which is required by `locksley::macro_private::Splice<&Trusted<&str>>: locksley::macro_private::RenderSplice`
    = note: this error originates in the macro `::locksley::macro_private::render_to` which comes from the expansion of the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: attribute values are text: `Trusted<&str>` is markup or has no `Display`
