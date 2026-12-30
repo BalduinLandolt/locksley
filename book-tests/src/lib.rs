@@ -88,6 +88,10 @@ pub mod reference_formatting {}
 pub mod reference_checking {}
 
 #[cfg(not(feature = "strict-values"))]
+#[doc = include_str!("../../book/src/reference/lints.md")]
+pub mod reference_lints {}
+
+#[cfg(not(feature = "strict-values"))]
 #[doc = include_str!("../../book/src/reference/crates-and-features.md")]
 pub mod reference_crates_and_features {}
 

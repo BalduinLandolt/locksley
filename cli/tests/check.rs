@@ -263,6 +263,27 @@ fn configuration_file() {
     assert_eq!(locksley(&nested, &explicit).status.code(), Some(1));
 }
 
+/// The configuration that the book shows is valid.
+#[test]
+fn configuration_in_the_book() {
+    let chapter = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../book/src/reference/checking.md"
+    );
+    let chapter = fs::read_to_string(chapter).expect("the chapter exists");
+    let samples: Vec<&str> = chapter
+        .split("```toml\n")
+        .skip(1)
+        .map(|rest| rest.split("```").next().expect("a first part"))
+        .collect();
+    assert!(!samples.is_empty());
+    for sample in samples {
+        let dir = project("");
+        write(&dir, "locksley.toml", sample);
+        assert_eq!(check(&dir, &[]), (0, String::new(), String::new()));
+    }
+}
+
 #[test]
 fn configuration_errors() {
     let dir = project(QUOTED);

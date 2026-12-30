@@ -7,15 +7,20 @@
 //! - The rule tables of "Coming from Maud": every right form, and every wrong form marked
 //!   as a convention, compiles in this file (the modules below); every enforced rule names
 //!   its trybuild case under `locksley/tests/`, and its quotes are in the case's `.stderr`.
+//! - The list in "Lints" is what the registry of `locksley_syntax::lint` gives;
+//!   `LOCKSLEY_BLESS=1` rewrites it.
 //!
 //! The modules are gated only with `#[cfg(not(feature = "strict-values"))]` (for the
 //! wrong forms that the feature rejects); the sync test rejects any other `cfg`, so no
 //! form is compiled out silently. When you edit a table row, edit the forms here too.
 
 use std::{
+    fmt::Write,
     fs,
     path::{Path, PathBuf},
 };
+
+use locksley_syntax::lint::{Input, REGISTRY};
 
 /// The right forms of "Maud and HTML habits", "`script` and `style`", "Id references" and
 /// "Quoted escape hatches", and the wrong forms of those tables marked as conventions.
@@ -596,4 +601,47 @@ fn named_trybuild_cases_exist() {
         }
     }
     assert!(named > 10, "the book names too few cases ({named})");
+}
+
+/// The registry as the list in the chapter "Lints".
+fn lint_list() -> String {
+    let mut list = String::new();
+    for lint in REGISTRY {
+        let form = |form: &str| match lint.example.input {
+            Input::Ids => format!("ids! {{ {form} }}"),
+            Input::Datastar | Input::Plain | Input::File => form.to_owned(),
+        };
+        write!(
+            list,
+            "### `{}`\n\n`{}` by default{}: {}.\n\n```text\n// wrong\n{}\n\n// right\n{}\n```\n\n",
+            lint.name,
+            lint.default.as_str(),
+            if lint.fixable { ", fixable" } else { "" },
+            lint.summary,
+            form(lint.example.wrong),
+            form(lint.example.right),
+        )
+        .expect("writing to a string");
+    }
+    list
+}
+
+#[test]
+fn lint_reference_is_the_registry() {
+    let path = root().join("book/src/reference/lints.md");
+    let chapter = fs::read_to_string(&path).expect("the chapter exists");
+    let begin = chapter.find("<!-- lints:begin").expect("the begin mark");
+    let start = begin + chapter[begin..].find("-->\n").expect("its end") + "-->\n".len();
+    let end = chapter.find("<!-- lints:end -->").expect("the end mark");
+    let expected = format!("{}\n{}{}", &chapter[..start], lint_list(), &chapter[end..]);
+    if std::env::var_os("LOCKSLEY_BLESS").is_some_and(|value| value == "1") {
+        fs::write(&path, expected).expect("the chapter is writable");
+        return;
+    }
+    assert!(
+        chapter == expected,
+        "the lints in book/src/reference/lints.md are not those of the registry \
+         (syntax/src/lint/registry.rs).\nRun `LOCKSLEY_BLESS=1 cargo nextest run -p \
+         locksley-book-tests lint_reference` and review the diff."
+    );
 }

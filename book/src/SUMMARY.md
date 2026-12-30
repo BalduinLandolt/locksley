@@ -28,6 +28,7 @@
 - [The `strict-values` feature](reference/strict-values.md)
 - [Formatting](reference/formatting.md)
 - [Checking](reference/checking.md)
+- [Lints](reference/lints.md)
 - [Crates and features](reference/crates-and-features.md)
 - [Coming from Maud](reference/coming-from-maud.md)
 
