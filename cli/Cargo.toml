@@ -1,6 +1,6 @@
 [package]
 name = "locksley-cli"
-description = "The locksley command line tool (formatter; check, list and migrate planned)."
+description = "The locksley command line tool (formatter and lints; list and migrate planned)."
 version = "0.0.3"
 edition.workspace = true
 rust-version.workspace = true
@@ -20,8 +20,15 @@ doc = false
 
 [dependencies]
 locksley-fmt = { path = "../fmt", version = "0.0.3" }
+locksley-syntax = { path = "../syntax", version = "0.0.3" }
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+quote = "1.0.47"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+syn = { version = "3.0.10", features = ["full", "visit"] }
 # Temporary files for atomic writes (also used by the tests).
 tempfile = "3.27.0"
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 
 [lints]
 workspace = true

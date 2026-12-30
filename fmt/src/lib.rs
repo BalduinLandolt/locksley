@@ -14,7 +14,7 @@ mod verify;
 
 use std::fmt::{self, Display, Formatter};
 
-use locksley_syntax::find::{self, Invocation, Kind};
+use locksley_syntax::find::{self, Invocation, Kind, STACK_SIZE};
 pub use locksley_syntax::find::{MAX_DEPTH, MAX_TOKENS};
 use proc_macro2::Delimiter;
 
@@ -95,9 +95,37 @@ impl Display for FileError {
 
 impl std::error::Error for FileError {}
 
-/// The stack of the thread that formats a file (the parser and the printer recurse per
-/// nesting level and in some constructs per token). Reserved, not committed, memory.
-const STACK_SIZE: usize = 256 << 20;
+impl FileError {
+    /// The error for a `source` that does not lex. `proc-macro2` gives a position but no
+    /// reason; for a reserved prefix the message adds it.
+    pub fn lex(error: &proc_macro2::LexError, source: &str) -> Self {
+        let start = error.span().start();
+        // A span without a position reports line 0.
+        let known = start.line > 0;
+        let rest = source
+            .get(error.span().byte_range().start..)
+            .filter(|_| known)
+            .unwrap_or_default();
+        Self::Lex {
+            line: known.then_some(start.line),
+            column: known.then_some(start.column + 1),
+            message: match joins::reserved_prefix(rest) {
+                Some((name, next)) => {
+                    let or = if next == '\'' {
+                        "write strings in double quotes"
+                    } else {
+                        "close the string before it"
+                    };
+                    format!(
+                        "`{name}{next}` is read as a reserved prefix (Rust 2021): \
+                     write a space before `{next}`, or {or}"
+                    )
+                }
+                None => error.to_string(),
+            },
+        }
+    }
+}
 
 /// The most passes over a file; formatting stops early once a pass changes nothing.
 const MAX_PASSES: usize = 4;
@@ -147,7 +175,7 @@ pub fn find_templates(source: &str) -> Result<Vec<std::ops::Range<usize>>, FileE
 /// The invocations the formatter works on. Others are left out: rustfmt may format the
 /// inside of `html!(..)` and `html![..]`.
 fn templates(source: &str) -> Result<Vec<Invocation>, FileError> {
-    let mut found = find::find(source).map_err(|error| lex_error(error, source))?;
+    let mut found = find::find(source).map_err(|error| FileError::lex(&error, source))?;
     found.retain(|invocation| {
         invocation.kind == Kind::Template && invocation.group.delimiter() == Delimiter::Brace
     });
@@ -373,36 +401,6 @@ fn starts_with_tab_indent(line: &str) -> bool {
     line.chars()
         .take_while(|c| comments::is_whitespace(*c))
         .any(|c| c == '\t')
-}
-
-/// The error for a `source` that does not lex. `proc-macro2` gives a position but no reason;
-/// for a reserved prefix the message adds it.
-fn lex_error(error: proc_macro2::LexError, source: &str) -> FileError {
-    let start = error.span().start();
-    // A span without a position reports line 0.
-    let known = start.line > 0;
-    let rest = source
-        .get(error.span().byte_range().start..)
-        .filter(|_| known)
-        .unwrap_or_default();
-    FileError::Lex {
-        line: known.then_some(start.line),
-        column: known.then_some(start.column + 1),
-        message: match joins::reserved_prefix(rest) {
-            Some((name, next)) => {
-                let or = if next == '\'' {
-                    "write strings in double quotes"
-                } else {
-                    "close the string before it"
-                };
-                format!(
-                    "`{name}{next}` is read as a reserved prefix (Rust 2021): \
-                     write a space before `{next}`, or {or}"
-                )
-            }
-            None => error.to_string(),
-        },
-    }
 }
 
 fn internal_message(check: &str) -> String {
