@@ -88,14 +88,13 @@ fn registry_examples() {
                 Input::File => suppressions(source, source.parse().expect("lexes")).findings,
             }
         };
-        // Lints of the CLI, see `cli/tests/check.rs`.
-        if ["local_signal_deserialized", "unknown_element_or_attribute"].contains(&entry.name) {
-            continue;
-        }
         let wrong = run(example.wrong);
         let finding = wrong.iter().find(|finding| finding.lint == entry.name);
-        let finding = finding.unwrap_or_else(|| panic!("{} is silent", entry.name));
-        assert_eq!(finding.fix.is_some(), entry.fixable, "{}", entry.name);
+        // `cli/tests/check.rs` tests the others.
+        assert_eq!(finding.is_some(), !entry.cli_only, "{}", entry.name);
+        if let Some(finding) = finding {
+            assert_eq!(finding.fix.is_some(), entry.fixable, "{}", entry.name);
+        }
         let right = run(example.right);
         assert!(right.is_empty(), "{}: {right:?}", entry.name);
     }
