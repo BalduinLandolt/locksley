@@ -78,6 +78,37 @@ fn stream_range(tokens: TokenStream) -> Option<Range<usize>> {
     covered
 }
 
+/// The ranges of `source` between its tokens: whitespace and comments (a doc comment is a
+/// token).
+pub(crate) fn gaps(source: &str, tokens: TokenStream) -> Vec<Range<usize>> {
+    let mut gaps = Vec::new();
+    let mut last_end = 0;
+    for_each_span(tokens, &mut |span| {
+        if let Some(range) = span_range(span) {
+            if range.start > last_end {
+                gaps.push(last_end..range.start);
+            }
+            last_end = last_end.max(range.end);
+        }
+    });
+    if last_end < source.len() {
+        gaps.push(last_end..source.len());
+    }
+    gaps
+}
+
+/// The comments of `source` (doc comments left out) without the whitespace around them;
+/// `None` when it does not lex.
+pub(crate) fn comments(source: &str) -> Option<Vec<&str>> {
+    let tokens = source.parse().ok()?;
+    let comments = gaps(source, tokens)
+        .into_iter()
+        .map(|gap| source[gap].trim())
+        .filter(|text| !text.is_empty())
+        .collect();
+    Some(comments)
+}
+
 #[cfg(test)]
 mod tests {
     use proc_macro2::TokenStream;

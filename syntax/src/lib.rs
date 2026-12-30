@@ -28,6 +28,7 @@ mod diagnostic;
 pub mod find;
 pub mod ids;
 pub mod js;
+pub mod lint;
 pub mod names;
 mod parse;
 mod print;
@@ -43,7 +44,7 @@ use proc_macro2::{LexError, TokenStream};
 use syn::parse::{ParseStream, Parser};
 
 pub use ast::Template;
-pub use diagnostic::Diagnostic;
+pub use diagnostic::{Diagnostic, Fix};
 pub use print::{print, rust_fragments};
 
 use crate::{

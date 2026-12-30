@@ -37,7 +37,7 @@ use crate::{
         split_name, unsafe_key,
     },
     diagnostic::Diagnostic,
-    names::has_quoted_fragment,
+    names::{self, has_quoted_fragment},
 };
 
 /// The name of a table attribute as text, with the span of each piece (fragment or
@@ -1622,7 +1622,7 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
     }
     if has_unsafe_key(table, text)
         || dash_plugin(table, spec, &parts).is_some()
-        || !lexes_bare(&parts)
+        || !lexes_bare(text, &parts)
     {
         return false;
     }
@@ -1630,7 +1630,7 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
     let mut checker = Checker {
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
-        context: crate::names::TextContext::default(),
+        context: names::TextContext::default(),
         animated: None,
     };
     checker.table_modifiers(table, spec, &name_text, &parts);
@@ -1638,46 +1638,26 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
 }
 
 /// Whether a name, written without quotes, lexes as the name it is: no `.` before the
-/// first `__`, and every tag an identifier or an integer (with a suffix that is not an
-/// exponent), with no integer tag directly followed by a tag that starts with a digit
+/// first `__`, every piece a word or an integer, and no integer before a `.` and a digit
 /// (`1.5s` lexes as one float).
-fn lexes_bare(parts: &NameParts) -> bool {
-    if parts.plugin.text.contains('.') {
-        return false;
-    }
-    // The segments of a dotted key (`form.title`) lex like tags.
-    let key_ok = parts.key.as_ref().is_none_or(|key| {
-        let segments: Vec<&str> = key.text.split('.').collect();
-        segments.len() == 1 || dotted_segments_lex(&segments)
-    });
-    key_ok
-        && parts.modifiers.iter().all(|modifier| {
-            let tags: Vec<&str> = modifier.tags.iter().map(|tag| tag.text).collect();
-            dotted_segments_lex(&tags)
-        })
-}
-
-/// Whether segments written after `.` lex as written: each an identifier or an integer
-/// (with a suffix that is not an exponent), with no integer directly followed by a
-/// segment that starts with a digit.
-fn dotted_segments_lex(segments: &[&str]) -> bool {
-    let starts_with_digit = |segment: &str| segment.starts_with(|c: char| c.is_ascii_digit());
-    segments.iter().enumerate().all(|(index, segment)| {
-        let Some(first) = segment.chars().next() else {
-            return false;
-        };
-        if !starts_with_digit(segment) {
-            return first.is_ascii_alphabetic() || first == '_';
-        }
-        let suffix = segment.trim_start_matches(|c: char| c.is_ascii_digit() || c == '_');
-        let suffix_ok = suffix.is_empty()
-            || suffix.starts_with(|c: char| c.is_ascii_alphabetic() && c != 'e' && c != 'E');
-        let next_ok = !suffix.is_empty()
-            || segments
+pub(crate) fn lexes_bare(text: &str, parts: &NameParts) -> bool {
+    let segments: Vec<&str> = text.split('.').collect();
+    !parts.plugin.text.contains('.')
+        && segments.iter().enumerate().all(|(index, segment)| {
+            let starts_like_a_word =
+                segment.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let last_word = segment.rsplit(['-', ':']).next().unwrap_or(segment);
+            let is_integer = last_word.starts_with(|c: char| c.is_ascii_digit())
+                && last_word
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'_');
+            let digit_follows = segments
                 .get(index + 1)
-                .is_none_or(|next| !starts_with_digit(next));
-        suffix_ok && next_ok
-    })
+                .is_some_and(|next| next.starts_with(|c: char| c.is_ascii_digit()));
+            starts_like_a_word
+                && segment.split(['-', ':']).all(names::lexes_in_a_name)
+                && !(is_integer && digit_follows)
+        })
 }
 
 /// The byte offset of the first `.` in the key, when the key does not name a signal (only
