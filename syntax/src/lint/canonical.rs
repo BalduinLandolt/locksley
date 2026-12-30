@@ -14,7 +14,7 @@ use super::{
     Finding,
     expr::{constant_path, in_module},
     range_of, range_of_parens,
-    template::{Kind, Linter, is_bare, range_of_expr},
+    template::{Kind, Linter, range_of_expr},
 };
 use crate::{
     ast::{
@@ -188,7 +188,7 @@ impl Linter<'_> {
     /// The literal form of `expr`, when it has one that lexes.
     fn literal(&self, kind: Kind, expr: &Expr) -> Option<Literal> {
         if let Some((_, name)) = constant_path(expr, kind.word()) {
-            return is_bare(kind, &name).then_some(Literal {
+            return names::is_bare(&name).then_some(Literal {
                 name,
                 family: false,
             });

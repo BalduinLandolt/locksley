@@ -388,6 +388,263 @@ fn misplaced_items_have_a_fix() {
     }
 }
 
+/// Applies the first fix until none is left; returns the source, and whether a fix was
+/// unchecked.
+fn repaired(source: &str, options: CheckOptions) -> (String, bool) {
+    let mut text = source.to_owned();
+    let mut unchecked = false;
+    for _ in 0..10 {
+        let parsed = parse_str(&text).unwrap_or_else(|error| panic!("{text:?}: {error}"));
+        let mut diagnostics = parsed.diagnostics;
+        diagnostics.extend(check(&parsed.template, &options));
+        let fix = diagnostics
+            .into_iter()
+            .filter_map(|diagnostic| diagnostic.fix)
+            .min_by_key(|fix| fix.range.start);
+        let Some(fix) = fix else {
+            return (text, unchecked);
+        };
+        unchecked |= fix.unchecked;
+        text.replace_range(fix.range, &fix.replacement);
+    }
+    panic!("the fixes of {source:?} do not settle: {text:?}");
+}
+
+/// Asserts that the fixes turn `source` into `expected`, which has no error, and that they
+/// are `unchecked`.
+#[track_caller]
+fn assert_repaired(source: &str, expected: &str, unchecked: bool) {
+    let result = repaired(source, CheckOptions::default());
+    assert_eq!(result, (expected.to_owned(), unchecked), "{source:?}");
+    assert_ok(expected);
+}
+
+#[test]
+fn literal_attributes_have_a_fix() {
+    for (source, expected) in [
+        (r#"p id="a" {}"#, "p #a {}"),
+        (r#"p class="a  b" {}"#, "p .a .b {}"),
+        (r#"p class="a"{}"#, "p .a{}"),
+        (r#"p CLASS="a" Id="b";"#, "p .a #b;"),
+        (
+            r#"p title="x" class="b" #a hidden {}"#,
+            r#"p .b #a title="x" hidden {}"#,
+        ),
+        (r#"p.c title="x" id="a" {}"#, r#"p.c #a title="x" {}"#),
+        (
+            r#"p title="x" /* c */ class="a" {}"#,
+            r#"p /* c */ .a title="x" {}"#,
+        ),
+        (r#"label for="a" {}"#, "label for=#a {}"),
+        (r#"p aria-labelledby="a" {}"#, "p aria-labelledby=#a {}"),
+        (
+            r#"p aria-labelledby=" a b " {}"#,
+            "p aria-labelledby=(#a #b) {}",
+        ),
+        (
+            r#"p { "ü" } p title="ü" id="a" {}"#,
+            r#"p { "ü" } p #a title="ü" {}"#,
+        ),
+        (
+            "p title=\"x\" // t\n  class=\"a\" // a\n  {}",
+            "p .a // a\ntitle=\"x\" // t\n  {}",
+        ),
+        (r#"p."a"-b {}"#, "p .a-b {}"),
+        (
+            r#"p class="a_b card__title" id="c_d" {}"#,
+            "p .a_b .card__title #c_d {}",
+        ),
+        // Rust does not lex `2__e`, so the constant is spliced.
+        (
+            r#"p class="col-2__e a" {}"#,
+            "p .(class::COL_2\u{b7}\u{b7}E) .a {}",
+        ),
+        (r#"p class="mt- a--b" {}"#, "p .(class::MT_) .a--b {}"),
+        ("p.col-2__e {}", "p .(class::COL_2\u{b7}\u{b7}E) {}"),
+        (r##"label for=# "a"-b {}"##, "label for=#a-b {}"),
+        // The id goes first, so it never reads as the second id of a list.
+        (
+            r#"p aria-labelledby="a" id="b" {}"#,
+            "p #b aria-labelledby=#a {}",
+        ),
+        (
+            r#"p aria-labelledby="a" #b {}"#,
+            "p #b aria-labelledby=#a {}",
+        ),
+        (
+            r#"p id="a" for="b" aria-owns="c d" class="e f" title=(x) {}"#,
+            "p #a .e .f for=#b aria-owns=(#c #d) title=(x) {}",
+        ),
+    ] {
+        assert_repaired(source, expected, false);
+    }
+}
+
+/// The help suggests only what parses.
+#[test]
+fn helps_for_literal_attributes_match_the_fix() {
+    for source in [r#"p id="row-" {}"#, r#"label for="row-" {}"#] {
+        let help = checked(source).remove(0).help.join("\n");
+        assert!(!help.contains("#row-"), "{help}");
+    }
+    let help = checked(r##"p aria-owns=(# "a"-b #c) {}"##).remove(0).help;
+    assert_eq!(help[0], "write `#a-b`");
+}
+
+#[test]
+fn names_outside_the_rule_are_quoted_by_an_unchecked_fix() {
+    for (source, expected) in [
+        (r#"p class="mt-4 w-1/2" {}"#, r#"p .mt-4 ."w-1/2" {}"#),
+        (r#"p id="Foo" {}"#, r##"p # "Foo" {}"##),
+        // An id that cannot be written bare cannot be declared either.
+        (r#"p id="a-2e" {}"#, r##"p # "a-2e" {}"##),
+        (r#"p id="row-" {}"#, r##"p # "row-" {}"##),
+        (r#"label for="row-" {}"#, r##"label for=# "row-" {}"##),
+        (r#"p class="a//b" {}"#, r#"p ."a//b" {}"#),
+        (r##"p class=r#"ü/\u{e4}"# {}"##, r#"p ."ü/\\u{e4}" {}"#),
+        (r#"label for="Foo" {}"#, r##"label for=# "Foo" {}"##),
+        (r#"p aria-owns="a B" {}"#, r##"p aria-owns=(#a # "B") {}"##),
+        ("p.Foo {}", r#"p ."Foo" {}"#),
+        ("p.a.md:flex[on].b {}", r#"p.a ."md:flex"[on].b {}"#),
+        ("p.mt-4.Foo{}", r#"p.mt-4 ."Foo"{}"#),
+        ("p.a #Foo {}", r##"p.a # "Foo" {}"##),
+        ("p #Foo.a {}", r##"p # "Foo".a {}"##),
+        ("label for=#Foo {}", r##"label for=# "Foo" {}"##),
+        (
+            "p aria-owns=(#a #Foo) {}",
+            r##"p aria-owns=(#a # "Foo") {}"##,
+        ),
+        (r#"p title="x" .Foo {}"#, r#"p ."Foo" title="x" {}"#),
+    ] {
+        assert_repaired(source, expected, true);
+    }
+}
+
+/// The block is kept as it is: only its author knows where one name in it ends.
+#[test]
+fn blocks_of_names_are_kept_by_an_unchecked_fix() {
+    for (source, expected) in [
+        (r#"p class={ "a " (b) } {}"#, r#"p .{ "a " (b) } {}"#),
+        (r#"p CLASS={"a-"(b)"c"}{}"#, r#"p .{"a-"(b)"c"}{}"#),
+        (r#"p id={ (b) "-a" };"#, r##"p #{ (b) "-a" };"##),
+        ("p class={} {}", "p .{} {}"),
+        (
+            r#"p title="ü" id={ "x" (y) } class={ @if a { "b" } @else { (c) } } hidden {}"#,
+            r##"p #{ "x" (y) } .{ @if a { "b" } @else { (c) } } title="ü" hidden {}"##,
+        ),
+        (
+            "p title=\"x\" class={ // Note.\n  \"a \" /* b */ (b)\n} {}",
+            "p .{ // Note.\n  \"a \" /* b */ (b)\n} title=\"x\" {}",
+        ),
+        (
+            r#"p #a class={ "b" (c) } for="d" {}"#,
+            r#"p #a .{ "b" (c) } for=#d {}"#,
+        ),
+    ] {
+        assert_repaired(source, expected, true);
+    }
+    let help = checked(r#"p class={ "a " (b) } {}"#).remove(0).help;
+    assert_eq!(help[1], "or keep the block: `.{ .. }` (unchecked)");
+    // An id is better written `#(expr)`, and `strict-values` rejects the block.
+    let help = checked(r#"p id={ "a-" (b) } {}"#).remove(0).help;
+    assert!(!help.concat().contains("block"), "{help:?}");
+}
+
+#[test]
+fn literal_attributes_without_a_fix() {
+    for source in [
+        r#"p id="" {}"#,
+        r#"p id="a b" {}"#,
+        r#"p id=" a" {}"#,
+        r#"p class="" {}"#,
+        r#"p class="a"hidden {}"#,
+        r#"p id="a"hidden {}"#,
+        r#"p class=/* c */"a" {}"#,
+        // The browser takes the first of two attributes.
+        r#"p.b class="a" {}"#,
+        r#"p.(b) class="a" {}"#,
+        r#"p class="a" class="b" {}"#,
+        r#"p class=[b] Class="a" {}"#,
+        r#"p "class"="b" class="a" {}"#,
+        r#"p #b id="a" {}"#,
+        r#"p id=(b) id="a" {}"#,
+        // It is unclear whose id `#b` is.
+        r#"p aria-labelledby=#a #b class="c" {}"#,
+        r#"p.b class={ "a" (c) } {}"#,
+        r#"p class={ "a" } class="b" {}"#,
+        r#"p #b id={ "a" (c) } {}"#,
+        r#"p class=/* c */{ "a" } {}"#,
+        r#"p aria-labelledby=#a #b class={ "c" } {}"#,
+        r#"label for="" {}"#,
+        r#"label for="a b" {}"#,
+        r#"label for=" a" {}"#,
+        r#"label for="a"hidden {}"#,
+        r#"p aria-labelledby="a a" {}"#,
+        r#"p aria-labelledby={ "a" } {}"#,
+        r#"p."a"-b"c"x {}"#,
+        "p ./* c */Foo {}",
+        // A comment can end with the sigil.
+        "p . // Note.\n  Foo {}",
+        "p # // Note #\n  Foo {}",
+        "p # /* c */ Foo {}",
+        r#"p title="x" #a #b class="c" {}"#,
+        // It would read as the list `(#a #b #c)`.
+        r#"p aria-labelledby="a" #b #c {}"#,
+    ] {
+        assert_eq!(
+            repaired(source, CheckOptions::default()),
+            (source.to_owned(), false)
+        );
+    }
+}
+
+#[test]
+fn unknown_data_names_are_quoted_by_an_unchecked_fix() {
+    let datastar = CheckOptions { datastar: true };
+    for (source, expected) in [
+        (r#"p data-theme="dark" {}"#, r#"p "data-theme"="dark" {}"#),
+        ("p data-theme:x-y {}", r#"p "data-theme:x-y" {}"#),
+        (
+            "p.a data-theme=(x) hidden;",
+            r#"p.a "data-theme"=(x) hidden;"#,
+        ),
+    ] {
+        assert_eq!(repaired(source, datastar), (expected.to_owned(), true));
+    }
+    // A comment would be lost.
+    let source = "p data-theme/* c */-b {}";
+    assert_eq!(repaired(source, datastar), (source.to_owned(), false));
+    for source in [
+        // It can be a typo.
+        "p data-on-click=(x) {}",
+        "p data-shw=(x) {}",
+        "p data-theme=$x {}",
+        "p data-theme=js!{ $x } {}",
+        "p data-theme=#a {}",
+        // `.card` was meant as a class.
+        "p data-theme:x .card {}",
+        "p data-a__b .\"card\" {}",
+    ] {
+        assert_eq!(repaired(source, datastar), (source.to_owned(), false));
+    }
+}
+
+/// The macros parse tokens, which know no text.
+#[test]
+fn tokens_have_no_fix() {
+    let tokens = r#"p.Foo id="a" for="b" { p title="x" .c {} }"#
+        .parse()
+        .expect("lexes");
+    let parsed = locksley_syntax::parse_tokens(tokens);
+    let diagnostics = check(&parsed.template, &CheckOptions::default());
+    assert_eq!(diagnostics.len(), 4);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.fix.is_none())
+    );
+}
+
 #[test]
 fn spellings_with_a_literal_form_are_lints() {
     // `locksley_syntax::lint`: they render the same.
@@ -437,7 +694,7 @@ fn list_item_names_follow_the_naming_rule() {
         "id name `Big` cannot be checked",
     );
     assert!(
-        diagnostic.help[1].contains(r#"`aria-labelledby=(# "Big"`"#),
+        diagnostic.help[1].contains(r#"`# "Big"`"#),
         "{diagnostic:?}"
     );
     let diagnostic = assert_one(

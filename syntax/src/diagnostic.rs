@@ -13,6 +13,9 @@ pub struct Fix {
     pub range: Range<usize>,
     /// The new text.
     pub replacement: String,
+    /// Whether it writes names that nothing checks, quoted or in a block. `locksley check
+    /// --fix` does not apply such a fix.
+    pub unchecked: bool,
 }
 
 impl Fix {
@@ -51,7 +54,12 @@ impl Fix {
             } else {
                 replacement
             },
+            unchecked: false,
         })
+    }
+
+    pub(crate) fn mark_unchecked(self, unchecked: bool) -> Self {
+        Self { unchecked, ..self }
     }
 }
 
@@ -84,7 +92,8 @@ pub struct Diagnostic {
     pub message: String,
     /// Help lines, each rendered as `help: ...`.
     pub help: Vec<String>,
-    /// The change `locksley check --fix` makes; only for a template from
+    /// The change that repairs it, made by `locksley check --fix` unless it is
+    /// [unchecked](Fix::unchecked); only for a template from
     /// [`parse_str`](crate::parse_str).
     pub fix: Option<Fix>,
 }

@@ -232,7 +232,8 @@ impl Analysis {
             let start = diagnostic.span.byte_range().start;
             let mut range = start..diagnostic.end_span.byte_range().end.max(start);
             shift(&mut range, base);
-            let fix = diagnostic.fix.clone().map(|mut fix| {
+            let fix = diagnostic.fix.clone().filter(|fix| !fix.unchecked);
+            let fix = fix.map(|mut fix| {
                 shift(&mut fix.range, base);
                 fix
             });

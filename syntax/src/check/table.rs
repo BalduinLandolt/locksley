@@ -24,7 +24,7 @@ use std::ops::Range;
 use proc_macro2::Span;
 use syn::{Lit, punctuated::Pair};
 
-use super::{CheckOptions, Checker, on, on_range};
+use super::{CheckOptions, Checker, on, on_range, range};
 use crate::{
     ast::{
         Attribute, AttributeType, Element, HtmlLit, HtmlName, HtmlNameFragment, HtmlNamePunct,
@@ -36,7 +36,7 @@ use crate::{
         convert_kebab, did_you_mean, find, has_unsafe_key, is_time, lookup, property_name,
         sets_attribute, split_name, unsafe_key,
     },
-    diagnostic::Diagnostic,
+    diagnostic::{Diagnostic, Fix},
     names::{self, has_quoted_fragment},
 };
 
@@ -252,7 +252,7 @@ impl Checker<'_> {
             return;
         };
         let Some(spec) = find(table, parts.plugin.text) else {
-            self.table_unknown(table, &name_text, &parts);
+            self.table_unknown(table, name, attr_type, &name_text, &parts);
             return;
         };
         let attribute = display_name(table, spec);
@@ -535,7 +535,14 @@ impl Checker<'_> {
     }
 
     /// A name the table does not know.
-    fn table_unknown(&mut self, table: &AttributeTable, name_text: &NameText, parts: &NameParts) {
+    fn table_unknown(
+        &mut self,
+        table: &AttributeTable,
+        name: &HtmlName,
+        attr_type: &AttributeType,
+        name_text: &NameText,
+        parts: &NameParts,
+    ) {
         let text = &name_text.text;
         let plugin = parts.plugin.text;
         let written = format!("{}{plugin}", table.prefix);
@@ -551,12 +558,30 @@ impl Checker<'_> {
         };
         if let Some(suggestion) = suggestion {
             diagnostic = diagnostic.help(format!("did you mean `{suggestion}`?"));
+        } else if matches!(
+            attr_type,
+            AttributeType::Normal { .. } | AttributeType::Optional { .. } | AttributeType::Empty(_)
+        ) {
+            // The other values are only for known names, so the name is a mistake.
+            diagnostic = diagnostic.fix(self.quote_attribute_name(name, text));
         }
         diagnostic = diagnostic.help(format!(
             "a data attribute that is not {}'s is written quoted: `\"{text}\"=(..)`",
             table.family
         ));
         self.diagnostics.push(diagnostic);
+    }
+
+    /// The fix that quotes the whole attribute name `name` (`text`). `None` where it is
+    /// written with a space: in `data-x:y .card` the author meant a class.
+    fn quote_attribute_name(&self, name: &HtmlName, text: &str) -> Option<Fix> {
+        let source = self.source()?;
+        let (start, end) = range(name)?;
+        let bytes = start.byte_range().start..end.byte_range().end;
+        if source[bytes.clone()].contains(char::is_whitespace) {
+            return None;
+        }
+        Some(Fix::new(source, bytes, format!("{text:?}"))?.mark_unchecked(true))
     }
 
     fn table_modifiers(
