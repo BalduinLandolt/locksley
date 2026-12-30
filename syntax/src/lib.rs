@@ -25,6 +25,7 @@ pub mod ast;
 pub mod check;
 pub mod datastar;
 mod diagnostic;
+pub mod find;
 pub mod ids;
 pub mod js;
 pub mod names;

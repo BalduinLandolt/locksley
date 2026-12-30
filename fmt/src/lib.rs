@@ -7,7 +7,6 @@
 //! <https://balduinlandolt.github.io/locksley/reference/formatting.html>.
 
 mod comments;
-mod find;
 mod joins;
 mod layout;
 mod reindent;
@@ -15,7 +14,9 @@ mod verify;
 
 use std::fmt::{self, Display, Formatter};
 
-use find::Invocation;
+use locksley_syntax::find::{self, Invocation, Kind};
+pub use locksley_syntax::find::{MAX_DEPTH, MAX_TOKENS};
+use proc_macro2::Delimiter;
 
 /// Formatting options.
 #[derive(Debug, Clone)]
@@ -94,19 +95,6 @@ impl Display for FileError {
 
 impl std::error::Error for FileError {}
 
-/// The deepest bracket nesting (`{}`, `()`, `[]`) a template may have. Deeper templates
-/// are reported and left unchanged: the parser recurses per level.
-pub const MAX_DEPTH: usize = 128;
-
-/// The most token trees a template may have. Larger templates are reported and left
-/// unchanged.
-///
-/// The parser and the printer can recurse once per token (`!!!!x`, long `@else if`
-/// chains); this bound keeps that recursion well inside the formatting thread's stack (a
-/// debug build overflows 64 MiB at about 15000 nested `!`). Large real templates have
-/// about 2100.
-pub const MAX_TOKENS: usize = 20_000;
-
 /// The stack of the thread that formats a file (the parser and the printer recurse per
 /// nesting level and in some constructs per token). Reserved, not committed, memory.
 const STACK_SIZE: usize = 256 << 20;
@@ -149,11 +137,21 @@ pub fn format_file(source: &str, options: &Options) -> Result<Formatted, FileErr
 /// [`format_file`] it runs on the caller's thread.
 #[doc(hidden)]
 pub fn find_templates(source: &str) -> Result<Vec<std::ops::Range<usize>>, FileError> {
-    let invocations = find::find(source).map_err(|error| lex_error(error, source))?;
+    let invocations = templates(source)?;
     Ok(invocations
         .into_iter()
         .map(|invocation| invocation.open..invocation.close + 1)
         .collect())
+}
+
+/// The invocations the formatter works on. Others are left out: rustfmt may format the
+/// inside of `html!(..)` and `html![..]`.
+fn templates(source: &str) -> Result<Vec<Invocation>, FileError> {
+    let mut found = find::find(source).map_err(|error| lex_error(error, source))?;
+    found.retain(|invocation| {
+        invocation.kind == Kind::Template && invocation.group.delimiter() == Delimiter::Brace
+    });
+    Ok(found)
 }
 
 /// Formats until a pass changes nothing, so the result is idempotent by construction:
@@ -161,7 +159,7 @@ pub fn find_templates(source: &str) -> Result<Vec<std::ops::Range<usize>>, FileE
 /// template it changes (`verify.rs`). If the passes do not settle, the file is left
 /// unchanged and the templates that kept changing are reported.
 fn format_checked(source: &str, options: &Options) -> Result<Formatted, FileError> {
-    let originals = find::find(source).map_err(|error| lex_error(error, source))?;
+    let originals = templates(source)?;
     let mut current = source.to_owned();
     for _ in 0..MAX_PASSES {
         let pass = format_pass(&current, options)?;
@@ -232,7 +230,7 @@ struct Pass {
 /// Formats each template in source order. A template is laid out against the text
 /// formatted so far, so it sees the new position of anything before it on its line.
 fn format_pass(text: &str, options: &Options) -> Result<Pass, FileError> {
-    let invocations = find::find(text).map_err(|error| lex_error(error, text))?;
+    let invocations = templates(text)?;
     let mut output = String::with_capacity(text.len());
     let mut problems = Vec::new();
     let mut changed = Vec::new();
@@ -242,6 +240,7 @@ fn format_pass(text: &str, options: &Options) -> Result<Pass, FileError> {
         let original = &text[invocation.open..=invocation.close];
         let context = format!("{output}{}", &text[invocation.open..]);
         let shifted = Invocation {
+            kind: invocation.kind,
             open: output.len(),
             close: output.len() + (invocation.close - invocation.open),
             group: invocation.group.clone(),
@@ -290,21 +289,10 @@ fn format_invocation(
 
     // The size is checked first: everything after it (printing tokens, parsing,
     // printing the template) recurses.
-    let Size { depth, tokens } = size(invocation.group.stream());
-    if depth > MAX_DEPTH {
+    if let Some(reason) = invocation.oversized() {
         return Err(vec![(
             0,
-            format!(
-                "the template is nested more than {MAX_DEPTH} brackets deep; it is left unchanged"
-            ),
-        )]);
-    }
-    if tokens > MAX_TOKENS {
-        return Err(vec![(
-            0,
-            format!(
-                "the template is too large (more than {MAX_TOKENS} tokens); it is left unchanged"
-            ),
+            format!("the template {reason}; it is left unchanged"),
         )]);
     }
 
@@ -387,34 +375,6 @@ fn starts_with_tab_indent(line: &str) -> bool {
         .any(|c| c == '\t')
 }
 
-/// The size of a token stream: its deepest group nesting (1 for a group without groups
-/// inside) and its number of token trees (a group counts once, plus its contents).
-#[derive(Debug, PartialEq, Eq)]
-struct Size {
-    depth: usize,
-    tokens: usize,
-}
-
-fn size(tokens: proc_macro2::TokenStream) -> Size {
-    // Iterative, so a pathological template cannot overflow the stack here.
-    let mut size = Size {
-        depth: 0,
-        tokens: 0,
-    };
-    let mut stack = vec![(tokens.into_iter(), 0usize)];
-    while let Some((mut trees, level)) = stack.pop() {
-        if let Some(tree) = trees.next() {
-            stack.push((trees, level));
-            size.tokens += 1;
-            if let proc_macro2::TokenTree::Group(group) = tree {
-                size.depth = size.depth.max(level + 1);
-                stack.push((group.stream().into_iter(), level + 1));
-            }
-        }
-    }
-    size
-}
-
 /// The error for a `source` that does not lex. `proc-macro2` gives a position but no reason;
 /// for a reserved prefix the message adds it.
 fn lex_error(error: proc_macro2::LexError, source: &str) -> FileError {
@@ -455,29 +415,4 @@ fn position(source: &str, offset: usize) -> (usize, usize) {
     let line = before.matches('\n').count() + 1;
     let line_start = before.rfind('\n').map_or(0, |index| index + 1);
     (line, before[line_start..].chars().count() + 1)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn size_counts_depth_and_tokens() {
-        let flat = size("a b".parse().expect("lexes"));
-        assert_eq!(
-            flat,
-            Size {
-                depth: 0,
-                tokens: 2
-            }
-        );
-        let nested = size("p { a (b [c]) } d {}".parse().expect("lexes"));
-        assert_eq!(
-            nested,
-            Size {
-                depth: 3,
-                tokens: 9
-            }
-        );
-    }
 }
