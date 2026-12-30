@@ -1089,6 +1089,32 @@ fn fix_moves_ids_before_it_shortens_values() {
     assert_eq!(fixed, function("p.a #y aria-labelledby=#x {}"));
 }
 
+/// `data-bind:form ."c"` is an attribute and a class, `data-bind:form .c` one name.
+#[test]
+fn fix_keeps_a_class_after_a_data_name() {
+    for (body, expected) in [
+        (
+            "p.\"a\" data-bind:form .\"c\" {}",
+            "p.a.c data-bind:form {}",
+        ),
+        // Whose id `#b` is, only the author knows.
+        (
+            "p aria-labelledby=#a #b data-bind:form .\"c\" {}",
+            "p aria-labelledby=#a #b data-bind:form .\"c\" {}",
+        ),
+        (
+            "p aria-labelledby=#a #b data-bind:form .(class::C) {}",
+            "p aria-labelledby=#a #b data-bind:form .(class::C) {}",
+        ),
+    ] {
+        assert_eq!(
+            fix(&function(body), &["--datastar"]).1,
+            function(expected),
+            "{body}"
+        );
+    }
+}
+
 #[test]
 fn fix_goes_on_after_formatting() {
     let source = function("p.\"b\" \"data-bind:foo\"\"data-ignore\" {}");
