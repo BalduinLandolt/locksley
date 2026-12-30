@@ -1221,3 +1221,14 @@ fn a_hyphen_before_a_number_stays_glued_in_a_name() {
         "html! {\n    p #row-- // c\n        1 {}\n}\n",
     );
 }
+
+/// A string literal with a suffix is for the check pass, in `js!` as in `html!`.
+#[test]
+fn a_suffixed_string_in_js_is_formatted() {
+    assert_fmt(
+        "html! {\n    button   data-on:click=js!{ $a  =  \"a\"b ; @post(X,form=# \"x\"y) } {}\n}\n",
+        "html! {\n    button data-on:click=js!{ $a = \"a\"b; @post(X, form = # \"x\"y) } {}\n}\n",
+    );
+    let file = "fn f() {\n    js!{ \"a\"b };\n}\n";
+    assert_eq!(fmt(file), "fn f() {\n    js!{ \"a\"b };\n}\n");
+}
