@@ -59,3 +59,17 @@ error: a string literal takes no suffix: Rust reads `"Total: "b` as one string l
    |
 16 |     let _ = html! { p { "Total: "b { "3" } } };
    |                         ^^^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"x"class` as one string literal
+       help: if `class` is an attribute of its own, write a space before it: `"x" class`
+  --> tests/compile_fail/string-suffix.rs:18:29
+   |
+18 |     let _ = html! { p title="x"class=(y) {} };
+   |                             ^^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"x"class` as one string literal
+       help: if `class` is an attribute of its own, write a space before it: `"x" class`
+  --> tests/compile_fail/string-suffix.rs:19:45
+   |
+19 |     let _ = html! { @match 1 { _ => p title="x"class=(y) {} } };
+   |                                             ^^^^^^^^

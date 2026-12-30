@@ -14,4 +14,7 @@ fn main() {
     let _ = html! { label for=# "Name"hidden {} };
     let _ = html! { p aria-labelledby=(# "Name"b #hint) {} };
     let _ = html! { p { "Total: "b { "3" } } };
+    // The parse fails at the `=`, on an element and in a match arm without braces.
+    let _ = html! { p title="x"class=(y) {} };
+    let _ = html! { @match 1 { _ => p title="x"class=(y) {} } };
 }
