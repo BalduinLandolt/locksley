@@ -286,6 +286,14 @@ pub const REGISTRY: &[Lint] = &[
         "fn f() {\n    // locksley: allow(polling) the supplier has no stream\n    g();\n}",
     ),
     lint(
+        "unknown_element_or_attribute",
+        Level::Allow,
+        "an element or attribute that HTML, SVG and ARIA do not have (`--strict-html` denies it)",
+        Input::Plain,
+        "p { input placehodler=\"Title\"; }",
+        "p { input placeholder=\"Title\"; }",
+    ),
+    lint(
         "unknown_lint",
         Level::Warn,
         "a suppression comment that names no lint",

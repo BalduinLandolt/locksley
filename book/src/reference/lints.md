@@ -274,6 +274,18 @@ fn f() {
 }
 ```
 
+### `unknown_element_or_attribute`
+
+`allow` by default: an element or attribute that HTML, SVG and ARIA do not have (`--strict-html` denies it).
+
+```text
+// wrong
+p { input placehodler="Title"; }
+
+// right
+p { input placeholder="Title"; }
+```
+
 ### `unknown_lint`
 
 `warn` by default: a suppression comment that names no lint.

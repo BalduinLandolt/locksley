@@ -4,3 +4,10 @@ Copyright (c) The Locksley authors
 Locksley is derived from Maud (https://github.com/lambda-fairy/maud),
 copyright (c) 2014 Chris Wong and the Maud contributors, licensed under
 MIT OR Apache-2.0. Maud's MIT copyright line is kept in LICENSE-MIT.
+
+The tables of HTML, SVG and ARIA names in the locksley command line tool
+(cli/src/html/) are derived from html-element-attributes, html-tag-names,
+svg-element-attributes, svg-tag-names and aria-attributes
+(https://github.com/wooorm), copyright (c) Titus Wormer
+<tituswormer@gmail.com>, licensed under the MIT License, whose text is in
+LICENSE-MIT.
