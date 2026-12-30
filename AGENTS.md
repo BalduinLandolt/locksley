@@ -23,6 +23,8 @@ fmt/       locksley-fmt      formatter library
 cli/       locksley-cli      the `locksley` binary (fmt, check and list; migrate later)
 book-tests/                  locksley-book-tests (unpublished): the book's doctests
 generated-tests/             locksley-generated-tests (unpublished): property tests
+examples/                    example apps, one per framework feature (unpublished):
+                             axum/ is locksley-example-axum
 ```
 
 Dependencies point one way: `locksley-cli -> locksley-fmt -> locksley-syntax <-
@@ -39,6 +41,7 @@ just test            # nextest without and with --all-features, then the doctest
 just test-generated  # the property tests with more cases and a new seed (a minute)
 just test-newest-deps  # the parser, formatter and CLI tests with updated dependencies (network)
 just lint            # clippy -D warnings: no features, all features, each feature
+cargo run -p locksley-example-axum  # the example app on http://127.0.0.1:3000
 just book            # build the book with llms.txt (needs mdbook, mdbook-llms)
 just bless           # rewrite snapshots, the book's lints (LOCKSLEY_BLESS=1) and .stderr files
 just check-comments  # TODO/FIXME, commented-out code, change-history words

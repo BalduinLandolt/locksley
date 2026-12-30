@@ -34,7 +34,8 @@ Locksley 0.1 is the first release meant for use:
 6. **Security review** of escaping, `js!` codegen, the render-time checks and the
    `js_stubs!` scan, before the release.
 7. **Release 0.1**: metadata, MSRV policy, Datastar version policy, docs.rs, example
-   apps, release automation.
+   apps (done, [docs/decisions/0023-example-apps.md](docs/decisions/0023-example-apps.md)),
+   release automation.
 
 All of this is milestone `0.1` ([milestones](https://github.com/BalduinLandolt/locksley/milestones)).
 
