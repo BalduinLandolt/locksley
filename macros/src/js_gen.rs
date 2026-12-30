@@ -331,7 +331,7 @@ impl JsGenerator {
                 Some(text)
             }
             NameKind::Quoted => Some(name.to_string()),
-            NameKind::Uncheckable(_) | NameKind::Mixed(_) => None,
+            NameKind::Unlexable(_) | NameKind::Uncheckable(_) | NameKind::Mixed(_) => None,
         }
     }
 

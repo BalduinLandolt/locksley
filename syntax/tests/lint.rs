@@ -423,7 +423,7 @@ fn quoted_checkable_name() {
     silent(
         name,
         &[
-            r#"div."md:flex"."Big"."a_b"."2col" {}"#,
+            r#"div."md:flex"."Big"."_b"."2col"."col-2__element" {}"#,
             r#"div."x-2e" {}"#,
             r#"p # "Legacy" {}"#,
             r#"p "title"="panel" {}"#,
@@ -437,6 +437,8 @@ fn quoted_checkable_name_fixes() {
     let name = "quoted_checkable_name";
     for (source, expected) in [
         (r#"div."panel"[on] {}"#, "div.panel[on] {}"),
+        (r#"div."card__title" {}"#, "div.card__title {}"),
+        (r##"div # "main_nav" {}"##, "div #main_nav {}"),
         (r#"p # "books" {}"#, "p #books {}"),
         (r#"label for=# "x" {}"#, "label for=#x {}"),
         // Without the space these would not lex, or read as one name.
@@ -582,9 +584,13 @@ fn constant_in_class_splice() {
         help("p.(if row.open { class::IS_OPEN } else { class::CLOSED }) {}"),
         "toggle the literal classes: `.is-open[row.open].closed[!row.open]`"
     );
+    assert_eq!(
+        help("p.(if x { class::COL_2··ELEMENT } else { class::CARD··SHUT }) {}"),
+        "toggle the literal classes: `.(class::COL_2··ELEMENT)[x].card__shut[!x]`"
+    );
     assert!(help("p.(if a == b { class::A } else { class::B }) {}").contains(".b[!(a == b)]"));
     assert!(help("p.(if let Some(_) = a { class::A } else { class::B }) {}").contains("state =="));
-    assert!(help("p.(if a { class::X_2E } else { class::B }) {}").contains(r#"."x-2e"[a].b"#));
+    assert!(help("p.(if a { class::X_2E } else { class::B }) {}").contains(".(class::X_2E)[a].b"));
     assert!(
         help("p.(if a { if b { class::A } else { class::B } } else { panic!() }) {}")
             .contains("state ==")

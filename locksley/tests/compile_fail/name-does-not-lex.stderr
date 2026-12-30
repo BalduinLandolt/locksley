@@ -1,0 +1,61 @@
+error: expected at least one digit in exponent
+ --> tests/compile_fail/name-does-not-lex.rs:9:11
+  |
+9 |         m-2e,
+  |           ^^
+
+error: expected at least one digit in exponent
+  --> tests/compile_fail/name-does-not-lex.rs:15:15
+   |
+15 |         p.col-2__element {}
+   |               ^^^^^^^^^^
+
+error: expected at least one digit in exponent
+  --> tests/compile_fail/name-does-not-lex.rs:17:31
+   |
+17 |     let _ = locksley::id!{col-2__element};
+   |                               ^^^^^^^^^^
+
+error: id `col-2__element` is quoted
+       help: it cannot be declared, quoted or not; write `# "col-2__element"` in the template (unchecked)
+ --> tests/compile_fail/name-does-not-lex.rs:6:9
+  |
+6 |         "col-2__element",
+  |         ^^^^^^^^^^^^^^^^
+
+error: id `card-` is quoted
+       help: it cannot be declared, quoted or not; write `# "card-"` in the template (unchecked)
+ --> tests/compile_fail/name-does-not-lex.rs:7:9
+  |
+7 |         "card-",
+  |         ^^^^^^^
+
+error: id `Big_x` is quoted
+       help: ids use a-z, 0-9, `-` and `_` and start with a letter (`#page-title` -> `id::PAGE_TITLE`, `#main_nav` -> `id::MAIN·NAV`)
+       help: it cannot be declared, quoted or not; write `# "Big_x"` in the template (unchecked)
+ --> tests/compile_fail/name-does-not-lex.rs:8:9
+  |
+8 |         "Big_x",
+  |         ^^^^^^^
+
+error: id name `m-2e` does not compile unquoted: Rust reads its part that starts with a digit as a malformed number
+       help: it cannot be declared; write `# "m-2e"` in the template (unchecked)
+ --> tests/compile_fail/name-does-not-lex.rs:9:9
+  |
+9 |         m-2e,
+  |         ^^^^
+
+error: class name `col-2__element` does not compile unquoted: Rust reads its part that starts with a digit as a malformed number
+       help: write `.(class::COL_2··ELEMENT)`, or `."col-2__element"` (unchecked)
+  --> tests/compile_fail/name-does-not-lex.rs:15:11
+   |
+15 |         p.col-2__element {}
+   |           ^^^^^^^^^^^^^^
+
+error: `id!` takes an id family, but `col-2__element` has no hole
+       help: write a fixed id as its constant `id::NAME` (declared with `locksley::ids!`), or `Id::new(..)` for an id built from data
+       help: a family has a hole for each computed part: `id!{task-(id)}`
+  --> tests/compile_fail/name-does-not-lex.rs:17:27
+   |
+17 |     let _ = locksley::id!{col-2__element};
+   |                           ^^^^^^^^^^^^^^

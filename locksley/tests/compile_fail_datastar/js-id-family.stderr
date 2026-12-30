@@ -14,7 +14,7 @@ error: a quoted id is unchecked and has no holes
    |                              ^^^^^^^^^^
 
 error: id family name `Task-(1)` cannot be checked
-       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: id families use a-z, 0-9 and `-` and start with a letter (`#book-(id)`)
        help: write `#task-(1)`
   --> tests/compile_fail_datastar/js-id-family.rs:22:29
    |

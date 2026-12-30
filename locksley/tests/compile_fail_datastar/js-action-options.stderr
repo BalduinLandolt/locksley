@@ -199,7 +199,7 @@ error: write the number without a suffix
    |                                               ^^
 
 error: id name `Edit` cannot be checked
-       help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
+       help: ids use a-z, 0-9, `-` and `_` and start with a letter (`#page-title` -> `id::PAGE_TITLE`, `#main_nav` -> `id::MAIN·NAV`)
        help: for a name outside that rule write `# "Edit"` (unchecked)
   --> tests/compile_fail_datastar/js-action-options.rs:61:39
    |

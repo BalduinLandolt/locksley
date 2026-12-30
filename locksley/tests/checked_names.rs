@@ -12,6 +12,12 @@ mod styles {
     pub(crate) const B: &str = "b";
     pub(crate) const C: &str = "c";
     pub(crate) const X: &str = "x";
+    pub(crate) const CARD_TITLE: &str = "card-title";
+    pub(crate) const CARD__TITLE: &str = "card--title";
+    pub(crate) const CARD·TITLE: &str = "card_title";
+    pub(crate) const CARD··TITLE: &str = "card__title";
+    pub(crate) const CARD··TITLE__ACTIVE: &str = "card__title--active";
+    pub(crate) const COL·2: &str = "col_2";
 }
 
 mod id {
@@ -21,6 +27,7 @@ mod id {
         new-title,
         menu,
         note,
+        main_nav,
     }
 }
 
@@ -37,6 +44,28 @@ fn literal_and_toggled_classes() {
     let active = false;
     let result = html! { div.list-pane.active[active] {} };
     assert_eq!(result.into_string(), r#"<div class="list-pane"></div>"#);
+}
+
+#[test]
+fn names_with_underscores() {
+    let active = true;
+    let result = html! {
+        p.card-title.card--title.card_title.card__title.col_2.card__title--active[active] {}
+    };
+    assert_eq!(
+        result.into_string(),
+        r#"<p class="card-title card--title card_title card__title col_2 card__title--active"></p>"#
+    );
+    assert_eq!(id::MAIN·NAV.to_string(), "main_nav");
+    let result =
+        html! { nav #main_nav aria-labelledby=(#menu #main_nav) {} label for=#main_nav {} };
+    assert_eq!(
+        result.into_string(),
+        concat!(
+            r#"<nav id="main_nav" aria-labelledby="menu main_nav"></nav>"#,
+            r#"<label for="main_nav"></label>"#,
+        )
+    );
 }
 
 #[test]

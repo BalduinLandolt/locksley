@@ -204,6 +204,24 @@ fn parse_entry(
     let text = name.to_string();
     let message = match names::classify(&name) {
         NameKind::Checked(_) => None,
+        NameKind::Unlexable(_) => Some(
+            Diagnostic::spanning(start, end, names::unlexable_message("id", &text)).help(format!(
+                "it cannot be declared; write `{}` in the template (unchecked)",
+                names::quoted("#", &text)
+            )),
+        ),
+        NameKind::Quoted if !names::is_bare(&text) => {
+            let diagnostic = Diagnostic::spanning(start, end, format!("id `{text}` is quoted"));
+            let diagnostic = if names::is_checkable(&text) {
+                diagnostic
+            } else {
+                diagnostic.help(names::ID_RULE_HELP)
+            };
+            Some(diagnostic.help(format!(
+                "it cannot be declared, quoted or not; write `{}` in the template (unchecked)",
+                names::quoted("#", &text)
+            )))
+        }
         NameKind::Quoted => Some(
             Diagnostic::spanning(start, end, format!("id `{text}` is quoted"))
                 .help(format!("declare it unquoted: `{text}`"))
@@ -362,9 +380,9 @@ fn parse_family(
     let repaired = repaired_entry(&trees).filter(|fixed| *fixed != written);
     let rule_help = |diagnostic: Diagnostic, fallback: &str| match &repaired {
         Some(fixed) => diagnostic
-            .help(names::ID_RULE_HELP)
+            .help(names::FAMILY_RULE_HELP)
             .help(format!("write `{fixed}`")),
-        None => diagnostic.help(names::ID_RULE_HELP).help(fallback),
+        None => diagnostic.help(names::FAMILY_RULE_HELP).help(fallback),
     };
 
     let mut segments: Vec<Segment> = Vec::new();
@@ -447,7 +465,7 @@ fn parse_family(
                         "unexpected `{other}` in the id family `{written}`: id names use a-z, \
                          0-9 and `-`"
                     ))
-                    .help(names::ID_RULE_HELP)
+                    .help(names::FAMILY_RULE_HELP)
                     .help("write a family like the id it renders: `user-(i64)-access`"),
                 );
                 return Ok(None);

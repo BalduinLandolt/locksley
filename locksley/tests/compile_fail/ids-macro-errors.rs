@@ -3,6 +3,7 @@ mod id {
     locksley::ids! {
         good,
         Bad_name,
+        _bad,
         "quoted",
         good,
         #[allow(dead_code)]

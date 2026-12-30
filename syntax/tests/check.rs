@@ -48,6 +48,7 @@ fn range(diagnostic: &Diagnostic) -> std::ops::Range<usize> {
 #[test]
 fn checked_quoted_and_spliced_names_are_fine() {
     assert_ok(r#"p.list-pane.h2.a--b.m-2.x[on] #page-title { }"#);
+    assert_ok("p.card_title.card__title--active.col-2__title.a-_b #main_nav { }");
     assert_ok(r#"p."md:flex"."Foo_bar" # "Any Id" { }"#);
     assert_ok("p.(dynamic).{ (a) \"b\" } #(id_value) { }");
     assert_ok("p.@if a { \"x\" } @else { \"y\" } { }");
@@ -59,8 +60,8 @@ fn uncheckable_names_are_errors() {
     assert_eq!(
         diagnostic.help,
         [
-            "checked names use a-z, 0-9 and `-` and start with a letter \
-             (`.list-pane` -> `class::LIST_PANE`)",
+            "checked names use a-z, 0-9, `-` and `_` and start with a letter \
+             (`.list-pane` -> `class::LIST_PANE`, `.card__title` -> `class::CARD··TITLE`)",
             "for a name outside that rule write `.\"Foo_bar\"` (unchecked)",
         ]
     );
@@ -1075,15 +1076,85 @@ fn a_quoted_family_is_an_error() {
 }
 
 #[test]
+fn names_that_do_not_lex_are_quoted() {
+    let diagnostic = assert_one(
+        "p.col-2__element { }",
+        "class name `col-2__element` does not compile unquoted: Rust reads its part that starts \
+         with a digit as a malformed number",
+    );
+    assert_eq!(
+        diagnostic.help,
+        [r#"write `.(class::COL_2··ELEMENT)`, or `."col-2__element"` (unchecked)"#]
+    );
+    let diagnostic = assert_one(
+        "p #m-2e { }",
+        "id name `m-2e` does not compile unquoted: Rust reads its part that starts with a digit \
+         as a malformed number",
+    );
+    assert_eq!(diagnostic.help, [r##"write `# "m-2e"` (unchecked)"##]);
+    let diagnostic = assert_one(
+        r#"p class="card__title col-2__element" { }"#,
+        r#"write classes with `.name`, not `class="..."`"#,
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `.card__title.(class::COL_2··ELEMENT)` (checked against `class::CARD··TITLE`, \
+         `class::COL_2··ELEMENT`)"
+    );
+    let diagnostic = assert_one(
+        r#"p class="m-2 col-2__element" { }"#,
+        r#"write classes with `.name`, not `class="..."`"#,
+    );
+    assert!(
+        diagnostic.help[0].starts_with("write `.m-2 .(class::COL_2··ELEMENT)` "),
+        "{diagnostic:?}"
+    );
+    assert_ok("p.m-2 .(class::COL_2··ELEMENT) { }");
+    let diagnostic = assert_one(
+        r#"p id="col-2__element" { }"#,
+        r#"write ids with `#name`, not `id="..."`"#,
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        r##"or `# "col-2__element"` (unchecked)"##
+    );
+    let diagnostic = assert_one(
+        r#"p class="card-" { }"#,
+        r#"write classes with `.name`, not `class="..."`"#,
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `.(class::CARD_)` (checked against `class::CARD_`)"
+    );
+    let diagnostic = assert_one(
+        r#"label for="col-2__element" { }"#,
+        "`for` takes an id, not a string",
+    );
+    assert!(diagnostic.help[0].contains("`for=#name`"), "{diagnostic:?}");
+    let diagnostic = assert_one(
+        r#"p class="card__title" { }"#,
+        r#"write classes with `.name`, not `class="..."`"#,
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "write `.card__title` (checked against `class::CARD··TITLE`)"
+    );
+}
+
+#[test]
 fn a_family_name_follows_the_naming_rule() {
     let diagnostic = assert_one(
         "div #Task-(1) { }",
         "id family name `Task-(1)` cannot be checked",
     );
     assert_eq!(diagnostic.help.len(), 2);
-    assert_one(
+    let diagnostic = assert_one(
         "div #task_a-(1) { }",
         "id family name `task_a-(1)` cannot be checked",
+    );
+    assert_eq!(
+        diagnostic.help[0],
+        "id families use a-z, 0-9 and `-` and start with a letter (`#book-(id)`)"
     );
     assert_one("div #a:(1) { }", "id family name `a:(1)` cannot be checked");
     assert_one(

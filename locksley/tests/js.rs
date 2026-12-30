@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 mod id {
     locksley::ids! {
         notif-bell,
+        main_nav,
         page-title,
         row-more-(i64),
         user-(i64)-access,
@@ -391,6 +392,7 @@ fn members() {
 
 #[test]
 fn ids() {
+    assert_eq!(text(js! { #main_nav }), r#""main_nav""#);
     assert_eq!(text(js! { #notif-bell }), r#""notif-bell""#);
     assert_eq!(text(js! { # "free id" }), r#""free id""#);
     let computed = Id::new("row-7");
