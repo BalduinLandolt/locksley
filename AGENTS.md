@@ -126,6 +126,8 @@ Every rule with its error: [Coming from Maud](book/src/reference/coming-from-mau
   (`fmt/src/layout.rs`), never weaken the check; add the case to `fmt/tests/rules.rs`.
 - A rule lives in one place (naming rule, attribute tables, the Datastar table, the `js!`
   grammar); see ARCHITECTURE.md "Invariants" before adding a second copy.
+- Weigh complexity: a design answers the questions of
+  [0019](docs/decisions/0019-complexity.md) before it is built.
 - Comments: no `TODO`/`FIXME`, no commented-out code, no change history ("now",
   "previously", "added"). Comments say what the code cannot: an external constraint,
   an invariant, a keep-in-sync note. `just check-comments` enforces the mechanical part.

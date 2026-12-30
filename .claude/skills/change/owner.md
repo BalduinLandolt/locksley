@@ -15,7 +15,8 @@ user; you talk to the orchestrator (SendMessage to `main`).
 
 On resume, read the plan's `Status:` line and `git log --oneline origin/main..HEAD`, and
 continue where they say. Fast path (no plan file): fix, `just check-all`, one reviewer
-round as in review.md, commit with a Conventional Commit subject, return.
+round as in review.md, commit with a Conventional Commit subject, return, naming any "yes" to
+[0019](../../../docs/decisions/0019-complexity.md).
 
 ## The plan file
 

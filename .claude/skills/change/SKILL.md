@@ -83,8 +83,8 @@ The prompt holds:
   no defensible call can be made without them: a public API trade-off with no clear
   winner, a change of scope. Tell the owner it waits on the user.
 - **The plan report.** When an owner reports its plan (it has pushed the branch), give
-  the user the calls it made on the plan's questions, one line each, with a link to the
-  plan on GitHub. This is for an early veto; work continues.
+  the user the calls it made on the plan's questions and the plan's "Complexity" lines,
+  one line each, with a link to the plan on GitHub. This is for an early veto; work continues.
 - **An owner that goes quiet** is not assumed to be running. Check its transcript's
   mtime (the `.output` path is a symlink; `stat -c %Y` on the resolved target),
   `git -C <worktree> status` and `log`, the plan's `Status:`, and whether its commands
