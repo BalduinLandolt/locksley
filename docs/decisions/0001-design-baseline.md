@@ -1,6 +1,7 @@
 # 0001. Design baseline
 
-Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created; amended
+2026-12-30)
 
 ## Context
 
@@ -24,7 +25,8 @@ checks ends up with test-time tables and noisy constant splices
 - Agent friendliness is a design goal. Habits from Maud that would pass unchecked
   (`.(class::X)`, string-literal Datastar values) are errors with the fix. Every error
   names the problem, the valid options and an example. Checks surface in `cargo check`
-  and rust-analyzer, not only in tests. One form per thing.
+  and rust-analyzer, not only in tests. One form per thing; a new check that enforces only
+  the preferred form is a lint ([0019](0019-complexity.md), question 2).
 - Strict HTML (element and attribute names against the spec) lives only in the CLI
   (`locksley check --strict-html`). The macro has no strict-HTML mode and no config.
 - Not doing: angle-bracket (JSX-like) syntax, control flow as components (`<Show>`,

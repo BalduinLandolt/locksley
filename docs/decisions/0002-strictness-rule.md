@@ -1,6 +1,7 @@
 # 0002. Strict about names, permissive about values
 
-Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created; amended 2026-12-28)
+Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created; amended
+2026-12-28, 2026-12-30)
 
 ## Context
 
@@ -24,6 +25,8 @@ leave applications that want them without a way to opt in.
 - A new strictness about values is a lint first. The exception is a place where any string
   runs as code: event handler attributes ([0011](0011-value-checks.md)), `script` and `style`
   ([0015](0015-raw-text.md)).
+- A new check that rejects only a spelling, in a template that would render correctly, is a lint
+  unless there is a reason against it ([0019](0019-complexity.md), question 2).
 
 ## Consequences
 

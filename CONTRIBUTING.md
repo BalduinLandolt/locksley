@@ -118,6 +118,10 @@ Larger work follows three layers:
    commit moves the plan's decisions to `docs/decisions/`, updates the book and
    ARCHITECTURE.md, and deletes the plan.
 
+Before a milestone closes, the maintainer starts a sweep over the existing features for what
+no longer pays for its complexity; findings become issues
+([0019](docs/decisions/0019-complexity.md)).
+
 Finding an old plan:
 
 ```sh

@@ -20,9 +20,9 @@ the first missing one.
 1. A final review over the whole branch (`git diff origin/main...HEAD`), as in
    review.md.
 2. Tidy the decision log: one numbered line per decision, what was decided and why,
-   grouped by commit, including rejected review findings and accepted nits. Mark the
-   ones that change what a template author sees (an error message, a rendered form, an
-   accepted or rejected template).
+   the "Complexity" lines first, then grouped by commit, including rejected review
+   findings and accepted nits. Mark the ones that change what a template author sees (an
+   error message, a rendered form, an accepted or rejected template).
 3. Set `Status: decisions`, commit (fixup to the plan commit), push, and return to the
    orchestrator with the log, the marked items first. A veto resumes you: implement the
    alternative (this file and review.md for that change), update the log line with
