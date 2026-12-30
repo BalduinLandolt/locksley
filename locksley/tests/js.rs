@@ -507,6 +507,25 @@ fn backend_actions() {
         r#"@patch("/x")"#
     );
     assert_eq!(
+        text(js! { @get(Plain("/x"), signals = [$title]) }),
+        r#"@get("/x", {filterSignals: {include: /^(title)(\.|$)/}})"#
+    );
+    assert_eq!(
+        text(js! { @get(Plain("/x"), signals = []) }),
+        r#"@get("/x", {filterSignals: {include: /^$/}})"#
+    );
+    let count = signal::count;
+    assert_eq!(
+        text(js! { @get(Plain("/x"), signals = [$title, $(count)], retry = never) }),
+        r#"@get("/x", {filterSignals: {include: /^(title|count)(\.|$)/}, retry: "never"})"#
+    );
+    // Datastar's default `exclude` would drop a listed local signal.
+    let local = locksley::js::Signal::<locksley::js::Bool>::new("_draft");
+    assert_eq!(
+        text(js! { @get(Plain("/x"), signals = [$title, $(local)]) }),
+        r#"@get("/x", {filterSignals: {include: /^(title|_draft)(\.|$)/, exclude: /\._/}})"#
+    );
+    assert_eq!(
         text(js! { @query(Plain("/x"), payload = { q: $title }) }),
         r#"@query("/x", {payload: {"q": $title}})"#
     );

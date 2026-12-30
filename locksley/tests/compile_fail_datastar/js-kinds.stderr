@@ -77,7 +77,7 @@ error[E0277]: js!: the branches of `? :` have different kinds, `locksley::js::St
    |                         required by a bound introduced by this call
    |
    = help: the trait `Branch<locksley::js::Str>` is not implemented for `Num`
-   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; in a `payload`, `json(..)` stands before `null`
 help: `Num` implements trait `Branch<A>`
   --> src/js.rs
    |

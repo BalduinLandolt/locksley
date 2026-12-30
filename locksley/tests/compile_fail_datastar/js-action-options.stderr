@@ -1,209 +1,265 @@
 error: `@post` has no option `contentType`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none|[$name]`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:19:31
    |
 19 |     let _ = js! { @post(Save, contentType = "form") };
    |                               ^^^^^^^^^^^
 
 error: `@post` has no option `from`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none|[$name]`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:20:31
    |
 20 |     let _ = js! { @post(Save, from) };
    |                               ^^^^
 
 error: expected an option of `@post` after `,`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none|[$name]`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:22:31
    |
 22 |     let _ = js! { @post(Save, { retry: "never" }) };
    |                               ^^^^^^^^^^^^^^^^^^
 
 error: expected an option of `@post` after `,`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none|[$name]`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:24:24
    |
 24 |     let _ = js! { @post(Save,) };
    |                        ^^^^^^^
 
-error: `@post` takes `signals = all` or `signals = none`
-       help: `all` sends every signal (Datastar's default), `none` sends none
+error: `@post` takes `signals = all`, `none` or a list `[$name]`
+       help: `all` sends every signal but the local ones, `$_name` (Datastar's default), `none` sends none, a list `signals = [$name]` sends the signals in it
   --> tests/compile_fail_datastar/js-action-options.rs:26:31
    |
 26 |     let _ = js! { @post(Save, signals = some) };
    |                               ^^^^^^^^^^^^^^
 
-error: `@post` takes `form` or `form = #id`
-       help: `form` sends the form around the element, `form = #id` the form with that id
+error: `@post` takes `signals = all`, `none` or a list `[$name]`
+       help: `all` sends every signal but the local ones, `$_name` (Datastar's default), `none` sends none, a list `signals = [$name]` sends the signals in it
   --> tests/compile_fail_datastar/js-action-options.rs:27:31
    |
-27 |     let _ = js! { @post(Save, form = "#edit") };
+27 |     let _ = js! { @post(Save, signals = $q) };
+   |                               ^^^^^^^^^^^^
+
+error: `@post` has no option `signal`
+       help: the options are `signals = all|none|[$name]`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+  --> tests/compile_fail_datastar/js-action-options.rs:28:31
+   |
+28 |     let _ = js! { @post(Save, signal = [$q]) };
+   |                               ^^^^^^
+
+error: expected a signal in the list
+       help: write `signals = [$name, $other]`
+  --> tests/compile_fail_datastar/js-action-options.rs:29:42
+   |
+29 |     let _ = js! { @post(Save, signals = ["q"]) };
+   |                                          ^^^
+
+error: `@post` takes `form` or `form = #id`
+       help: `form` sends the form around the element, `form = #id` the form with that id
+  --> tests/compile_fail_datastar/js-action-options.rs:31:31
+   |
+31 |     let _ = js! { @post(Save, form = "#edit") };
    |                               ^^^^^^^^^^^^^^
 
 error: `@post` takes `retry = auto`, `error`, `always` or `never`
        help: `auto` (Datastar's default) repeats a request after a network error, `error` also after a 4xx or 5xx answer, `always` after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after an empty 200)
-  --> tests/compile_fail_datastar/js-action-options.rs:28:31
+  --> tests/compile_fail_datastar/js-action-options.rs:32:31
    |
-28 |     let _ = js! { @post(Save, retry = sometimes) };
+32 |     let _ = js! { @post(Save, retry = sometimes) };
    |                               ^^^^^^^^^^^^^^^^^
 
 error: `@post` takes `retry = auto`, `error`, `always` or `never`
        help: `auto` (Datastar's default) repeats a request after a network error, `error` also after a 4xx or 5xx answer, `always` after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after an empty 200)
-  --> tests/compile_fail_datastar/js-action-options.rs:29:31
+  --> tests/compile_fail_datastar/js-action-options.rs:33:31
    |
-29 |     let _ = js! { @post(Save, retry = "never") };
+33 |     let _ = js! { @post(Save, retry = "never") };
    |                               ^^^^^^^^^^^^^^^
 
 error: `@post` takes `retry = auto`, `error`, `always` or `never`
        help: `auto` (Datastar's default) repeats a request after a network error, `error` also after a 4xx or 5xx answer, `always` after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after an empty 200)
-  --> tests/compile_fail_datastar/js-action-options.rs:30:31
+  --> tests/compile_fail_datastar/js-action-options.rs:34:31
    |
-30 |     let _ = js! { @post(Save, retry) };
+34 |     let _ = js! { @post(Save, retry) };
    |                               ^^^^^
 
 error: unexpected end of input, expected a value
        help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
-  --> tests/compile_fail_datastar/js-action-options.rs:31:37
+  --> tests/compile_fail_datastar/js-action-options.rs:35:37
    |
-31 |     let _ = js! { @post(Save, form =) };
+35 |     let _ = js! { @post(Save, form =) };
    |                                     ^
 
 error: `@post` sends signals, a form or a payload, only one of them
        help: with `form`, Datastar sends the form's fields and no signals; `payload` takes the place of the signals
-  --> tests/compile_fail_datastar/js-action-options.rs:33:37
+  --> tests/compile_fail_datastar/js-action-options.rs:37:37
    |
-33 |     let _ = js! { @post(Save, form, signals = none) };
+37 |     let _ = js! { @post(Save, form, signals = none) };
    |                                     ^^^^^^^^^^^^^^
 
 error: `retry` is given twice
-  --> tests/compile_fail_datastar/js-action-options.rs:34:46
+  --> tests/compile_fail_datastar/js-action-options.rs:38:46
    |
-34 |     let _ = js! { @post(Save, retry = never, retry = never) };
+38 |     let _ = js! { @post(Save, retry = never, retry = never) };
    |                                              ^^^^^
 
 error: unexpected token in `@post(..)`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
-  --> tests/compile_fail_datastar/js-action-options.rs:36:36
+       help: the options are `signals = all|none|[$name]`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+  --> tests/compile_fail_datastar/js-action-options.rs:40:36
    |
-36 |     let _ = js! { @post(Save, form retry = never) };
+40 |     let _ = js! { @post(Save, form retry = never) };
    |                                    ^^^^^
 
 error: `@get` states which signals it sends
        help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
+       help: or send some signals: `@get(Route, signals = [$q])`
        help: or send a form's fields and no signals: `@get(Route, form)`
-       help: or send only some values: `@get(Route, payload = { q: $q })`
+       help: or send other values: `@get(Route, payload = { q: $q })`
        help: Datastar puts a GET's signals into the query string, which ends up in server and proxy access logs
-  --> tests/compile_fail_datastar/js-action-options.rs:38:20
+  --> tests/compile_fail_datastar/js-action-options.rs:42:20
    |
-38 |     let _ = js! { @get(Save, retry = never) };
+42 |     let _ = js! { @get(Save, retry = never) };
    |                    ^^^
 
 error: `openWhenHidden` takes a `Bool`, not `null`
        help: leave the option out for Datastar's default
-  --> tests/compile_fail_datastar/js-action-options.rs:40:31
+  --> tests/compile_fail_datastar/js-action-options.rs:44:31
    |
-40 |     let _ = js! { @post(Save, openWhenHidden = null) };
+44 |     let _ = js! { @post(Save, openWhenHidden = null) };
    |                               ^^^^^^^^^^^^^^^^^^^^^
 
 error: `retryMaxCount` takes a number, not `null`
        help: leave the option out for Datastar's default
-  --> tests/compile_fail_datastar/js-action-options.rs:41:31
+  --> tests/compile_fail_datastar/js-action-options.rs:45:31
    |
-41 |     let _ = js! { @post(Save, retryMaxCount = null) };
+45 |     let _ = js! { @post(Save, retryMaxCount = null) };
    |                               ^^^^^^^^^^^^^^^^^^^^
 
 error: `retryInterval` needs a value
        help: write `retryInterval = 500`
-  --> tests/compile_fail_datastar/js-action-options.rs:42:31
+  --> tests/compile_fail_datastar/js-action-options.rs:46:31
    |
-42 |     let _ = js! { @post(Save, retryInterval) };
+46 |     let _ = js! { @post(Save, retryInterval) };
    |                               ^^^^^^^^^^^^^
 
 error: `@post` takes `requestCancellation = auto`, `cleanup` or `disabled`
        help: `auto` (Datastar's default) aborts a running request with the same action and URL, `cleanup` also aborts when the element goes away or its attribute sends another request with the same action, `disabled` aborts nothing
-  --> tests/compile_fail_datastar/js-action-options.rs:43:31
+  --> tests/compile_fail_datastar/js-action-options.rs:47:31
    |
-43 |     let _ = js! { @post(Save, requestCancellation = "cleanup") };
+47 |     let _ = js! { @post(Save, requestCancellation = "cleanup") };
    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `openWhenHidden` needs a value
        help: write `openWhenHidden = true`
-  --> tests/compile_fail_datastar/js-action-options.rs:44:31
+  --> tests/compile_fail_datastar/js-action-options.rs:48:31
    |
-44 |     let _ = js! { @post(Save, openWhenHidden) };
+48 |     let _ = js! { @post(Save, openWhenHidden) };
    |                               ^^^^^^^^^^^^^^
 
 error: `@post` takes `requestCancellation = auto`, `cleanup` or `disabled`
        help: `auto` (Datastar's default) aborts a running request with the same action and URL, `cleanup` also aborts when the element goes away or its attribute sends another request with the same action, `disabled` aborts nothing
-  --> tests/compile_fail_datastar/js-action-options.rs:45:31
+  --> tests/compile_fail_datastar/js-action-options.rs:49:31
    |
-45 |     let _ = js! { @post(Save, requestCancellation) };
+49 |     let _ = js! { @post(Save, requestCancellation) };
    |                               ^^^^^^^^^^^^^^^^^^^
 
 error: `*` is not part of `js!`
        help: `js!` has signals, literals, `==` `!=` `<` `>` `<=` `>=`, `&&` `||` `!`, `? :`, `if`, assignments, `evt.*`, `el.*`, actions and Rust values
        help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
        help: or compute in Rust and splice the result: `(a - b)`
-  --> tests/compile_fail_datastar/js-action-options.rs:46:52
+  --> tests/compile_fail_datastar/js-action-options.rs:50:52
    |
-46 |     let _ = js! { @post(Save, retryInterval = 1000 * 2) };
+50 |     let _ = js! { @post(Save, retryInterval = 1000 * 2) };
    |                                                    ^
 
 error: `retryInterval` does nothing with `retry = never`
        help: leave out `retryInterval`, or `retry = never`
-  --> tests/compile_fail_datastar/js-action-options.rs:48:31
+  --> tests/compile_fail_datastar/js-action-options.rs:52:31
    |
-48 |     let _ = js! { @post(Save, retryInterval = 500, retryMaxCount = 3, retry = never) };
+52 |     let _ = js! { @post(Save, retryInterval = 500, retryMaxCount = 3, retry = never) };
    |                               ^^^^^^^^^^^^^
 
 error: `retryMaxCount` does nothing with `retry = never`
        help: leave out `retryMaxCount`, or `retry = never`
-  --> tests/compile_fail_datastar/js-action-options.rs:48:52
+  --> tests/compile_fail_datastar/js-action-options.rs:52:52
    |
-48 |     let _ = js! { @post(Save, retryInterval = 500, retryMaxCount = 3, retry = never) };
+52 |     let _ = js! { @post(Save, retryInterval = 500, retryMaxCount = 3, retry = never) };
    |                                                    ^^^^^^^^^^^^^
 
 error: write the number without a suffix
        help: the time is in milliseconds: `2_000` is two seconds
-  --> tests/compile_fail_datastar/js-action-options.rs:53:46
+  --> tests/compile_fail_datastar/js-action-options.rs:57:46
    |
-53 |     let _ = js! { @post(Save, retryMaxWait = 2s) };
+57 |     let _ = js! { @post(Save, retryMaxWait = 2s) };
    |                                              ^^
+
+error: write the number without a suffix
+  --> tests/compile_fail_datastar/js-action-options.rs:58:47
+   |
+58 |     let _ = js! { @post(Save, retryMaxCount = 5s) };
+   |                                               ^^
 
 error: id name `Edit` cannot be checked
        help: ids use a-z, 0-9 and `-` and start with a letter (`#page-title` -> `id::PAGE_TITLE`)
        help: for a name outside that rule write `# "Edit"` (unchecked)
-  --> tests/compile_fail_datastar/js-action-options.rs:56:39
+  --> tests/compile_fail_datastar/js-action-options.rs:61:39
    |
-56 |     let _ = js! { @post(Save, form = #Edit) };
+61 |     let _ = js! { @post(Save, form = #Edit) };
    |                                       ^^^^
 
 error: a hole holds a value: write an expression in the parentheses
        help: write `#row-(id)`
-  --> tests/compile_fail_datastar/js-action-options.rs:57:43
+  --> tests/compile_fail_datastar/js-action-options.rs:62:43
    |
-57 |     let _ = js! { @post(Save, form = #row-()) };
+62 |     let _ = js! { @post(Save, form = #row-()) };
    |                                           ^^
 
 error[E0425]: cannot find value `EDTI` in module `id`
-  --> tests/compile_fail_datastar/js-action-options.rs:55:39
+  --> tests/compile_fail_datastar/js-action-options.rs:60:39
    |
  4 |     locksley::ids! { edit, row-(u32) }
    |                      ---- similarly named constant `EDIT` defined here
 ...
-55 |     let _ = js! { @post(Save, form = #edti) };
+60 |     let _ = js! { @post(Save, form = #edti) };
    |                                       ^^^^
    |
 help: a constant with a similar name exists
    |
-55 -     let _ = js! { @post(Save, form = #edti) };
-55 +     let _ = js! { @post(Save, form = #EDIT) };
+60 -     let _ = js! { @post(Save, form = #edti) };
+60 +     let _ = js! { @post(Save, form = #EDIT) };
    |
 
-error[E0277]: js!: `openWhenHidden` takes a `Bool`, not `Num`
-  --> tests/compile_fail_datastar/js-action-options.rs:50:48
+error[E0277]: js!: `$(..)` takes a `Signal`, not `Save`
+  --> tests/compile_fail_datastar/js-action-options.rs:30:44
    |
-50 |     let _ = js! { @post(Save, openWhenHidden = 1) };
+30 |     let _ = js! { @post(Save, signals = [$(Save)]) };
+   |                                          - ^^^^ not a `Signal`
+   |                                          |
+   |                                          required by a bound introduced by this call
+   |
+help: the trait `AsSignal` is not implemented for `Save`
+  --> tests/compile_fail_datastar/js-action-options.rs:7:1
+   |
+ 7 | struct Save;
+   | ^^^^^^^^^^^
+   = note: signals come from `derive(Signals)`; `$name` refers to `signal::name`
+help: the following other types implement trait `AsSignal`
+  --> src/js.rs
+   |
+   | impl<K: Kind> AsSignal for Signal<K> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Signal<K>`
+...
+   | impl<T: AsSignal + ?Sized> AsSignal for &T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `locksley::js::signal_name`
+  --> src/js.rs
+   |
+   | pub fn signal_name<S: AsSignal + ?Sized>(signal: &S) -> SignalName {
+   |                       ^^^^^^^^ required by this bound in `signal_name`
+
+error[E0277]: js!: `openWhenHidden` takes a `Bool`, not `Num`
+  --> tests/compile_fail_datastar/js-action-options.rs:54:48
+   |
+54 |     let _ = js! { @post(Save, openWhenHidden = 1) };
    |                    ----                        ^ a `Num` value
    |                    |
    |                    required by a bound introduced by this call
@@ -223,9 +279,9 @@ note: required by a bound in `locksley::js::Options::open_when_hidden`
    |                                ^^^^^^^^^^ required by this bound in `Options::open_when_hidden`
 
 error[E0277]: js!: `openWhenHidden` takes a `Bool`, not `Stmts`
-  --> tests/compile_fail_datastar/js-action-options.rs:51:49
+  --> tests/compile_fail_datastar/js-action-options.rs:55:49
    |
-51 |     let _ = js! { @post(Save, openWhenHidden = @post(Save)) };
+55 |     let _ = js! { @post(Save, openWhenHidden = @post(Save)) };
    |                    ----                         ^^^^ a `Stmts` value
    |                    |
    |                    required by a bound introduced by this call
@@ -245,9 +301,9 @@ note: required by a bound in `locksley::js::Options::open_when_hidden`
    |                                ^^^^^^^^^^ required by this bound in `Options::open_when_hidden`
 
 error[E0277]: js!: `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount` take a number, not `locksley::js::Str`
-  --> tests/compile_fail_datastar/js-action-options.rs:52:47
+  --> tests/compile_fail_datastar/js-action-options.rs:56:47
    |
-52 |     let _ = js! { @post(Save, retryInterval = "2s") };
+56 |     let _ = js! { @post(Save, retryInterval = "2s") };
    |                    ----                       ^^^^ a `locksley::js::Str` value
    |                    |
    |                    required by a bound introduced by this call
@@ -268,9 +324,9 @@ note: required by a bound in `locksley::js::Options::retry_interval`
    |                              ^^^^^^^^^ required by this bound in `Options::retry_interval`
 
 error[E0308]: mismatched types
-  --> tests/compile_fail_datastar/js-action-options.rs:58:44
+  --> tests/compile_fail_datastar/js-action-options.rs:63:44
    |
-58 |     let _ = js! { @post(Save, form = #row-("x")) };
+63 |     let _ = js! { @post(Save, form = #row-("x")) };
    |                                       ---  ^^^ expected `u32`, found `&str`
    |                                       |
    |                                       arguments to this function are incorrect

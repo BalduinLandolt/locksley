@@ -575,6 +575,9 @@ fn js_block(depth: u32) -> Part {
     };
     let object = fields(either![3 => value.clone(), 1 => fields(value.clone())]);
     let option = either![
+        fixed(&[
+            "signals", "=", "[", "$", "title", ",", "$", "(", "count", ")", "]"
+        ]),
         fixed(&["signals", "=", "none"]),
         fixed(&["signals", "=", "all"]),
         fixed(&["retry", "=", "never"]),
