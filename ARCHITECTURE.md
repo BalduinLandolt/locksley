@@ -232,6 +232,11 @@ Where to change X:
   written bytes; with `strict-values` a typed route, `js::Route`, only; `look_through` finds the route
   behind one or two references, for `js!`'s backend actions too) and `srcdoc`
   (rendered like an element body, then escaped once more by `srcdoc_end`) differ.
+- A splice in an element body and in `srcdoc` goes through `macro_private::render_to!`: Locksley's
+  `ToHtml`, then Maud's (feature `maud`), then `Display`, picked by method resolution on
+  `RenderSplice` ([0025](docs/decisions/0025-maud-to-html.md)). The template's expression is in
+  the scope of the macro's `use`, so that `use` names nothing (`as _`): a name would shadow the
+  app's. `locksley/tests/app_names.rs` pins it.
 - Directly in `script` and `style` (`names::TextContext`, followed by the check and by
   codegen) a splice goes through `macro_private::raw_text` (bound `RawTextValue`: no strings,
   no app types), and a literal is written as it is after the check (escaped in `svg` and

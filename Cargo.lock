@@ -431,6 +431,7 @@ dependencies = [
  "axum-extra",
  "locksley",
  "locksley-syntax",
+ "maud",
  "percent-encoding",
  "serde",
  "syn 3.0.10",

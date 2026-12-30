@@ -13,7 +13,7 @@ rust-version.workspace = true
 strict-values = ["locksley/strict-values"]
 
 [dependencies]
-locksley = { path = "../locksley", features = ["axum", "datastar"] }
+locksley = { path = "../locksley", features = ["axum", "datastar", "maud"] }
 
 [dev-dependencies]
 # The lint registry and the lints, for `tests/sync.rs`.
@@ -25,6 +25,8 @@ axum-extra = { version = "0.12.6", default-features = false, features = ["typed-
 serde = { version = "1.0.230", features = ["derive"] }
 # Text in a path segment (the how-to on routes).
 percent-encoding = "2.3.2"
+# The example of the `maud` bridge.
+maud = { version = "0.28.0", default-features = false }
 
 [lints]
 workspace = true
