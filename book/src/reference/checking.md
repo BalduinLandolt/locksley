@@ -2,7 +2,8 @@
 
 ```text
 locksley check [--config FILE] [--datastar | --no-datastar] [--format text|json]
-               [--fix] [-W LINT] [-A LINT] [-D LINT] [-D warnings] [PATH...]
+               [--strict-html] [--fix] [-W LINT] [-A LINT] [-D LINT] [-D warnings]
+               [PATH...]
 ```
 
 Reports what the macros reject and what the lints find in the `html!`, `html_lazy!`, `js!`
@@ -38,6 +39,8 @@ into an error.
 datastar = true
 # The line width of `locksley fmt`.
 max_width = 100
+# Unknown elements and attributes are errors.
+strict_html = true
 
 [lints]
 polling = "allow"
@@ -46,6 +49,26 @@ class_alias = "warn"
 
 `datastar` has to match the cargo feature; `--datastar` and `--no-datastar` override it. An
 unknown key, lint or level is an error, also for `locksley fmt`.
+
+## Unknown elements and attributes
+
+`strict_html = true`, or `--strict-html` for one run, reports names that HTML and SVG do not
+have, and attributes that the element does not take:
+
+```text
+error[unknown_element_or_attribute]: `label` has no attribute `fro`
+```
+
+- It is the lint `unknown_element_or_attribute`: the key sets it to `deny`, and `[lints]` can
+  lower it. The flag counts as `-D unknown_element_or_attribute` in its place among the flags.
+- Known are the names of the HTML Standard, SVG 2 and WAI-ARIA 1.2, obsolete ones included.
+  The case of letters does not matter.
+- Not checked: the attributes of custom elements (`my-icon`), everything in `math`, names in
+  quotes, and `data-*`, which the Datastar rules check.
+- In an `svg` the names are those of SVG. The root of a template can stand in an `svg` or not,
+  so names of both are accepted there. A template whose root is a part of a `math` is reported
+  and needs a comment that allows it.
+- For an attribute that only a browser defines (`webkitdirectory`), write the name in quotes.
 
 ## Allowing a finding
 
@@ -84,3 +107,36 @@ step by step. The `use` has to name `maud`, stand in the same module or block or
 around it (a module around it counts through `use super::*`), have no `#[cfg(..)]`, and
 be the only import of that name there. Where Maud's macro comes in another way (a
 re-export, `#[macro_use]`), or inside a template of Locksley's, write `maud::html!`.
+
+## Listing names
+
+```text
+locksley list [classes] [ids] [signals] [datastar] [--format text|json]
+              [--config FILE] [--datastar | --no-datastar] [PATH...]
+```
+
+Lists the names in the templates, `js!` and `ids!` of the files: literal classes, ids and id
+families, signals with their kinds, and Datastar attributes. Without a kind it lists all;
+signals and Datastar attributes need `datastar`, as in `locksley check`.
+
+```text
+class     book-list            3 uses  src/views.rs:40:17
+id        book-(i64)           1 use   declared src/ids.rs:14:5
+signal    $_open: Bool, local  1 use   declared src/signals.rs:9:5
+datastar  data-on:click        2 uses  src/views.rs:41:9
+```
+
+The place is that of the first declaration, or of the first use if there is none.
+
+- A name with 0 uses can be in use. Uses in Rust code (`id::X`, `id!{ .. }`), in
+  `macro_rules!`, in strings and in the values of `class=..` and `id=..`, for example, are not
+  counted.
+- `--format json` writes one object per name and line: `kind`, `name`, `declared` (for ids and
+  signals) and `uses`, both with every place (`file`, `line`, `column`), and `uses_complete`,
+  which is false because of the uses that are not counted. A signal's declaration also has
+  `struct`, `type`, `signal_kind`, `server` and `local`; a Datastar attribute has `plugin`,
+  `key` and `modifiers`.
+- A signal's kind is `unknown` where its type is an alias or another path that `list` cannot
+  read.
+- Exit status: 0, or 2 if names can be missing (bad arguments or configuration, files that
+  cannot be read or parsed, syntax errors in a template). What could be read is still listed.

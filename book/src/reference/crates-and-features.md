@@ -8,7 +8,7 @@
 | `locksley-macros` | `html!`, `html_lazy!`, `ids!`, `id!`, `js!`, `js_stubs!`, `derive(Signals)`: proc macros and code generation |
 | `locksley-syntax` | the parser with recovery, AST, diagnostics, lossless printer, `check`, the Datastar table, the `js!` grammar |
 | `locksley-fmt` | the formatter library |
-| `locksley-cli` | the `locksley` binary: [`fmt`](formatting.md) and [`check`](checking.md) (`list` and `migrate` are not implemented yet) |
+| `locksley-cli` | the `locksley` binary: [`fmt`](formatting.md), [`check`](checking.md) and [`list`](checking.md#listing-names) (`migrate` is not implemented yet) |
 
 An app depends on `locksley` only. Dependencies point one way: `locksley-cli` uses
 `locksley-fmt`, `locksley-fmt` and `locksley-macros` use `locksley-syntax`, and

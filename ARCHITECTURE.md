@@ -86,7 +86,9 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
 - `cli/src/analyze.rs`: everything found in one file, in file offsets; `items.rs`: what `syn`
   says about the Rust code around a macro (scopes, `local_signal_deserialized`); `config.rs`:
   `locksley.toml`; `check.rs`: levels and exit status; `report.rs`: text and JSON; `fix.rs`:
-  `--fix`.
+  `--fix`; `html.rs`, `html/*.txt`: the lint `unknown_element_or_attribute` and its tables of
+  HTML, SVG and ARIA names; `list.rs`: `locksley list`; `elements.rs`: the walk over the
+  elements of a template that both use.
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check;
   `joins.rs`: the glued tokens that only rustc's lexer rejects; `comments.rs`: what
   whitespace and a comment are.
@@ -121,10 +123,13 @@ Where to change X:
   `locksley/tests/compile_fail*/`, a case in `syntax/tests/check.rs`.
 - **A lint:** a row in `syntax/src/lint/registry.rs` (its examples are tested), the rule in
   `template.rs`, `canonical.rs` or `ids.rs` (in `cli/src/items.rs` for a Rust item), cases in
-  `syntax/tests/lint.rs`. With a fix: `.fixable()` in the row; `cli/tests/check.rs` fixes the
-  example. Then `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-book-tests lint_reference`
+  `syntax/tests/lint.rs`. A lint that only the CLI runs has `.cli_only()` in the row and its
+  cases in `cli/tests/check.rs`. With a fix: `.fixable()` in the row; `cli/tests/check.rs` fixes
+  the example. Then `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-book-tests lint_reference`
   writes the book's chapter "Lints". If "Coming from Maud" has a row for the rule, mark it
   **lint**.
+- **An HTML, SVG or ARIA name:** a line in `cli/src/html/*.txt`, with its source if the
+  packages that the header names do not have it.
 - **An id-reference, event handler or URL attribute:** the tables in `syntax/src/names.rs`.
 
 ## Invariants
@@ -148,6 +153,10 @@ Where to change X:
   `cli/src/items.rs`), never in `check`, and a rule about spelling or values starts as a lint
   ([0021](docs/decisions/0021-cli-check.md)). A lint that guesses prefers a miss to a false
   report.
+- `locksley list` says when a name can be missing (exit status 2) and that its counts can be
+  too low ([0026](docs/decisions/0026-cli-list-and-strict-html.md)). The kinds of the signal
+  types in `cli/src/items.rs` are a copy of the impls of `SignalType`; `cli/tests/list.rs`
+  compares them.
 - `check --fix` never loses a comment or a token, never adds an error that `check`
   sees, and is done when
   a second run changes nothing (`cli/tests/check.rs`).

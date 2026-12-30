@@ -2,7 +2,8 @@
 
 The `locksley` command line tool for [Locksley](https://github.com/BalduinLandolt/locksley)
 templates. `locksley fmt` formats the templates in Rust sources; `locksley check` reports
-errors and lints in them and fixes some (`--fix`).
+errors and lints in them and fixes some (`--fix`); `locksley list` lists their classes, ids,
+signals and Datastar attributes.
 
 ```sh
 cargo install locksley-cli
@@ -10,6 +11,8 @@ locksley fmt src
 locksley fmt --check src
 locksley check -D warnings src
 locksley check --fix src
+locksley check --strict-html src
+locksley list ids src
 ```
 
 Licensed under MIT or Apache-2.0, at your option. Locksley is derived from
