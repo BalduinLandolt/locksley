@@ -18,11 +18,16 @@ pub struct Fix {
 impl Fix {
     /// The replacement of `range` in `source`, so that the text still lexes next to what
     /// follows it: `panel` directly before `#` would be a reserved prefix, a word directly
-    /// after a string its suffix, and the `1.` of `mt-1."x"` a float. `None` when a comment
-    /// would be lost, or when the replacement ends in a line comment, which would swallow
-    /// what follows.
+    /// after a string its suffix, and the `1.` of `mt-1."x"` a float.
+    ///
+    /// `None` when a comment or the suffix of a string literal (`"panel"hidden`, a compile
+    /// error) would be lost, or when the replacement ends in a line comment, which would
+    /// swallow what follows.
     pub(crate) fn new(source: &str, range: Range<usize>, replacement: String) -> Option<Self> {
-        if comments(&source[range.clone()])? != comments(&replacement)? {
+        let replaced = &source[range.clone()];
+        if comments(replaced)? != comments(&replacement)?
+            || suffixes(replaced.parse().ok()?) != suffixes(replacement.parse().ok()?)
+        {
             return None;
         }
         let with_more: TokenStream = format!("{replacement} more").parse().ok()?;
@@ -50,6 +55,21 @@ impl Fix {
     }
 }
 
+/// The number of string literals with a suffix in `tokens`.
+fn suffixes(tokens: TokenStream) -> usize {
+    tokens
+        .into_iter()
+        .map(|token| match token {
+            TokenTree::Group(group) => suffixes(group.stream()),
+            TokenTree::Literal(literal) => match syn::Lit::new(literal) {
+                syn::Lit::Str(string) => usize::from(!string.suffix().is_empty()),
+                _ => 0,
+            },
+            _ => 0,
+        })
+        .sum()
+}
+
 /// An error found while parsing or checking a template.
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
@@ -64,6 +84,9 @@ pub struct Diagnostic {
     pub message: String,
     /// Help lines, each rendered as `help: ...`.
     pub help: Vec<String>,
+    /// The change `locksley check --fix` makes; only for a template from
+    /// [`parse_str`](crate::parse_str).
+    pub fix: Option<Fix>,
 }
 
 impl Diagnostic {
@@ -74,6 +97,7 @@ impl Diagnostic {
             end_span: span,
             message: message.into(),
             help: Vec::new(),
+            fix: None,
         }
     }
 
@@ -84,6 +108,7 @@ impl Diagnostic {
             end_span,
             message: message.into(),
             help: Vec::new(),
+            fix: None,
         }
     }
 
@@ -91,6 +116,13 @@ impl Diagnostic {
     #[must_use]
     pub fn help(mut self, help: impl Into<String>) -> Self {
         self.help.push(help.into());
+        self
+    }
+
+    /// Sets the fix, if there is one.
+    #[must_use]
+    pub(crate) fn fix(mut self, fix: Option<Fix>) -> Self {
+        self.fix = fix;
         self
     }
 

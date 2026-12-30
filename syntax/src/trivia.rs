@@ -97,8 +97,53 @@ pub(crate) fn gaps(source: &str, tokens: TokenStream) -> Vec<Range<usize>> {
     gaps
 }
 
-/// The comments of `source` (doc comments left out) without the whitespace around them;
-/// `None` when it does not lex.
+/// The comments in `gap`, a text of only whitespace and comments.
+pub(crate) fn comments_in(gap: &str) -> Vec<Range<usize>> {
+    let mut comments = Vec::new();
+    let mut at = 0;
+    while let Some(c) = gap[at..].chars().next() {
+        match comment_length(&gap[at..]) {
+            Some(length) => {
+                comments.push(at..at + length);
+                at += length;
+            }
+            None => at += c.len_utf8(),
+        }
+    }
+    comments
+}
+
+/// The length of the comment at the start of `text`: `// ..` up to the end of the line, or
+/// `/* .. */` with nested ones.
+pub(crate) fn comment_length(text: &str) -> Option<usize> {
+    if text.starts_with("//") {
+        Some(text.find('\n').unwrap_or(text.len()))
+    } else {
+        text.starts_with("/*").then(|| block_comment_length(text))
+    }
+}
+
+fn block_comment_length(text: &str) -> usize {
+    let (mut depth, mut at) = (0, 0);
+    while let Some(c) = text[at..].chars().next() {
+        if text[at..].starts_with("/*") {
+            depth += 1;
+            at += 2;
+        } else if text[at..].starts_with("*/") {
+            depth -= 1;
+            at += 2;
+            if depth == 0 {
+                break;
+            }
+        } else {
+            at += c.len_utf8();
+        }
+    }
+    at
+}
+
+/// The text of each gap of `source` that holds comments (doc comments are tokens), trimmed;
+/// `None` when `source` does not lex.
 pub(crate) fn comments(source: &str) -> Option<Vec<&str>> {
     let tokens = source.parse().ok()?;
     let comments = gaps(source, tokens)
@@ -112,6 +157,19 @@ pub(crate) fn comments(source: &str) -> Option<Vec<&str>> {
 #[cfg(test)]
 mod tests {
     use proc_macro2::TokenStream;
+
+    #[test]
+    fn comments_in_a_gap() {
+        let gap = " // a /* b\n /* c /* d */ // e\n */ /*ü*//**/ //";
+        let found: Vec<&str> = super::comments_in(gap)
+            .into_iter()
+            .map(|range| &gap[range])
+            .collect();
+        assert_eq!(
+            found,
+            ["// a /* b", "/* c /* d */ // e\n */", "/*ü*/", "/**/", "//"]
+        );
+    }
 
     use crate::{
         parse_str, test_bodies as bodies,

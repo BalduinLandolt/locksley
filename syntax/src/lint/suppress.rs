@@ -6,7 +6,7 @@ use super::{
     Finding,
     registry::{find, suggest},
 };
-use crate::trivia::gaps;
+use crate::trivia::{comments_in, gaps};
 
 /// The suppression comments of a file.
 #[derive(Debug, Clone, Default)]
@@ -36,47 +36,25 @@ pub fn suppressions(source: &str, tokens: TokenStream) -> Suppressions {
     let mut result = Suppressions::default();
     for gap in gaps(source, tokens) {
         let text = &source[gap.clone()];
-        // How many block comments are open; they nest.
-        let mut depth = 0;
-        let mut start = gap.start;
-        for line in text.split_inclusive('\n') {
-            let comment = line.trim_start();
-            let offset = start + (line.len() - comment.len());
+        for comment in comments_in(text) {
+            let before = &text[..comment.start];
+            let line = before.rfind('\n').map(|newline| &before[newline..]);
             // The rest of a line of code belongs to that line.
-            let own_line = start > gap.start || gap.start == 0;
+            let own_line = match line {
+                Some(line) => line.trim().is_empty(),
+                None => gap.start == 0 && before.trim().is_empty(),
+            };
             if own_line
-                && depth == 0
-                && let Some(text) = comment.strip_prefix("//")
-                && let Some(text) = text.trim_start().strip_prefix("locksley:")
+                && let Some(words) = text[comment.clone()].strip_prefix("//")
+                && let Some(words) = words.trim_start().strip_prefix("locksley:")
             {
-                let range = offset..offset + comment.trim_end().len();
-                result.comment(text.trim(), range, gap.end);
+                let start = gap.start + comment.start;
+                let end = start + text[comment].trim_end().len();
+                result.comment(words.trim(), start..end, gap.end);
             }
-            depth = open_block_comments(line, depth);
-            start += line.len();
         }
     }
     result
-}
-
-/// How many block comments are open after `line`, with `depth` open before it.
-fn open_block_comments(line: &str, mut depth: usize) -> usize {
-    let mut rest = line;
-    while let Some(c) = rest.chars().next() {
-        let length = if rest.starts_with("/*") {
-            depth += 1;
-            2
-        } else if depth > 0 && rest.starts_with("*/") {
-            depth -= 1;
-            2
-        } else if depth == 0 && rest.starts_with("//") {
-            break;
-        } else {
-            c.len_utf8()
-        };
-        rest = &rest[length..];
-    }
-    depth
 }
 
 impl Suppressions {

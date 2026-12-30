@@ -14,10 +14,13 @@
 //! and codegen writes the classes, the id, then the named attributes whatever the source
 //! order, so the expansion stays complete when this pass reports misplaced items.
 
+use std::cell::OnceCell;
+
 use proc_macro2::Span;
 use quote::ToTokens;
 use syn::{Expr, Lit, LitStr};
 
+mod reorder;
 mod table;
 
 use crate::{
@@ -48,6 +51,8 @@ pub struct CheckOptions {
 /// Checks a parsed template and returns the errors found.
 pub fn check(template: &Template, options: &CheckOptions) -> Vec<Diagnostic> {
     let mut checker = Checker {
+        template: template.from_source.then_some(template),
+        source: OnceCell::new(),
         diagnostics: Vec::new(),
         options: *options,
         context: TextContext::default(),
@@ -80,7 +85,11 @@ impl Kind {
     }
 }
 
-struct Checker {
+struct Checker<'t> {
+    /// The whole template, when it knows its source text.
+    template: Option<&'t Template>,
+    /// That text, printed for the first fix.
+    source: OnceCell<String>,
     diagnostics: Vec<Diagnostic>,
     options: CheckOptions,
     /// Where the markup being checked is.
@@ -575,6 +584,8 @@ impl Form<'_> {
 /// and a name without a hole is an error (a fixed id is the constant `id::NAME`).
 pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
     let mut checker = Checker {
+        template: None,
+        source: OnceCell::new(),
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
         context: TextContext::default(),
@@ -699,7 +710,7 @@ pub(crate) fn name_suffix(name: &HtmlName, word: SuffixWord) -> Option<Diagnosti
 /// What stands for an element in a [`Markup`]: an [`Element`], or [`NoElement`] in
 /// attribute values.
 trait CheckElement: Sized {
-    fn check(&self, checker: &mut Checker);
+    fn check(&self, checker: &mut Checker<'_>);
 
     /// Whether `next` completes an element whose name stands directly before it:
     /// `{ .. }`, `;` or `.class { .. }`.
@@ -707,7 +718,7 @@ trait CheckElement: Sized {
 }
 
 impl CheckElement for Element {
-    fn check(&self, checker: &mut Checker) {
+    fn check(&self, checker: &mut Checker<'_>) {
         checker.element(self);
     }
 
@@ -721,7 +732,7 @@ impl CheckElement for Element {
 }
 
 impl CheckElement for NoElement {
-    fn check(&self, _: &mut Checker) {
+    fn check(&self, _: &mut Checker<'_>) {
         match *self {}
     }
 
@@ -730,7 +741,7 @@ impl CheckElement for NoElement {
     }
 }
 
-impl Checker {
+impl Checker<'_> {
     fn push(&mut self, diagnostic: Option<Diagnostic>) {
         self.diagnostics.extend(diagnostic);
     }
@@ -964,7 +975,9 @@ impl Checker {
                 if ids > 1 {
                     diagnostic
                 } else {
-                    diagnostic.help(format!("write `{reordered}`"))
+                    diagnostic
+                        .help(format!("write `{reordered}`"))
+                        .fix(self.reorder(element, first_named))
                 }
             }),
         };
@@ -1096,7 +1109,7 @@ pub(crate) fn family_diagnostic(name: &IdName, form: Form<'_>) -> Option<Diagnos
     }
 }
 
-impl Checker {
+impl Checker<'_> {
     /// A class or id name written literally (also the name of an `attr=#name` value).
     /// `prefix` is what precedes the name: `.`, `#` or `for=#`; `next` what a suffix is.
     fn literal_name(&mut self, name: &HtmlName, kind: Kind, prefix: &str, next: SuffixWord) {

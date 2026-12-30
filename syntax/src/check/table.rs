@@ -213,7 +213,7 @@ fn listing<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
     items.into_iter().collect::<Vec<_>>().join(", ")
 }
 
-impl Checker {
+impl Checker<'_> {
     /// Checks a named attribute that [`belongs_to`] the table.
     pub(super) fn table_attribute(
         &mut self,
@@ -1628,6 +1628,8 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
     }
     // The modifier rules, on a name text with one piece (the span is not used).
     let mut checker = Checker {
+        template: None,
+        source: std::cell::OnceCell::new(),
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
         context: names::TextContext::default(),
@@ -1637,8 +1639,8 @@ fn is_valid_name(table: &AttributeTable, written: &str) -> bool {
     checker.diagnostics.is_empty()
 }
 
-/// Whether a name, written without quotes, lexes as the name it is: no `.` before the
-/// first `__`, every piece a word or an integer, and no integer before a `.` and a digit
+/// Whether a name, written without quotes, lexes as the name it is: no `.` in the
+/// plugin's name, every piece a word or an integer, and no integer before a `.` and a digit
 /// (`1.5s` lexes as one float).
 pub(crate) fn lexes_bare(text: &str, parts: &NameParts) -> bool {
     let segments: Vec<&str> = text.split('.').collect();

@@ -589,6 +589,29 @@ mod test {
     }
 
     #[test]
+    fn the_fix_of_misplaced_items_keeps_the_expansion() {
+        for source in [
+            r#"p title=(a) .b[c] hidden #d.(e) { (f) }"#,
+            r#"input type="text" #row-(id) ."md:wide";"#,
+        ] {
+            let parsed = locksley_syntax::parse_str(source).expect("lexes");
+            let fix = locksley_syntax::check::check(&parsed.template, &CheckOptions::default())
+                .into_iter()
+                .find_map(|diagnostic| diagnostic.fix)
+                .expect("a fix");
+            let mut fixed = source.to_owned();
+            fixed.replace_range(fix.range, &fix.replacement);
+            let expanded = expand_html(toks(&fixed)).to_string();
+            assert_eq!(count(&expanded, "compile_error"), 0, "{expanded}");
+            let original = expand_html(toks(source)).to_string();
+            assert_eq!(count(&original, "compile_error"), 1, "{original}");
+            // Without the error in front, the two are the same.
+            let template = expanded.trim_start_matches('{').trim_start();
+            assert!(original.ends_with(template), "{original}\n{expanded}");
+        }
+    }
+
+    #[test]
     fn lazy_template_checks_are_outside_the_closure() {
         let expanded = expand_html_lazy(quote!(p.x { (name) })).to_string();
         let check = expanded.find("check_class").expect("a check");
