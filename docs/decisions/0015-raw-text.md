@@ -1,6 +1,6 @@
 # 0015. Values in `script` and `style` say what they are
 
-Status: accepted (2026-12-28)
+Status: accepted (2026-12-28; amended 2026-12-30: `json` in `js!`)
 
 ## Context
 
@@ -24,6 +24,7 @@ unquoted, or in a `style`, a string was one already.)
   but a `[` in it can keep one open past its `/`; the book lists that. It panics if `Serialize`
   fails; the docs name `serde_json::to_value`. It is behind the feature `json`, which
   `datastar` implies. Cost: one more clippy run of the library.
+  It is also a `payload` in `js!` ([0022](0022-backend-action-options.md)), with `;` as `\u003b`.
 - **`Trusted`** means "this is JavaScript, JSON or CSS" and compiles nowhere else, so there
   is one way to vouch for code and one for HTML (`Html::from_already_escaped`). It takes any
   `AsRef<str>`. `</script`, `</style` and `</noscript` in it get a `\` before the `/`, and in

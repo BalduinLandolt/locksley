@@ -21,7 +21,7 @@ Rust code, where it is a `locksley::js::Js<K>`.
 | `if c { .. } else if c { .. } else { .. }` | statements by condition |
 | `a; b` | a sequence of statements |
 | `evt.key`, `el.focus()`, `$title.trim()` | members from the tables below |
-| `@get(route, ..)` `@post` `@put` `@patch` `@delete` | Datastar's backend actions with a typed route and [options](#backend-actions) |
+| `@get(route, ..)` `@post` `@put` `@patch` `@query` `@delete` | Datastar's backend actions with a typed route and [options](#backend-actions) |
 | `@name(args)` | the app's JS function, the stub `action::name` |
 | `name`, `book.id.0`, `(expr)` | a Rust value, JSON-encoded |
 
@@ -38,10 +38,11 @@ functions with readable `on_unimplemented` messages:
 | Kind | Values |
 |---|---|
 | `Bool` | comparisons, `&&` `\|\|` `!`, `true`, `bool`, `Bool` signals |
-| `Num` | numbers, integers up to 32 bits, `i64`, `f64`, `Num` signals |
+| `Num` | numbers, integers up to 32 bits, `i64`, `f64` (`f64::INFINITY` renders `Infinity`), `Num` signals |
 | `Str` | strings, `str`, `String`, `Cow<str>`, `Id`, `Str` signals |
 | `Stmts` | assignments, `if`, `;`, actions, `el.focus()` |
 | `Any` | `null`, the result of an app JS function without a declared type |
+| `Data` | `json(..)`, only for the option [`payload`](#payload) |
 
 - `==` and `!=` take two values of the same kind (`Any` matches every kind); `<` `>`
   `<=` `>=` take numbers; `&&` `||` `!` and conditions take `Bool` (no truthiness); the
@@ -54,7 +55,8 @@ functions with readable `on_unimplemented` messages:
   there does not compile, so text never becomes code. A `Js<Str>` built elsewhere and
   spliced into a statement attribute as `(v)` renders as a JSON string, which does
   nothing.
-- `null` has the kind `Any`, so it is accepted wherever a value is.
+- `null` has the kind `Any`, so it is accepted wherever a value is, except in the options of a
+  backend action that take a `Bool` or a number, and in `headers`.
 
 ## Members
 
@@ -140,34 +142,153 @@ another is parenthesised only where the operator needs it.
 
 ## Backend actions
 
-`@get`, `@post`, `@put`, `@patch` and `@delete` take a `locksley::js::Route`, a type
+`@get`, `@post`, `@put`, `@patch`, `@query` and `@delete` take a `locksley::js::Route`, a type
 whose `Display` gives the path (with the feature `axum`, every axum-extra
 `TypedPath`), or `&R` or `&&R` of a route `R` (dereference another pointer:
 `@post(*r)`). The route renders as a JSON string.
 [Use routes from any router](../how-to/routes.md) shows how to write one.
 
-Options follow the route, in any order: `@post(route, form, retry = never)`.
+Options follow the route, in any order: `@post(route, form, retry = never)`. Those that are
+Datastar's have its names. An action sends one thing, `signals`, `form` or `payload`:
 
 | Option | Meaning |
 |---|---|
 | `signals = all` | send every signal (Datastar's default) except the local ones, `$_name` |
 | `signals = none` | send no signals |
+| `signals = [$q, $_page]` | send [these signals](#a-list-of-signals), also local ones |
 | `form` | send the fields of the form around the element, and no signals |
 | `form = #id` | send the fields of the form with that id: `#edit`, `#edit-(id)`, `# "x"` or `#(expr)` |
+| `payload = { q: $q }` | send [this value](#payload) in place of the signals |
+
+The others say how it is sent:
+
+| Option | Meaning |
+|---|---|
+| `headers = { "X-Name": value }` | add [headers](#headers) |
 | `retry = auto` | repeat the request after a network error (Datastar's default) |
 | `retry = error` | repeat it after a network error and after a 4xx or 5xx answer |
 | `retry = always` | repeat it after a network error and after every answer but 204, 3xx and a 200 with HTML, JSON or JavaScript |
 | `retry = never` | never repeat it: for a write that must not run twice |
+| `retryInterval = 1000` | the wait before the first repeat, in milliseconds (default 1000) |
+| `retryScaler = 2` | what each wait is multiplied by to give the next (default 2) |
+| `retryMaxWait = 30_000` | the longest wait, in milliseconds (default 30 000) |
+| `retryMaxCount = 10` | how many repeats before Datastar gives up (default 10); `f64::INFINITY` for no limit |
+| `requestCancellation = auto` | abort a running request with the same action and URL (Datastar's default) |
+| `requestCancellation = cleanup` | also abort it when the element goes away, or when its attribute sends another request with the same action |
+| `requestCancellation = disabled` | abort nothing |
+| `openWhenHidden = true` | go on in a hidden tab (default: `false` for `@get`, `true` for the others) |
 
-- `@get` states what it sends, `signals = ..` or `form`, because it ends up in the query
-  string and so in access logs. `@delete` uses the query string too.
-- `form` and `signals` exclude each other: Datastar sends no signals with a form.
+- `@get` states what it sends, because it ends up in the query string and so in access
+  logs. `@delete` uses the query string too. The other actions, `@query` too, send a body.
+- `@query` sends the HTTP method QUERY: a read, like `@get`, with its data in the body.
+  axum 0.8 has no route function for it; `axum::routing::any` takes it.
 - `always` is for a long-lived event stream, which it opens again when it ends. Datastar
   reads a 200 of any other or no content type as an event stream, so it also repeats an
   action whose handler answers with an empty 200 (`()` or `StatusCode::OK` in axum). Answer
   with 204 to end it.
-- Datastar stops after 10 repeats. Whatever `retry` says, it sends a `@get` again when a
-  tab that was hidden during the request is shown again.
+- Datastar stops after 10 repeats, and a stream that ended normally counts: a long-lived
+  one with `retry = always` needs a higher `retryMaxCount`. A `retry:` line in the event
+  stream replaces `retryInterval`.
+- The retry options are errors with `retry = never`, which would ignore them.
+- Without `openWhenHidden`, hiding the tab aborts the request, and showing it sends the
+  request again, whatever `retry` says. With `openWhenHidden = false` that also happens to
+  a write that has already run on the server.
+- `requestCancellation` compares the action and the URL of the route: two requests that
+  differ only in what they send count as the same one.
+
+### A list of signals
+
+`signals = [$q, $page]` sends these signals and no others. An element of the list is `$name`
+or `$(expr)` with a `Signal` value.
+
+- A local signal in the list is sent: naming it is the wish to send it. `signals = all`
+  leaves local signals out.
+- A signal that holds an object is sent whole, except the names in it that start with `_`.
+- There is no form for "all but these": it would also send every signal added later.
+
+### Payload
+
+`payload` sends a value in place of the signals: an object, any `js!` value, or a Rust value
+as `locksley::json(&value)`.
+
+```rust
+# use locksley::{Signals, html, js::Route};
+use locksley::json;
+
+#[derive(serde::Serialize)]
+struct Filter {
+    tags: Vec<String>,
+    page: u32,
+}
+# #[derive(Default, Signals)]
+# pub(crate) struct PageSignals { pub q: String }
+# mod signal { pub(crate) use super::page_signals::*; }
+# struct Search;
+# impl std::fmt::Display for Search {
+#     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("/search") }
+# }
+# impl Route for Search {}
+
+# fn main() {
+let filter = Filter { tags: vec!["sf".to_owned()], page: 2 };
+let markup = html! {
+    button data-on:click=js!{ @post(Search, signals = [$q]) } { "Search" }
+    button data-on:click=js!{ @post(Search, payload = { q: $q, filter: json(&filter) }) } {
+        "Search science fiction"
+    }
+};
+assert_eq!(
+    markup.into_string(),
+    concat!(
+        r#"<button data-on:click="@post(&quot;/search&quot;, "#,
+        r#"{filterSignals: {include: /^(q)(\.|$)/}})">Search</button>"#,
+        r#"<button data-on:click="@post(&quot;/search&quot;, {payload: {&quot;q&quot;: $q, "#,
+        r#"&quot;filter&quot;: {&quot;tags&quot;:[&quot;sf&quot;],&quot;page&quot;:2}}})">"#,
+        r#"Search science fiction</button>"#,
+    ),
+);
+# }
+```
+
+**A list or a payload?** `signals = [$q]` and `payload = { q: $q }` send the same body, but
+not at the same time:
+
+| | `signals = [..]` | `payload = ..` |
+|---|---|---|
+| is read | again for each repeat | once, when the action runs |
+| a repeat sends | what the signals are then | what they were at the click |
+| can hold | signals under their own names | other names, other values, Rust data |
+
+Use a list when the server should get the current state, such as the text of a search field.
+Use a payload when it should get what the user saw when clicking, or something that is not a
+signal.
+
+- An object's names are identifiers or strings (`{ title: $title, "a b": 1 }`), and its
+  values `js!` values or objects. There is no shorthand (`{ $title }`) and no array: write
+  `json(&[1, 2])`.
+- `$x ? json(&a) : json(&b)` and `$x ? json(&a) : null` are payloads too, with `json(..)`
+  before `null`.
+- An app function that returns nothing sends `null`. (Datastar takes `undefined` for no payload
+  and would send every signal, so `js!` writes `?? null` after a value that may be
+  `undefined`.)
+- As in any JSON pasted into JavaScript, `json` loses the precision of integers above 2^53, and
+  a key `__proto__`.
+
+### Headers
+
+`headers = { "X-CSRF-Token": token }` adds headers to Datastar's own. A value is a `Str`, a `Num`
+or a `Bool`, sent as text, and like a payload it is read once, when the action runs.
+
+- Errors: the headers that Datastar sets (`Accept`, `Content-Type`, `Datastar-Request`,
+  `Last-Event-ID`), and those that a browser drops without a word (`Cookie`, `Host`,
+  `User-Agent`, `Sec-*` and the other
+  [forbidden names](https://fetch.spec.whatwg.org/#forbidden-request-header)).
+- Not checked: the characters of a value. With one above U+00FF (`ł`, an emoji) or a line break
+  the browser refuses the request; Datastar repeats it as after a network error and gives up.
+  Send such text in the body.
+
+In `data-effect`, a signal in a payload or in `headers` makes the effect run again when it
+changes. The signals that `signals` sends do not.
 
 ### A form with several submit buttons
 

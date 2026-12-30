@@ -126,9 +126,12 @@ attributes) is a compile error to fix by hand, not a formatting change.
   `!`, `$`, `@`, `.` and call parentheses glued, `, ` between arguments and `; ` between
   statements. Otherwise the value expands: `js!{` stays on the attribute's line (which a
   head wraps to, also for a single attribute), each statement goes on its own line one
-  level deeper with its `;`, and `}` returns to the attribute's indent. A statement that
-  does not fit is printed with its tokens on one line, except an `if`, whose bodies
-  expand the same way (`} else {`, `} else if cond {` on one line). Comments between
+  level deeper with its `;`, and `}` returns to the attribute's indent. An `if` that does
+  not fit expands its bodies the same way (`} else {`, `} else if cond {` on one line). A
+  backend action with options that does not fit, or that a `//` comment or a Rust value
+  breaks, puts the route and each option on its own line; an object or a list of signals
+  in it that still does not fit does the same with its items. Any other statement stays on
+  one line. Comments between
   statements are placed like comments between block children; comments inside a
   statement keep their place. A signal value (`data-bind=$x`) is glued.
 - **Control flow** is always on its own line. An `@if` chain is either on one line or

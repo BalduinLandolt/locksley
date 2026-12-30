@@ -47,7 +47,8 @@ show.
 - Tension: the docs send all signals with every request "by design" and call partial
   signals not recommended, yet offer `filterSignals` "if you must"; the `_` prefix is the
   sanctioned way to keep one local
-  ([backend requests](https://data-star.dev/guide/backend_requests)).
+  ([backend requests](https://data-star.dev/guide/backend_requests)). In Locksley, an action
+  can send a checked [list of signals](../reference/js.md#a-list-of-signals).
 - Tension: client drafts (edits kept local until submit) are a fair counterpoint; the
   answer in the talk is to post intents as they happen and let the server batch, while
   signals plus one final submit fit a true draft

@@ -95,9 +95,11 @@ Where to change X:
   lists the members in `book/src/reference/js.md`.
 - **An option of the backend actions** (`form`, `retry`): `backend_options` in
   `syntax/src/js.rs` (name, values, what excludes what; the check and codegen both use its
-  result) and `backend` in `locksley/src/js.rs` (its JavaScript text). `extract_facts` in
-  `syntax/tests/datastar_table.rs` asserts that the bundle has it. The parser and the
-  formatter take any `name` or `name = value`. The book lists the options in
+  result) and a method of `Options` in `locksley/src/js.rs` (its JavaScript text).
+  `extract_facts` in `syntax/tests/datastar_table.rs` asserts that the bundle has it, and
+  that `BACKEND_ACTIONS`, `DATASTAR_HEADERS` and the default filter of the signals are the
+  bundle's. The parser and the formatter take any `name` or `name = value`, where the value
+  may be an object (`JsObject`, which knows nothing of the actions). The book lists the options in
   `book/src/reference/js.md`.
 - **Template or `js!` syntax:** also the generators in
   `generated-tests/tests/generated/templates.rs`, or the round trips do not cover it.
@@ -141,7 +143,8 @@ Where to change X:
   the macro calls takes a typed value. The traits that hand text to a `Js`
   (`AsSignal`, `SignalType`) are sealed. `Js` text comes only from `js!`'s grammar,
   JSON of Rust values (`;` written as `\u003b`), checked signal names, routes and
-  stubs. `compile_fail_datastar/js-sealed.rs` pins this.
+  stubs. (`json(..)` trusts `serde_json`: a hand-written `Serialize` that imitates its private
+  `RawValue` can write any text, in a `script` as well.) `compile_fail_datastar/js-sealed.rs` pins this.
 - Where the check reported an error, codegen emits `::locksley::js::error` of a kind
   that satisfies every rule, so the check's message stays the only one.
 - Literal classes and ids generate one `const _: () = check_class(class::X, "x");` item

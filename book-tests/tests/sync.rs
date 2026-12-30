@@ -207,6 +207,7 @@ mod ds {
         let picked = js! { @post(Route::Pick) };
         let keep_alive = js! { @post(Route::KeepAlive) };
         let load_more = js! { @get(Route::MoreBooks, signals = none) };
+        let token = "t";
         html! {
             p style="display: none" data-show=js!{ $open } {}
             p data-text=js!{ $title } {}
@@ -233,6 +234,8 @@ mod ds {
             input data-on:keydown=js!{ if evt.key == "Enter" { el.blur() } };
             div data-on-intersect=js!{ @get(Route::Search, signals = none) } {}
             button data-on:click=js!{ @post(Route::Save, form = #edit) } {}
+            button data-on:click=js!{ @post(Route::Save, form) } {}
+            button data-on:click=js!{ @post(Route::Save, headers = { "X-CSRF-Token": token }) } {}
         }
     }
 
