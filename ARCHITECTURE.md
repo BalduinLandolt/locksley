@@ -119,6 +119,9 @@ Where to change X:
   bundle's. The parser and the formatter take any `name` or `name = value`, where the value
   may be an object (`JsObject`, which knows nothing of the actions). The book lists the options in
   `book/src/reference/js.md`.
+- **What a filter of signals may say** (`include`, `exclude`): `filter_parts` in `syntax/src/js.rs`
+  (the check and codegen both use its result) and `filter` in `locksley/src/js.rs` (its JSON).
+  `extract_facts` asserts how the bundle turns a string into a `RegExp`.
 - **Template or `js!` syntax:** also the generators in
   `generated-tests/tests/generated/templates.rs`, or the round trips do not cover it.
 - **A formatter rule:** `fmt/src/layout.rs`, a case in `fmt/tests/rules.rs`, re-bless

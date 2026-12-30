@@ -99,7 +99,8 @@ goes through the trait of the attribute's kind, in `locksley::datastar`:
 | `data-show`, `data-class:*` | `ConditionValue`: a `Bool` |
 | `data-text`, `data-style:*` | `TextValue`: a `Str` or a `Num` |
 | `data-attr:*`, `data-computed:*`, `data-signals:*` | `AttrValue`: any value kind; on a boolean ARIA state such as `data-attr:aria-expanded`, `AriaValue`, which renders a `Bool` as `String(..)` |
-| `data-attr`, `data-class`, `data-style`, `data-computed` (the object forms without a key), `data-json-signals`, `data-on-signal-patch-filter` | `Expression`: the app's own type (`js!` has no grammar for an object) |
+| `data-attr`, `data-class`, `data-style`, `data-computed` (the object forms without a key) | `Expression`: the app's own type (`js!` has no grammar for these objects) |
+| `data-json-signals`, `data-on-signal-patch-filter` | `FilterValue`: a [filter](js.md#filters), `js!{ include = [$name] }` |
 | `data-bind`, `data-indicator`, `data-ref` (without a key) | `SignalName`: `$name`, or a `js::Signal` |
 | `data-signals` (without a key) | `Signals`: a struct with `derive(Signals)` |
 | `data-nonce`, `data-preserve-attr` | any `Display` value, escaped (not `Html`) |
@@ -217,8 +218,7 @@ The list is meant to be complete: if a harmless property is missing, open an iss
 through these reviewed escape hatches, and none of them checks what the text does:
 
 - `Expression`, implemented by the app for a type rendered through `Display`: the keyless
-  object forms (`data-attr`, `data-class`, `data-style`, `data-computed`),
-  `data-json-signals` and `data-on-signal-patch-filter`.
+  object forms (`data-attr`, `data-class`, `data-style`, `data-computed`).
 - `SignalName`, implemented by `js::Signal` and by an app type.
 - A quoted Datastar name (`"data-on:click"=(x)`), unchecked by design: Datastar Pro
   attributes, an app's own plugins and a newer Datastar than the table's.

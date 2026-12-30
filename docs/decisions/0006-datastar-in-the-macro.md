@@ -1,7 +1,7 @@
 # 0006. Datastar is known to the macro
 
 Status: accepted (2026-12-19, values revised 2026-12-20, version policy
-2026-12-24, event keys and nonce 2026-12-29; recorded 2026-12-20, when the repository was
+2026-12-24, event keys and nonce 2026-12-29, filters 2026-12-30; recorded 2026-12-20, when the repository was
 created)
 
 ## Context
@@ -28,12 +28,13 @@ user string runs as code.
 - The table lives only in `locksley_syntax::datastar` (`DATASTAR`). A test compares it
   with facts extracted from the Datastar release bundle (`just datastar-extract`).
 - Values are typed: each attribute has a value kind with a trait (`StatementValue`,
-  `ConditionValue`, `TextValue`, `AttrValue`, `AriaValue`, `Expression`, `SignalName`,
-  `Signals`). Values are `js!{ .. }` (0007) or `(expr)`/`[option]` of a type
+  `ConditionValue`, `TextValue`, `AttrValue`, `AriaValue`, `FilterValue`, `Expression`,
+  `SignalName`, `Signals`). Values are `js!{ .. }` (0007) or `(expr)`/`[option]` of a type
   implementing the trait. String literals do not compile (except on
-  `data-preserve-attr`). The first five are sealed: only `js!` values implement them.
+  `data-preserve-attr`). The first six are sealed: only `js!` values implement them.
   `Expression` stays an app-implementable escape hatch only for
-  the keyless object forms, `data-json-signals` and `data-on-signal-patch-filter`.
+  the keyless object forms. `data-json-signals` and `data-on-signal-patch-filter` take a filter
+  ([0024](0024-signal-filters.md)).
 - `data-attr:aria-*` states with a `Bool` value render `String(..)` automatically.
 - Version policy: one Datastar version per Locksley release, exposed as
   `locksley::datastar::VERSION`; several versions at once are not supported. Apps vendor

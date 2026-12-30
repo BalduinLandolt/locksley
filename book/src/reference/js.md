@@ -24,6 +24,7 @@ Rust code, where it is a `locksley::js::Js<K>`.
 | `@get(route, ..)` `@post` `@put` `@patch` `@query` `@delete` | Datastar's backend actions with a typed route and [options](#backend-actions) |
 | `@name(args)` | the app's JS function, the stub `action::name` |
 | `name`, `book.id.0`, `(expr)` | a Rust value, JSON-encoded |
+| `include = [$name]`, `exclude = "pattern"` | a [filter](#filters), only as the whole value of the attributes that take one |
 
 Anything else (arithmetic, `===`, regular expressions, `new`, template literals,
 JavaScript globals such as `document`, `Math` or `window`, unknown members) is an error
@@ -43,6 +44,7 @@ functions with readable `on_unimplemented` messages:
 | `Stmts` | assignments, `if`, `;`, actions, `el.focus()` |
 | `Any` | `null`, the result of an app JS function without a declared type |
 | `Data` | `json(..)`, only for the option [`payload`](#payload) |
+| `Filter` | a [filter](#filters), only for `data-json-signals` and `data-on-signal-patch-filter` |
 
 - `==` and `!=` take two values of the same kind (`Any` matches every kind); `<` `>`
   `<=` `>=` take numbers; `&&` `||` `!` and conditions take `Bool` (no truthiness); the
@@ -336,6 +338,70 @@ let markup = html! {
   form, or the button has `formnovalidate`. With `__once` write `type="button"`: after the
   first click no handler is left to prevent anything.
 - A button outside the form needs `form = #id`; its HTML attribute `form` does not count.
+
+## Filters
+
+`data-json-signals` shows the signals as JSON, and `data-on-signal-patch` runs when signals
+change. A filter says which ones: `include = ..`, `exclude = ..` or both, separated by `,`.
+Each is a list of signals or a regular expression.
+
+```rust
+# use locksley::{Signals, html};
+# #[derive(Default, Signals)]
+# pub(crate) struct PageSignals { pub query: String, pub page: i64, pub saved: bool }
+# mod signal { pub(crate) use super::page_signals::*; }
+# fn main() {
+let markup = html! {
+    pre data-json-signals=js!{ include = [$query, $page] } {}
+    pre data-json-signals=js!{ exclude = r"^user\.password$" } {}
+    div data-on-signal-patch=js!{ $saved = false }
+        data-on-signal-patch-filter=js!{ include = [$query] } {}
+};
+# assert_eq!(
+#     markup.into_string(),
+#     concat!(
+#         r#"<pre data-json-signals="{&quot;include&quot;: &quot;^(query|page)(\\.|$)&quot;}"></pre>"#,
+#         r#"<pre data-json-signals="{&quot;exclude&quot;: &quot;^user\\.password$&quot;}"></pre>"#,
+#         r#"<div data-on-signal-patch="$saved = false" "#,
+#         r#"data-on-signal-patch-filter="{&quot;include&quot;: &quot;^(query)(\\.|$)&quot;}"></div>"#,
+#     ),
+# );
+# }
+```
+
+- Without `include` a filter starts from every signal, also the local ones (`$_name`); without
+  `exclude` it leaves out none.
+- An element of a list is `$name` or `$(expr)` with a `Signal` value. It stands for the signal and
+  everything inside it, also names that start with `_`.
+- A filter can be built in Rust and spliced: `let f = js!{ include = [$query] };`, then
+  `data-json-signals=(f)`.
+- `include = []` and `exclude = ""` let nothing through; the lint
+  [`empty_signal_filter`](lints.md#empty_signal_filter) warns about them.
+
+A regular expression is JavaScript's, written as a string, or a Rust value that is one
+(`PATTERN`, `(format!(..))`). It is for what a list cannot name, such as a value inside a signal.
+
+- It is tested against the path of each value, `user.name`, and matches anywhere in it:
+  `"q"` also matches `subq`. Write `"^q$"` for one name.
+- It has no slashes around it and no flags: `"/^q$/"` and `"/^q$/i"` are errors. For `i` write
+  `[Qq]`. So is every literal of that shape, with a `/` at the start and another one that only
+  letters or nothing follow, such as `"/api/v"`. If the slashes are meant as text, write a
+  Rust string in parentheses, `("/api/v")`. Any other `/` is text: `"src/"`, `"/abc"`.
+- The pattern itself is not checked. A malformed one is an error in the browser's console: at
+  once for `data-json-signals`, at each change for `data-on-signal-patch-filter`.
+- Text from data can hold characters that are special in a pattern. It never runs as code, but
+  it can match more than its own name.
+
+For `data-on-signal-patch-filter`:
+
+- It belongs on the element with the `data-on-signal-patch`. Alone it does nothing, and
+  the lint [`signal_patch_filter_alone`](lints.md#signal_patch_filter_alone) warns.
+- Datastar reads it once, when it applies `data-on-signal-patch`. A morph that changes only the
+  filter has no effect.
+- A change of one element of an array has the path `items.0`, so `"^items$"` misses it and
+  `[$items]` does not. (For `data-json-signals` an array is one value, `items`.)
+- A computed signal never gets through, because its changes send no patch: name the signals it is
+  computed from.
 
 ## App functions
 
