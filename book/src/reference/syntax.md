@@ -12,7 +12,7 @@ listed on this page and in [Classes, ids and id references](classes-and-ids.md) 
 | `html_lazy! { .. }` | a template rendered when it is spliced or written, as `HtmlLazy` |
 | `Html` | rendered HTML: `into_string`, `from_already_escaped`, `from_already_escaped_const` |
 | `Trusted`, `json` | code and data for [`script` and `style`](#script-and-style) |
-| `ToHtml` | what a splice `(x)` takes; implemented for strings, numbers, `Html`, ... |
+| `ToHtml` | what a splice `(x)` renders through, before `Display`; implemented for strings, numbers, `Html`, ... |
 | `Output`, `display`, `DOCTYPE` | Maud's names and meaning |
 | `ids!`, `id!`, `Id`, `IdRef`, `IdRefList` | ids ([Classes, ids and id references](classes-and-ids.md)) |
 | `js!`, `derive(Signals)`, `locksley::datastar`, `locksley::js` | feature `datastar` |
@@ -205,8 +205,9 @@ assert_eq!(
 ## Splices and text
 
 Text is a string literal. A word directly after a string (`"a"b`) is an error, here and in
-names and values: Rust reads both as one literal. `(expr)` splices any `ToHtml` value, escaped; a spliced `Html`
-is not escaped again. `@let x = ..;` binds a value inside a block. In `script` and `style`
+names and values: Rust reads both as one literal. `(expr)` splices any value with `ToHtml` or, without
+that, `Display`, escaped; a spliced `Html` is not escaped again. With the feature `maud`, Maud's
+`ToHtml` goes before `Display` ([The `maud` bridge](crates-and-features.md#the-maud-bridge)). `@let x = ..;` binds a value inside a block. In `script` and `style`
 other rules hold.
 
 ## `script` and `style`
@@ -219,7 +220,7 @@ value directly inside them says what it is:
 | a number (`u32`, `f64`, ...), a `bool` | yes | yes | itself |
 | `json(&value)`: data | yes | no | JSON (feature `json`; needs `serde::Serialize`) |
 | `Trusted(text)`: code you vouch for | yes | yes | itself, end tags escaped |
-| `Html`, `html!`, `html_lazy!` | yes | yes | its HTML |
+| `Html`, `html!`, `html_lazy!`; `maud::Html` (feature `maud`) | yes | yes | its HTML |
 | a string, any other type | no | no | |
 
 ```rust
