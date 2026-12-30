@@ -1,7 +1,7 @@
 # CLI: `locksley check`, lints, `list` and `--strict-html`
 
 Status: part a done (2026-12-29); part b done (2026-12-30), decisions in
-[0021](../decisions/0021-cli-check.md); part c answered; part d done
+[0021](../decisions/0021-cli-check.md); part c cleanup; part d done
 (2026-12-30, section 15), decisions in 0021
 
 Issues: #3 (part a: compile-time checks and formatter changes), #4 (part b: `locksley
@@ -435,31 +435,64 @@ plugins' names".
 ## 5. `locksley list` (part c)
 
 ```
-locksley list [classes] [ids] [signals] [datastar] [--json] [--config FILE]
+locksley list [classes] [ids] [signals] [datastar] [--format text|json] [--config FILE]
               [--datastar | --no-datastar] [PATH...]
 ```
 
-Without a kind it lists all four (Q9). Text, one name per line with its count and first
-location; `--json` one object per name (JSON Lines):
+Kinds come before the paths (`./ids` is a path); without a kind it lists all four (Q9).
+`--config`, `--datastar` and `--no-datastar` mean what they mean for `check`. Without
+`datastar` there are no signals and Datastar attributes: no kind means classes and ids, and
+asking for `signals` or `datastar` is an error (exit 2) that names the setting (Q38).
 
-```json
-{"kind":"id","name":"page-title","declared":"src/ids.rs:12",
- "uses":[{"file":"..","line":40,"column":17}]}
+Text, one name per line, sorted by kind and name, with its uses and the place of its first
+declaration, or of its first use:
+
+```
+class     book-list            3 uses  src/views.rs:40:17
+id        book-(i64)           1 use   declared src/ids.rs:14:5
+id        page-title           2 uses  declared src/ids.rs:12:5
+signal    $cart_total: Num     4 uses  declared src/signals.rs:8:5
+signal    $_open: Bool, local  1 use   declared src/signals.rs:9:5
+datastar  data-on:click        2 uses  src/views.rs:41:9
+
+Not counted are, for example, uses in Rust code (`id::X`, `id!{ .. }`), in `macro_rules!`, in
+strings and in the values of `class=..` and `id=..`. A name with 0 uses can be in use.
 ```
 
-- **classes**: literal classes used in templates (`.book-list`), with their uses. The
-  declarations are the app's generated `class` module, which the CLI cannot see (it
+`--format json` prints one object per name (JSON Lines), with every place:
+
+```json
+{"kind":"id","name":"page-title",
+ "declared":[{"file":"src/ids.rs","line":12,"column":5}],
+ "uses":[{"file":"src/views.rs","line":40,"column":17}],"uses_complete":false}
+```
+
+- **classes**: literal classes used in templates (`.book-list`, `."md:flex"`, and with
+  `datastar` the key of `data-class:active`), with their uses. The declarations are the app's generated `class` module, which the CLI cannot see (it
   lives in `OUT_DIR`); `declared` is absent.
 - **ids**: declarations from every `ids!` invocation (`locksley_syntax::ids`; families
-  with their key types), uses in templates and `js!` (`#name`).
-- **signals**: fields of structs deriving `Signals` (not `patch`), with the kind read
-  from the field type's last path segment by the runtime's own table (`SignalType` is
-  sealed: `bool` is `Bool`; `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `f64` are
-  `Num`; `String`, `&str`, `Cow<str>` are `Str`); an alias or any other path prints
-  `unknown`. The table is copied into the CLI with a test against `locksley/src/js.rs`
-  (the runtime crate is not a dependency of the CLI). Plus `server` and local (`_`)
-  marks and the `$name` uses.
-- **datastar**: the Datastar attributes used, by plugin, with keys and modifiers.
+  with their key types), uses in templates and `js!` (`#name`, `#book-(x)`, `for=#name`). A
+  use belongs to each declaration of its shape: the syntax does not show which `id` module
+  is in scope. An undeclared family prints as `book-(..)`.
+- **signals**: fields of structs deriving `Signals` (not `patch`), each declaration with its
+  struct, the field's type as written, and the kind read from the type's last path segment by
+  the runtime's own table (`SignalType` is sealed: `bool` is `Bool`; `i8`, `i16`, `i32`,
+  `i64`, `u8`, `u16`, `u32`, `f64` are `Num`; `String`, `&str`, `Cow<str>` are `Str`); an
+  alias or any other path is `unknown`. The table is copied into the CLI with a test against
+  `locksley/src/js.rs` (the runtime crate is not a dependency of the CLI). Plus `server` and
+  `local` (`_`) marks. Uses are `$name` (`js!`, `data-bind=$name`) and keys that name a
+  signal (`data-indicator:busy`, converted as Datastar does: `my-key` is `myKey`). A name
+  that two structs declare is one entry; text shows each different kind (`$open: Bool | Str`),
+  JSON has `struct`, `type`, `signal_kind`, `server` and `local` in each declaration.
+- **datastar**: the Datastar attributes used, one entry per written name, in JSON also with
+  `plugin`, `key` and `modifiers`, quoted names included. Names that the table does not know
+  are `check`'s.
+
+Uses in Rust code (`id::PAGE_TITLE`, `id!{ .. }`, `class::X`) are not listed, nor is what
+`macro_rules!` macros write, nor a signals struct in another macro (`cfg_if!`). What cannot be read makes the list incomplete, so it
+says so on stderr and the exit status is 2, as for a file that cannot be read: a template,
+`js!` or `ids!` with syntax errors or over the size limits, or a file that `syn` cannot parse
+(its signals are missing). Only what can hide a name of the kinds asked for counts.
 
 What it is for: an agent asking "which ids exist, which signals can I read, what kind is
 `$cart_total`" gets the answer in one call instead of grepping four modules. Unused
@@ -468,24 +501,30 @@ declarations are not listed specially: rustc's `dead_code` already reports them.
 ## 6. `--strict-html` (part c)
 
 `locksley check --strict-html` (or `strict_html = true` in `locksley.toml`) turns on one
-lint, `unknown_element_or_attribute` (deny while on; a project can lower it in
-`[lints]`):
+lint, `unknown_element_or_attribute`. The lint is `allow` in the registry. The key is short
+for `deny`, below `[lints]`, so a project can lower it there; the flag is short for
+`-D unknown_element_or_attribute` in its place among the flags (Q39):
 
 - Elements: the HTML elements (WHATWG, pinned date) plus custom elements (a hyphen in
-  the name). Attributes: global attributes, the element's own, `data-*` (checked by the
+  the name). Attributes: global attributes, the element's own, `role`, `data-*` (checked by the
   Datastar rules when `datastar` is on), `aria-*` against WAI-ARIA 1.2 states and
   properties. Event handler attributes are the value checks' (`inline_handler`). Quoted
-  names stay the escape hatch.
+  names stay the escape hatch. Obsolete names are known names. Attributes of custom elements
+  are not checked. Names compare without regard to case, as in the HTML parser.
 - **SVG** (Q10). Apps inline icons (`svg` with `path`, `circle`, `rect` and attributes
   such as `viewBox`, `d`, `cx`, `stroke-width`). Inside `<svg>` the SVG 2 element and
-  attribute tables apply (`viewBox` keeps its case); an `svg` element's own attributes
-  are SVG attributes. MathML (`<math>` and its subtree) is skipped.
+  attribute tables apply; an `svg` element's own attributes
+  are SVG attributes. MathML (`<math>` and its subtree) is skipped. `foreignObject`, `desc`
+  and `title` hold HTML again. The root of a template can stand in an `svg` of its caller
+  (`html! { path d=(d); }`), so there both tables apply until an element is in only one.
 - Tables: from the `wooorm` packages (`html-element-attributes`, `html-tag-names`,
   `svg-tag-names`, `svg-element-attributes`, `aria-attributes`; MIT). They ship ES
-  modules, not JSON, so part c converts them once into Rust tables in the CLI (the
-  conversion recorded in the decision log, no Node at build time), with version and
-  source in a header comment and the attribution in `NOTICE` (`cargo deny` sees crates,
-  not vendored data). A test checks a few known entries; a bump is a deliberate edit,
+  modules, not JSON, so part c converts them once into text tables in the CLI (one line per
+  element, `name: attribute ..`; `cli/src/html/{html,svg,aria}.txt`, read with
+  `include_str!`; the conversion recorded in the decision log, no Node at build time), with
+  version and source in a header comment and the attribution in `NOTICE` (`cargo deny` sees
+  crates, not vendored data). What the standards have and the packages lack is added on lines
+  of its own with its source (Q41). A test checks a few known entries; a bump is a deliberate edit,
   like a Datastar bump.
 
 ## 7. The book's lint reference (part d)
@@ -795,6 +834,74 @@ reference being part d), ARCHITECTURE.md, AGENTS.md, READMEs, ROADMAP.md.
   unknown name gets "did you mean".
 - **Q36. `id!` in Rust code** is not checked by the CLI: 2.1 names templates, `js!` and
   `ids!`.
+
+## 14. Part c in detail
+
+What the code asks for beyond sections 5, 6 and 9, read against `42b8243`.
+
+### 14.1 Where things live
+
+- `cli/src/elements.rs`: one walk over the elements of a template (blocks, `@if`, `@for`,
+  `@while`, `@match`), which passes a context from an element to its children. `list` and
+  strict HTML use it; the lints of `syntax` keep their own walk, which follows scopes.
+- `cli/src/list.rs`: arguments, collecting, joining declarations with uses, output.
+  `cli/src/items.rs` also returns the declared signals.
+- `cli/src/html.rs`: the lint, the tables and their lookup. In the CLI, not in `syntax`, so
+  that the macros do not carry the tables.
+- `syntax`: the registry's row, `datastar::did_you_mean` becomes public, and
+  `datastar::converted_key` gives what a key names (with the conversion that `check` has).
+  Where HTML begins again in an `svg` stays `names::TextContext`'s.
+- Shared with `check`: the thread and the lexing of `analyze.rs`, `report::Lines`.
+
+### 14.2 Commits
+
+Each builds and passes `just check-all`.
+
+1. `feat(cli): locksley list`. Done when: `cli/tests/list.rs` pins text and JSON on a fixture
+   directory, covers each kind of use and declaration (keys, nested templates, one name in two
+   structs or two `ids!`), the kinds with and without `datastar`, incomplete input and exit
+   statuses, and compares the kinds with `locksley/src/js.rs`.
+2. `feat(cli): locksley check --strict-html`. Done when: firing and non-firing cases for
+   elements, attributes, custom elements, `aria-*`, `role`, SVG and `foreignObject`, MathML,
+   quoted names, template roots, suppressions, and the key and the flag against `[lints]`; the registry's example fires; an existing app reports nothing
+   or each finding is explained in the log; `NOTICE` names the packages.
+
+3. `feat(syntax)!: the registry marks the lints that only the CLI runs`. Done when:
+   `registry_examples` names no lint.
+
+Cleanup: 0021 extended, book (`reference/checking.md`, `crates-and-features.md`),
+ARCHITECTURE.md, ROADMAP.md, the CLI's README and description.
+
+### 14.3 Complexity ([0019](../decisions/0019-complexity.md))
+
+- 1, a second way: `strict_html = true` and `[lints] unknown_element_or_attribute = "deny"` do
+  the same. The switch is what a project looks for; the lint gives levels and suppressions.
+- 3, a setting: `strict_html`. It is only a level, so the checker has no mode and no further
+  test, doctest or clippy run.
+- 4, copies: the kinds of `SignalType` (home `locksley/src/js.rs`; a test compares them),
+  because the CLI does not depend on the runtime and the kind is what a `js!` author needs.
+  The options `patch` and `server` of the derive (home `macros/src/signals.rs`; a note only).
+  The HTML, SVG and ARIA tables (home: the standards); nothing notices when they age (R6).
+- 6, heuristics: both tables apply at the root of a template, for components that render a
+  part of an `svg` (one that renders a part of a `math` is reported, and needs a
+  suppression). A signal's kind comes from the last segment of its type, and a family's use
+  counts for each declaration of its shape: the syntax shows no more.
+
+### 14.4 Calls
+
+- **Q37. `--format text|json`**, not `--json`: `check` has it. `declared` is a list of places
+  shaped like `uses`, since two modules can declare the same name.
+- **Q38. `list` needs `datastar`** as `check` does, for one meaning of the setting. Asking for
+  what is off is an error, not an empty list.
+- **Q39. The switch is a level**, not a mode: a level set in `[lints]` alone also turns the
+  lint on, so no setting is silently without effect, and the flag beats the config.
+- **Q40. Case is ignored**, also in SVG: the HTML parser corrects `viewbox` to `viewBox`.
+- **Q41. Additions to the packages**: compared with the HTML Standard (21 December 2026) and
+  SVG 2, including the obsolete attributes that the HTML Standard lists; plus RDFa (`meta
+  property` of Open Graph), `input capture` (HTML Media Capture) and the `xml`, `xmlns` and
+  `xlink` attributes that the HTML parser knows in SVG.
+- **Q42. The SVG table is the package's**, which also has SVG 1.1 and Tiny 1.2: an obsolete
+  name is not an unknown one, as in HTML.
 
 ## 15. Part d in detail
 
@@ -1141,6 +1248,84 @@ both right, and `--fix` changes nothing:
   only if the app passes that word; another word or a suppression ends it.
 - `script_style_splice`: already escaped `Html` as the content of a `script`. `Trusted(..)`
   says the same and is what the element takes.
+
+### Part c (#5)
+
+Status: cleanup; the user accepted the log on 2026-12-30, with one change to entry 11 (C23).
+
+Complexity ([0019](../decisions/0019-complexity.md)), the questions answered with "yes":
+
+- **C1.** **(visible)** 1, a second way: `strict_html = true` (or `--strict-html`) and the level `deny`
+  of `unknown_element_or_attribute`. The switch is what a project looks for, the lint gives
+  levels and suppressions.
+- **C2.** **(visible)** 3, a setting: `strict_html`. It only sets a level: no mode in the checker, no
+  additional test, doctest or clippy run.
+- **C3.** 4, copies: the kinds of `SignalType` (a test compares them with the runtime), the options
+  of `derive(Signals)` (a note), and the HTML, SVG and ARIA tables (nothing notices when they
+  age; R6).
+- **C4.** **(visible)** 6, heuristics: at the root of a template HTML and SVG names are both accepted; a
+  signal's kind comes from the last segment of its type; a family's use counts for each
+  declaration of its shape.
+
+Commit 1 (`locksley list`):
+
+- **C5.** **(visible)** `--format text|json` as in `check`, not `--json`, and `declared` is a list of places
+  (Q37).
+- **C6.** **(visible)** `list signals` and `list datastar` without `datastar` are an error that names the
+  setting; without a kind only classes and ids are listed (Q38).
+- **C7.** **(visible)** A list that can miss a name of the kinds asked for says why on stderr and ends with
+  exit status 2.
+- **C8.** **(visible)** Keys count as uses: `data-indicator:busy` of a signal, `data-class:active` of a class,
+  converted as Datastar does. `datastar::converted_key` and `check` share the conversion.
+- **C9.** **(visible)** A quoted class is split at spaces; a quoted id is listed as written.
+- **C10.** **(visible)** An id family that two `ids!` declare with different types is two entries with the
+  same uses; a signal that two structs declare is one entry with both kinds.
+- **C11.** **(visible)** Not listed: uses in Rust code (`id::X`, `id!{ .. }`), so "0 uses" does not mean
+  unused (rustc reports that), what `macro_rules!` writes, signals structs in another
+  macro, and the values of `class=..` and `id=..`.
+- **C12.** Accepted nits: a file with a shebang line counts as one that `syn` cannot parse;
+  `did_you_mean` becomes public one commit before its use.
+
+- **C23.** **(visible)** (user, 2026-12-30, changes C11) The output says that uses in Rust code, in
+  `macro_rules!` and in the values of `class=..` and `id=..` are not counted, as examples:
+  strings (`href="#menu"`, `Trusted(..)`) and a macro imported under another name are not
+  counted either. The text says it once at its end, whenever it lists something, since every
+  count can be too low; JSON with `"uses_complete": false` in each object, because a reader of
+  JSON Lines sees no line but its own. The field is always false today.
+
+Commit 2 (`--strict-html`):
+
+- **C13.** **(visible)** The key sets the level below `[lints]`, the flag is a `-D` (Q39). Setting the lint's
+  level alone turns it on too.
+- **C14.** **(visible)** The case of names is ignored, also in SVG (Q40).
+- **C15.** **(visible)** Obsolete names are known, in HTML and SVG (Q42).
+- **C16.** **(visible)** ARIA is 1.2, as planned: `aria-description` and `aria-braillelabel` (1.3, a draft) are
+  reported, and so is what only browsers define (`webkitdirectory`, `controlslist`). Quotes
+  are the way out.
+- **C17.** **(visible)** Attributes of a custom element are not checked, nor those of an unknown element.
+  In an element with a quoted part in its name, HTML and SVG names are accepted.
+- **C18.** **(visible)** Accepted: a template whose root is a part of a `math` is reported, and needs a
+  suppression.
+- **C19.** The tables are text files, one line per element, not Rust arrays: `rustfmt` would write
+  one name per line. Converted once by a throwaway script from the ES modules of
+  html-tag-names 2.1.0, html-element-attributes 3.5.0, svg-tag-names 3.0.1,
+  svg-element-attributes 2.2.0 and aria-attributes 2.0.1; attributes of `*` are left out of the
+  SVG rows. The additions come from a comparison with the indices of the HTML Standard and SVG 2
+  and with the HTML Standard's list of obsolete attributes (Q41).
+- **C20.** The lint is in the CLI, so the macros do not carry the tables.
+- **C21.** **(visible)** The help to quote a name is given only for one that no element has: quotes also
+  turn off the check of a URL. An attribute of other elements is named before a guess at a
+  misspelling.
+
+Commit 3 (`cli_only`):
+
+- **C22.** A lint that only the CLI runs says so in its registry entry (`Lint::cli_only`), so the
+  test of the examples skips none by name; it checks the mark both ways. A new public field,
+  so breaking.
+
+Acceptance: on an existing app (more than 200 templates) `locksley check --datastar
+--strict-html` reports no unknown name, and `locksley list` lists more than 400 names in under a second
+in a debug build.
 
 ### Part d (#6)
 
