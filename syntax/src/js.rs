@@ -1297,11 +1297,6 @@ const MAX_SAFE_INTEGER: u64 = 1 << 53;
 
 fn literal(input: ParseStream) -> syn::Result<JsExpr> {
     let lit: Lit = input.parse()?;
-    if let Lit::Str(string) = &lit
-        && let Some(diagnostic) = string_suffix(string, SuffixWord::Nothing)
-    {
-        return Err(diagnostic_error(&diagnostic));
-    }
     let problem = match &lit {
         Lit::Int(lit) if !lit.suffix().is_empty() => Some("write the number without a suffix"),
         Lit::Float(lit) if !lit.suffix().is_empty() => Some("write the number without a suffix"),
@@ -1636,8 +1631,8 @@ pub fn is_single_value(block: &JsBlock) -> bool {
     )
 }
 
-/// Checks a parsed `js!` body: the member tables, the backend action options, ids, and
-/// the rules of the `mode`. `attribute` names the attribute for messages in
+/// Checks a parsed `js!` body: the member tables, the backend action options, ids, string
+/// suffixes, and the rules of the `mode`. `attribute` names the attribute for messages in
 /// [`JsMode::Value`] (`data-show`).
 pub fn check(block: &JsBlock, mode: JsMode, attribute: &str) -> Vec<Diagnostic> {
     let mut checker = JsChecker {
@@ -1978,7 +1973,13 @@ impl JsChecker {
                 );
             }
             JsExpr::Call(call) => self.call(call),
-            JsExpr::Lit(_) | JsExpr::Null(_) | JsExpr::Splice { .. } | JsExpr::Rust(_) => {}
+            JsExpr::Lit(lit) => {
+                if let Lit::Str(string) = &lit.token {
+                    self.diagnostics
+                        .extend(string_suffix(string, SuffixWord::Nothing));
+                }
+            }
+            JsExpr::Null(_) | JsExpr::Splice { .. } | JsExpr::Rust(_) => {}
         }
     }
 
@@ -2063,9 +2064,10 @@ impl JsChecker {
                 if let Err(diagnostics) = backend_options(&call.name.token, options) {
                     self.diagnostics.extend(diagnostics);
                 }
+                // `backend_options` judges the shape of a value, not what is inside it.
                 for option in options {
-                    if let Some((_, JsExpr::Id(item))) = &option.value {
-                        self.id(item);
+                    if let Some((_, value)) = &option.value {
+                        self.expr(value);
                     }
                 }
             }
@@ -2175,6 +2177,14 @@ mod tests {
             (
                 "$a == \"x\"y",
                 "a string literal takes no suffix: Rust reads `\"x\"y` as one string literal",
+            ),
+            (
+                "@post(X, retry = \"never\"y)",
+                "a string literal takes no suffix: Rust reads `\"never\"y` as one string literal",
+            ),
+            (
+                "@post(X, retry = !\"never\"y)",
+                "a string literal takes no suffix: Rust reads `\"never\"y` as one string literal",
             ),
             (
                 "@post(X, form = # \"x\"y)",
@@ -2298,6 +2308,18 @@ mod tests {
                 found.iter().any(|message| message == expected),
                 "{source}: {found:?}"
             );
+        }
+    }
+
+    /// The formatter refuses a file with parse errors.
+    #[test]
+    fn a_string_suffix_is_not_a_parse_error() {
+        for source in [
+            "\"a\"b",
+            "@post(X, form = # \"x\"y)",
+            "if $a == \"x\"y { @f() }",
+        ] {
+            assert!(parse(source).diagnostics.is_empty(), "{source}");
         }
     }
 

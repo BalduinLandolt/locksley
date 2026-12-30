@@ -11,3 +11,10 @@ error: a string literal takes no suffix: Rust reads `"Name"b` as one string lite
   |
 6 |     let _ = js! { # "Name"b };
   |                     ^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"c"d` as one string literal
+       help: remove `d`
+ --> tests/compile_fail_datastar/js-string-suffix.rs:7:38
+  |
+7 |     let _ = html! { p data-text=js!{ "c"d } {} };
+  |                                      ^^^^
