@@ -2,6 +2,7 @@
 # (the ignored test `extract_facts` in syntax/tests/datastar_table.rs).
 # Do not edit by hand.
 version 1.0.5
+integrity sha384-I5ZBss7tGk4woQRId7UUph5fK/sRNd610VQSd68g7pwCBr4VnUB9GwSvBez2roGF
 plugin attr key=allowed value=must
 plugin bind key=exclusive value=exclusive
 plugin class key=allowed value=must
