@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use syn::{BinOp, Expr, Stmt};
+use syn::{BinOp, Expr, Lit, Stmt};
 
 use super::{
     Finding,
@@ -18,12 +18,15 @@ use crate::{
     ast::{
         Attribute, AttributeType, Block, ControlFlowKind, Element, ElementBody, ElementId,
         HtmlName, HtmlNameFragment, HtmlNameOrMarkup, HtmlNamePunct, IdName, IdRefItem, IdRefValue,
-        IfExpr, IfOrBlock, Markup, Markups, NoElement, Template,
+        IfExpr, IfOrBlock, Markup, Markups, NoElement, Template, Tok,
     },
     check::{CheckOptions, RAW_TEXT_TAGS, check, event_handler_help, lexes_bare},
     datastar::{self, DATASTAR},
     diagnostic::Fix,
-    js::{JsBlock, JsBraced, JsCallArgs, JsData, JsElse, JsExpr, JsIf, JsStmt},
+    js::{
+        JsBlock, JsBraced, JsCallArgs, JsData, JsElse, JsExpr, JsFilter, JsFilterValue, JsIf,
+        JsStmt,
+    },
     names::{self, NameKind, RawTextElement, TextContext, ValueRule},
     parse_str, url,
 };
@@ -967,8 +970,40 @@ impl Linter<'_> {
                     self.anchored(start, |linter| linter.js_expr(value));
                 }
                 JsStmt::Expr(expr) => self.anchored(start, |linter| linter.js_expr(expr)),
-                JsStmt::Filter(_) | JsStmt::Error(_) => {}
+                JsStmt::Filter(filter) => {
+                    self.anchored(start, |linter| linter.empty_signal_filter(filter));
+                }
+                JsStmt::Error(_) => {}
             }
+        }
+    }
+
+    fn empty_signal_filter(&mut self, filter: &JsFilter) {
+        for part in &filter.parts {
+            let key = &part.key.token;
+            let help = match &part.value {
+                JsFilterValue::Signals(list) if key == "include" && list.signals.is_empty() => {
+                    "without `include`, a filter starts from every signal"
+                }
+                JsFilterValue::Pattern(JsExpr::Lit(Tok {
+                    token: Lit::Str(pattern),
+                    ..
+                })) if key == "exclude" && pattern.value().is_empty() => {
+                    "an empty pattern matches every signal; without `exclude`, none is left out"
+                }
+                _ => continue,
+            };
+            let range = range_of(part);
+            self.anchored(range.start, |linter| {
+                linter.report(
+                    Finding::new(
+                        "empty_signal_filter",
+                        range,
+                        "this filter lets no signal through",
+                    )
+                    .help(help),
+                );
+            });
         }
     }
 

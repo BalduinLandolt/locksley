@@ -168,6 +168,14 @@ pub const REGISTRY: &[Lint] = &[
         "p style=\"display: none\" data-show=js!{ $open } {}",
     ),
     lint(
+        "empty_signal_filter",
+        Level::Warn,
+        "a signal filter that lets nothing through: `include = []` or `exclude = \"\"`",
+        Input::Datastar,
+        "pre data-json-signals=js!{ include = [] } {}",
+        "pre data-json-signals=js!{ include = [$query] } {}",
+    ),
+    lint(
         "family_splice",
         Level::Deny,
         "a splice of an id family's function or of `id!`, instead of the literal",
