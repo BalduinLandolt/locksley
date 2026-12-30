@@ -27,7 +27,8 @@ Locksley 0.1 is the first release meant for use:
 3. **`script` and `style`** (done): a value there is a number, a `bool`, `json(..)`,
    `Trusted(..)` or HTML, never a string.
    Decision: [docs/decisions/0015-raw-text.md](docs/decisions/0015-raw-text.md).
-4. **Framework features**: `axum` with typed routes, then others by demand.
+4. **Framework features** (done): `axum` with typed routes. Others follow after 0.1.
+   Decision: [docs/decisions/0020-framework-features.md](docs/decisions/0020-framework-features.md).
 5. **`locksley migrate`**: Maud to Locksley, best effort.
 6. **Security review** of escaping, `js!` codegen, the render-time checks and the
    `js_stubs!` scan, before the release.
@@ -42,7 +43,9 @@ All of this is milestone `0.1` ([milestones](https://github.com/BalduinLandolt/l
   struct and a trait call. Dropped if it needs workarounds or gives confusing errors.
   Milestone `components`.
 - **htmx**: a second attribute feature built like `datastar`. Milestone `htmx`.
-- **More frameworks and servers** beyond the 0.1 framework step. Milestone
+- **More frameworks and servers**: framework features beyond `axum`, `actix-web` first, then
+  others such as Rocket
+  ([#109](https://github.com/BalduinLandolt/locksley/issues/109)). Milestone
   `more frameworks`.
 
 Ideas without a decision carry the `idea` label and no milestone.
