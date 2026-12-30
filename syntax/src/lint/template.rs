@@ -6,11 +6,12 @@ use syn::{BinOp, Expr, Stmt};
 
 use super::{
     Finding,
+    canonical::Place,
     expr::{
-        binding_of, called, constant_id, ident, is_macro, loop_index, outcomes, string_literal,
-        strip, text as text_binding,
+        binding_of, called, constant_id, constant_path, ident, is_macro, loop_index, outcomes,
+        string_literal, strip, text as text_binding,
     },
-    range_of,
+    range_of, range_of_parens,
     scope::{Binding, Scope},
 };
 use crate::{
@@ -19,7 +20,7 @@ use crate::{
         HtmlName, HtmlNameFragment, HtmlNameOrMarkup, HtmlNamePunct, IdName, IdRefItem, IdRefValue,
         IfExpr, IfOrBlock, Markup, Markups, NoElement, Template,
     },
-    check::{CheckOptions, RAW_TEXT_TAGS, check, constant_path, event_handler_help, lexes_bare},
+    check::{CheckOptions, RAW_TEXT_TAGS, check, event_handler_help, lexes_bare},
     datastar::{self, DATASTAR},
     diagnostic::Fix,
     js::{JsBlock, JsBraced, JsCallArgs, JsData, JsElse, JsExpr, JsIf, JsStmt},
@@ -47,23 +48,22 @@ pub fn lint_js(source: &str, block: &JsBlock, scope: &Scope) -> Vec<Finding> {
     linter.findings
 }
 
-/// Class or id position.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Class,
     Id,
 }
 
 impl Kind {
     /// The word, which is also the module of the constants.
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             Self::Class => "class",
             Self::Id => "id",
         }
     }
 
-    fn sigil(self) -> &'static str {
+    pub(super) fn sigil(self) -> &'static str {
         match self {
             Self::Class => ".",
             Self::Id => "#",
@@ -71,17 +71,15 @@ impl Kind {
     }
 }
 
-struct Linter<'s> {
+pub(super) struct Linter<'s> {
     source: &'s str,
     options: CheckOptions,
     scope: Scope,
-    /// Where the markup being linted is.
     context: TextContext,
     /// The `script` and `style` elements around it.
     raw_ancestors: Vec<RawTextElement>,
     /// Whether the innermost of them is a `script` that holds HTML.
     html_script: bool,
-    /// The anchors of what is being linted.
     anchors: Vec<usize>,
     findings: Vec<Finding>,
 }
@@ -100,27 +98,25 @@ impl<'s> Linter<'s> {
         }
     }
 
-    fn report(&mut self, finding: Finding) {
+    pub(super) fn report(&mut self, finding: Finding) {
         let finding = finding.anchors(self.anchors.clone());
         self.findings.push(finding);
     }
 
-    fn slice(&self, range: Range<usize>) -> &'s str {
+    pub(super) fn slice(&self, range: Range<usize>) -> &'s str {
         self.source.get(range).unwrap_or_default()
     }
 
-    fn fix(&self, range: Range<usize>, replacement: impl Into<String>) -> Option<Fix> {
+    pub(super) fn fix(&self, range: Range<usize>, replacement: impl Into<String>) -> Option<Fix> {
         Fix::new(self.source, range, replacement.into())
     }
 
-    /// Runs `inner` with one more anchor.
     fn anchored(&mut self, anchor: usize, inner: impl FnOnce(&mut Self)) {
         self.anchors.push(anchor);
         inner(self);
         self.anchors.pop();
     }
 
-    /// Runs `inner` in a scope of its own.
     fn scoped(&mut self, inner: impl FnOnce(&mut Self)) {
         let mark = self.scope.enter();
         inner(self);
@@ -197,7 +193,7 @@ impl<'s> Linter<'s> {
         self.anchored(start, |linter| {
             for attr in &element.attrs {
                 linter.anchored(range_of(attr).start, |linter| {
-                    linter.attr(attr);
+                    linter.attr(element, attr);
                     linter.quoted_datastar_name(element, start, attr);
                 });
             }
@@ -223,15 +219,17 @@ impl<'s> Linter<'s> {
         }
     }
 
-    fn attr(&mut self, attr: &Attribute) {
+    fn attr(&mut self, element: &Element, attr: &Attribute) {
         match attr {
-            Attribute::Class { name, .. } => match name {
+            Attribute::Class { dot, name, .. } => match name {
                 HtmlNameOrMarkup::HtmlName(name) => {
                     self.quoted_name(name, Kind::Class, range_of(name));
                 }
                 HtmlNameOrMarkup::Markup(markup) => {
                     if let Markup::Splice { expr, .. } = markup {
                         self.splice(Kind::Class, range_of(markup), &expr.node);
+                        let range = range_of(dot).start..range_of(markup).end;
+                        self.splice_of_literal(Place::Class, range, &expr.node);
                     }
                 }
             },
@@ -250,6 +248,7 @@ impl<'s> Linter<'s> {
                     }
                     ElementId::Value(IdRefValue::Splice { expr, .. }) => {
                         self.splice(Kind::Id, range.clone(), &expr.node);
+                        self.splice_of_literal(Place::Id, range.clone(), &expr.node);
                         self.element_id(range, &expr.node);
                     }
                     ElementId::Markup(markup) => {
@@ -262,11 +261,17 @@ impl<'s> Linter<'s> {
             }
             Attribute::Named {
                 name, attr_type, ..
-            } => self.named(attr, name, attr_type),
+            } => self.named(element, attr, name, attr_type),
         }
     }
 
-    fn named(&mut self, attr: &Attribute, name: &HtmlName, attr_type: &AttributeType) {
+    fn named(
+        &mut self,
+        element: &Element,
+        attr: &Attribute,
+        name: &HtmlName,
+        attr_type: &AttributeType,
+    ) {
         if let AttributeType::Js { js, .. } = attr_type {
             self.js_block(&js.block);
             self.polling(attr, name, &js.block);
@@ -279,9 +284,17 @@ impl<'s> Linter<'s> {
         }
         let text = name.to_string();
         match attr_type {
-            AttributeType::IdRef { item, .. } => self.id_ref_item(item),
-            AttributeType::IdRefList { items, .. } => {
+            AttributeType::IdRef { item, .. } => {
+                self.id_ref_item(item);
+                if names::is_id_ref_attribute(&text) {
+                    self.single_id_reference(&text, item);
+                }
+            }
+            AttributeType::IdRefList { paren, items, .. } => {
                 items.iter().for_each(|item| self.id_ref_item(item));
+                if names::is_id_ref_attribute(&text) {
+                    self.id_list(&text, range_of_parens(paren), items);
+                }
             }
             AttributeType::Normal { value, .. } => match names::value_rule(&text) {
                 ValueRule::EventHandler => {
@@ -300,6 +313,11 @@ impl<'s> Linter<'s> {
                 ValueRule::IdRef | ValueRule::IdList => {
                     if let Markup::Splice { expr, .. } = value {
                         self.constant_id_new(range_of(value), &expr.node);
+                        self.splice_of_literal(
+                            Place::Reference(&text),
+                            range_of(value),
+                            &expr.node,
+                        );
                     }
                 }
                 ValueRule::Plain | ValueRule::Srcdoc => {
@@ -308,8 +326,18 @@ impl<'s> Linter<'s> {
                     };
                     if text.eq_ignore_ascii_case("class") {
                         self.splice(Kind::Class, range_of(attr), &expr.node);
+                        self.splice_of_literal(
+                            Place::Named(Kind::Class, element),
+                            range_of(attr),
+                            &expr.node,
+                        );
                     } else if text.eq_ignore_ascii_case("id") {
                         self.splice(Kind::Id, range_of(attr), &expr.node);
+                        self.splice_of_literal(
+                            Place::Named(Kind::Id, element),
+                            range_of(attr),
+                            &expr.node,
+                        );
                         self.element_id(range_of(attr), &expr.node);
                     }
                 }
@@ -384,7 +412,6 @@ impl<'s> Linter<'s> {
         }
     }
 
-    /// An item of an id-reference value.
     fn id_ref_item(&mut self, item: &IdRefItem) {
         match &item.value {
             IdRefValue::Name(name) => self.quoted_id(name, range_of(&item.pound).end),
@@ -457,7 +484,6 @@ impl<'s> Linter<'s> {
         );
     }
 
-    /// The expression of an element's id.
     fn element_id(&mut self, range: Range<usize>, expr: &Expr) {
         self.constant_id_new(range.clone(), expr);
         if binding_of(expr, &self.scope).is_text() {
@@ -798,7 +824,7 @@ fn head_errors(head: &str) -> Option<(Vec<String>, Vec<String>)> {
 
 /// Whether `text` can stand unquoted as a class or id: it meets the naming rule and Rust
 /// lexes it as this name.
-fn is_bare(kind: Kind, text: &str) -> bool {
+pub(super) fn is_bare(kind: Kind, text: &str) -> bool {
     if !names::is_checkable(text) || !text.split('-').all(names::lexes_in_a_name) {
         return false;
     }
@@ -842,7 +868,7 @@ fn literal(kind: Kind, name: &str) -> String {
     }
 }
 
-fn range_of_expr(expr: &Expr) -> Range<usize> {
+pub(super) fn range_of_expr(expr: &Expr) -> Range<usize> {
     let span = syn::spanned::Spanned::span(expr);
     span.byte_range()
 }
@@ -901,7 +927,6 @@ fn holds_html(element: &Element) -> bool {
     })
 }
 
-// `js!`.
 impl Linter<'_> {
     fn js_block(&mut self, block: &JsBlock) {
         for item in &block.stmts {

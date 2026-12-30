@@ -13,8 +13,8 @@ rules on this page. In short:
 - Names follow `[a-z][a-z0-9-]*`; anything else is quoted and unchecked (`."md:flex"`,
   `# "X"`; Rust 2024 needs the space after `#`).
 - An element's `#id` and `.class`es come before its named attributes (Maud allows any
-  order). `id` and `class` attributes take no string literals, and splices of constants
-  (`.(class::X)`) are errors with the literal form as the fix.
+  order). `id` and `class` attributes take no string literals. Splices of constants
+  (`.(class::X)`) compile; `locksley check` reports them.
 - Id-reference attributes (`for`, `aria-labelledby`, ...) take ids, never strings: `#x`
   for one, `(#a #b)` for a list.
 - Attribute values are text: a splice in a value renders through `Display`, so `Html` (and
@@ -49,9 +49,9 @@ feature `datastar`.
 
 | Wrong | Right | Check |
 |---|---|---|
-| `div.(class::BOOK_LIST)` | `div.book-list` | **enforced**: "write `.book-list` instead of `.(class::BOOK_LIST)`" (`compile_fail/splice-of-constant.rs`) |
-| `input #(id::NEW_TITLE);` | `input #new-title;` | **enforced**: "write `#new-title` instead of `#(id::NEW_TITLE)`" (`compile_fail/splice-of-constant.rs`) |
-| `label for=(id::NEW_TITLE)` | `label for=#new-title` | **enforced**: "write `for=#new-title` instead of `for=(id::NEW_TITLE)`" (`compile_fail/splice-of-constant.rs`) |
+| `div.(class::BOOK_LIST)` | `div.book-list` | convention (compiles and renders the same; `locksley check` denies it: `constant_splice`) |
+| `input #(id::NEW_TITLE);` | `input #new-title;` | convention (compiles and renders the same; `locksley check` denies it: `constant_splice`) |
+| `label for=(id::NEW_TITLE)` | `label for=#new-title` | convention (compiles and renders the same; `locksley check` denies it: `constant_splice`) |
 | `p id="legacy"`, `p class="panel lead"` | `p #legacy`, `p.panel.lead` | **enforced**: "write ids with `#name`", "write classes with `.name`" (`compile_fail/id-attribute-literal.rs`) |
 | `p title="Note" .lead` | `p.lead title="Note"` | **enforced**: "`.lead` comes after the attribute `title`" (`compile_fail/order-class-after-attribute.rs`) |
 | `br /` | `br;` | **enforced**: "void elements must use `;`, not `/`" (`compile_fail/void-element-slash.rs`) |
@@ -59,7 +59,7 @@ feature `datastar`.
 | `div.(if open { class::OPEN } else { class::CLOSED })` | `div.open[open].closed[!open]` | convention (only a bare constant path is caught) |
 | `p #(Id::new("legacy"))` | `p #legacy` | convention (a constant id belongs in `ids!`) |
 | `p #(format!("book-{id}"))` | `p #book-(id)` | convention (a planned lint); an error under `strict-values` |
-| `p #(id::book__(id))` | `p #book-(id)` | **enforced**: "write `#book-(1)` instead of `#(id::book__(1))`" (`compile_fail/id-family-splice-of-call.rs`) |
+| `p #(id::book__(id))` | `p #book-(id)` | convention (compiles and renders the same; `locksley check` denies it: `family_splice`) |
 
 ## Attribute values
 
@@ -92,8 +92,8 @@ feature `datastar`.
 |---|---|---|
 | `label for="new-title"` | `label for=#new-title` | **enforced**: "`for` takes an id, not a string" (`compile_fail/id-ref-string-literal.rs`) |
 | `section aria-labelledby=#books-title #books-hint` | `section aria-labelledby=(#books-title #books-hint)` | **enforced**: "comes after the attribute `aria-labelledby`", "a list of ids is written in parentheses" (`compile_fail/order-id-after-attribute.rs`) |
-| `p aria-describedby=(#title-hint)` | `p aria-describedby=#title-hint` | **enforced**: "a single id is written without parentheses" (`compile_fail/id-list-single-item.rs`) |
-| `label for=#(row_id)` | `label for=(row_id)` | **enforced**: "write `for=(x)` for a single spliced id" (`compile_fail/id-list-single-splice.rs`) |
+| `p aria-describedby=(#title-hint)` | `p aria-describedby=#title-hint` | convention (compiles and renders the same; `locksley check` denies it: `id_list_of_one`) |
+| `label for=#(row_id)` | `label for=(row_id)` | convention (compiles and renders the same; `locksley check` denies it: `spliced_id_reference`) |
 | `label for=(#new-title #title-hint)` | `label for=#new-title` | **enforced**: "`for` takes one id, not a list" (`compile_fail/id-list-on-single-id-attribute.rs`) |
 | `p title=#title-hint` | `p title=(hint)` | **enforced**: "are only for id-reference attributes" (`compile_fail/id-ref-wrong-attribute.rs`) |
 | `label for=(row.as_str())` | `label for=(Id::new(&row))` | **enforced**: "id-reference attributes take an `Id`, not `&str`" (`compile_fail/id-ref-not-id.rs`) |

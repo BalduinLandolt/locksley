@@ -581,7 +581,8 @@ mod test {
 
     #[test]
     fn check_errors_are_compile_errors_and_code_is_still_generated() {
-        let expanded = expand_html(quote!(p.(class::LIST_PANE) id="x" { (name) })).to_string();
+        let expanded =
+            expand_html(quote!(p.(class::LIST_PANE) id="x" class="y" { (name) })).to_string();
         assert_eq!(count(&expanded, "compile_error"), 2, "{expanded}");
         assert!(expanded.contains("class :: LIST_PANE"), "{expanded}");
         assert!(expanded.contains("render_to"), "{expanded}");

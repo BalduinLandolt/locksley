@@ -133,12 +133,28 @@ pub const REGISTRY: &[Lint] = &[
         "p.open[open].closed[!open] {}",
     ),
     lint(
+        "constant_splice",
+        Level::Deny,
+        "a splice of a class or id constant, instead of the literal",
+        Input::Plain,
+        "p.(class::OPEN) {}",
+        "p.open {}",
+    ),
+    lint(
         "data_show_without_hidden",
         Level::Allow,
         "`data-show` on an element without a `style`, which flashes before Datastar runs",
         Input::Datastar,
         "p data-show=js!{ $open } {}",
         "p style=\"display: none\" data-show=js!{ $open } {}",
+    ),
+    lint(
+        "family_splice",
+        Level::Deny,
+        "a splice of an id family's function or of `id!`, instead of the literal",
+        Input::Plain,
+        "p #(id::book__(id)) {}",
+        "p #book-(id) {}",
     ),
     lint(
         "id_family_overlap",
@@ -163,6 +179,14 @@ pub const REGISTRY: &[Lint] = &[
         Input::Datastar,
         "li #(format!(\"book-{}\", book.id)) {}",
         "li #book-(book.id) {}",
+    ),
+    lint(
+        "id_list_of_one",
+        Level::Deny,
+        "a list with one id, instead of the id",
+        Input::Plain,
+        "p aria-labelledby=(#title) {}",
+        "p aria-labelledby=#title {}",
     ),
     lint(
         "inline_handler",
@@ -228,6 +252,14 @@ pub const REGISTRY: &[Lint] = &[
         Input::Plain,
         "div data-ignore__self .card {}",
         "div.card data-ignore__self {}",
+    ),
+    lint(
+        "spliced_id_reference",
+        Level::Deny,
+        "`attr=#(id)` for one spliced id, instead of `attr=(id)`",
+        Input::Plain,
+        "label for=#(id) {}",
+        "label for=(id) {}",
     ),
     lint(
         "suppression_without_reason",
