@@ -220,6 +220,12 @@ fn extract_facts() {
         "===\"error\"",
         "===\"always\"",
         "===\"never\"",
+        "===\"cleanup\"",
+        "openWhenHidden:",
+        "retryInterval:",
+        "retryScaler:",
+        "retryMaxWait:",
+        "retryMaxCount:",
     ] {
         assert!(
             bundle.contains(text) || bundle.contains(&text.replace("===", "!==")),
@@ -235,15 +241,18 @@ fn extract_facts() {
             .is_some_and(|names| names.starts_with("selector:")),
         "the backend actions of the bundle do not take `selector`"
     );
-    // `retry = auto` is not written, so it has to be the bundle's default.
-    assert!(
-        bundle
-            .split("retry:")
-            .skip(1)
-            .filter_map(|rest| rest.split(',').next())
-            .any(|default| default.ends_with("=\"auto\"")),
-        "`auto` is not the default of `retry` in the bundle"
-    );
+    // `auto` is not written, so it has to be the bundle's default. (`disabled` of
+    // `requestCancellation` is only in the type `FetchArgs` of the source.)
+    for option in ["retry:", "requestCancellation:"] {
+        assert!(
+            bundle
+                .split(option)
+                .skip(1)
+                .filter_map(|rest| rest.split(',').next())
+                .any(|default| default.ends_with("=\"auto\"")),
+            "`auto` is not the default of `{option}` in the bundle"
+        );
+    }
 }
 
 #[test]

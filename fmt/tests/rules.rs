@@ -1199,6 +1199,10 @@ fn backend_action_options_print_on_one_line() {
         "html! {\n    button data-on:click=js!{ @post( Save ,form=# edit,retry  =never ) } {}\n}\n",
         "html! {\n    button data-on:click=js!{ @post(Save, form = #edit, retry = never) } {}\n}\n",
     );
+    assert_fmt(
+        "html! {\n    p data-init=js!{ @get(Stock,form,retryInterval=1_000,openWhenHidden =$open) } {}\n}\n",
+        "html! {\n    p data-init=js!{ @get(Stock, form, retryInterval = 1_000, openWhenHidden = $open) } {}\n}\n",
+    );
     // A comment between options stays where it is.
     let input = "html! {\n    button\n        data-on:click=js!{\n            @post(Save, /* that one */ form = #edit, retry = never)\n        } {}\n}\n";
     assert_fmt(input, input);

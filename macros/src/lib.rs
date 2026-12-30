@@ -893,15 +893,20 @@ mod test {
             // Backend actions.
             (
                 "@post(TaskStatus { id })",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , :: locksley :: macro_private :: look_through (& (TaskStatus { id })) . route_or_written () , :: locksley :: js :: Send :: All , :: locksley :: js :: Retry :: Auto)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Post , :: locksley :: macro_private :: look_through (& (TaskStatus { id })) . route_or_written () , :: locksley :: js :: Options :: new (:: locksley :: js :: Send :: All))"#.to_owned(),
             ),
             (
                 "@get(Panel, signals = none)",
-                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Send :: None , :: locksley :: js :: Retry :: Auto)"#.to_owned(),
+                r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Options :: new (:: locksley :: js :: Send :: None))"#.to_owned(),
             ),
             (
                 "@post(Panel, form, retry = never)",
-                ":: locksley :: js :: Send :: Form (:: core :: option :: Option :: None) , :: locksley :: js :: Retry :: Never)".to_owned(),
+                ":: locksley :: js :: Options :: new (:: locksley :: js :: Send :: Form (:: core :: option :: Option :: None)) . retry (:: locksley :: js :: Retry :: Never))".to_owned(),
+            ),
+            // One order, whatever the template's.
+            (
+                "@post(Panel, retryInterval = 5, retry = auto, requestCancellation = cleanup, openWhenHidden = $a)",
+                ":: locksley :: js :: Send :: All) . open_when_hidden (:: locksley :: js :: signal (& signal :: a)) . request_cancellation (:: locksley :: js :: Cancellation :: Cleanup) . retry_interval (:: locksley :: js :: lit_int (5)))".to_owned(),
             ),
             (
                 "@post(Panel, form = #(x))",

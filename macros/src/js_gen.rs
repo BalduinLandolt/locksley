@@ -19,8 +19,8 @@ use std::cell::RefCell;
 use locksley_syntax::{
     ast::{HtmlName, IdRefItem, IdRefValue},
     js::{
-        self, BackendRetry, BackendSend, JsBinOp, JsBlock, JsCall, JsCallArgs, JsElse, JsExpr,
-        JsIf, JsMember, JsMode, JsSignal, JsSignalTarget, JsStmt,
+        self, BackendCancellation, BackendRetry, BackendSend, JsBinOp, JsBlock, JsCall, JsCallArgs,
+        JsElse, JsExpr, JsIf, JsMember, JsMode, JsSignal, JsSignalTarget, JsStmt,
     },
     names::{self, NameKind},
 };
@@ -357,12 +357,46 @@ impl JsGenerator {
                         quote_spanned!(span=> Form(::core::option::Option::Some(#form)))
                     }
                 };
-                let retry = match options.retry {
-                    BackendRetry::Auto => quote_spanned!(span=> Auto),
-                    BackendRetry::Error => quote_spanned!(span=> Error),
-                    BackendRetry::Always => quote_spanned!(span=> Always),
-                    BackendRetry::Never => quote_spanned!(span=> Never),
+                let mut written = quote_spanned! {span=>
+                    ::locksley::js::Options::new(::locksley::js::Send::#send)
                 };
+                if let Some(value) = options.open_when_hidden {
+                    let value = self.value(value);
+                    written.extend(quote_spanned!(span=> .open_when_hidden(#value)));
+                }
+                let cancellation = match options.cancellation {
+                    BackendCancellation::Auto => None,
+                    BackendCancellation::Cleanup => Some("Cleanup"),
+                    BackendCancellation::Disabled => Some("Disabled"),
+                };
+                if let Some(cancellation) = cancellation {
+                    let cancellation = Ident::new(cancellation, span);
+                    written.extend(quote_spanned! {span=>
+                        .request_cancellation(::locksley::js::Cancellation::#cancellation)
+                    });
+                }
+                let retry = match options.retry {
+                    BackendRetry::Auto => None,
+                    BackendRetry::Error => Some("Error"),
+                    BackendRetry::Always => Some("Always"),
+                    BackendRetry::Never => Some("Never"),
+                };
+                if let Some(retry) = retry {
+                    let retry = Ident::new(retry, span);
+                    written.extend(quote_spanned!(span=> .retry(::locksley::js::Retry::#retry)));
+                }
+                for (method, value) in [
+                    ("retry_interval", options.retry_interval),
+                    ("retry_scaler", options.retry_scaler),
+                    ("retry_max_wait", options.retry_max_wait),
+                    ("retry_max_count", options.retry_max_count),
+                ] {
+                    if let Some(value) = value {
+                        let method = Ident::new(method, span);
+                        let value = self.value(value);
+                        written.extend(quote_spanned!(span=> .#method(#value)));
+                    }
+                }
                 let action = match name.as_str() {
                     "get" => "Get",
                     "post" => "Post",
@@ -384,8 +418,7 @@ impl JsGenerator {
                     ::locksley::js::backend(
                         ::locksley::js::Action::#action,
                         #route,
-                        ::locksley::js::Send::#send,
-                        ::locksley::js::Retry::#retry
+                        #written
                     )
                 })
             }

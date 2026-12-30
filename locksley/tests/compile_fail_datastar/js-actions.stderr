@@ -78,7 +78,7 @@ help: the trait `Route` is not implemented for `Panel`
 note: required by a bound in `locksley::js::backend`
   --> src/js.rs
    |
-   | pub fn backend<R: Route + ?Sized>(
+   | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, options: Options) -> Js<Stmts> {
    |                   ^^^^^ required by this bound in `backend`
 
 error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `&Panel`
@@ -93,5 +93,5 @@ error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route
 note: required by a bound in `locksley::js::backend`
   --> src/js.rs
    |
-   | pub fn backend<R: Route + ?Sized>(
+   | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, options: Options) -> Js<Stmts> {
    |                   ^^^^^ required by this bound in `backend`

@@ -36,6 +36,21 @@ fn main() {
     let _ = js! { @post(Save, form retry = never) };
     // `@get` states what it sends.
     let _ = js! { @get(Save, retry = never) };
+    // `null` is not Datastar's default.
+    let _ = js! { @post(Save, openWhenHidden = null) };
+    let _ = js! { @post(Save, retryMaxCount = null) };
+    let _ = js! { @post(Save, retryInterval) };
+    let _ = js! { @post(Save, requestCancellation = "cleanup") };
+    let _ = js! { @post(Save, openWhenHidden) };
+    let _ = js! { @post(Save, requestCancellation) };
+    let _ = js! { @post(Save, retryInterval = 1000 * 2) };
+    // Nothing to tune.
+    let _ = js! { @post(Save, retryInterval = 500, retryMaxCount = 3, retry = never) };
+    // The kinds.
+    let _ = js! { @post(Save, openWhenHidden = 1) };
+    let _ = js! { @post(Save, openWhenHidden = @post(Save)) };
+    let _ = js! { @post(Save, retryInterval = "2s") };
+    let _ = js! { @post(Save, retryMaxWait = 2s) };
     // The form's id is checked like every other id.
     let _ = js! { @post(Save, form = #edti) };
     let _ = js! { @post(Save, form = #Edit) };
