@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+## [0.0.4](https://github.com/BalduinLandolt/locksley/compare/locksley-v0.0.3...locksley-v0.0.4) - 2026-12-30
+
+### Added
+
+- *(syntax)* [**breaking**] make the canonical-form errors lints
+- *(js)* [**breaking**] send a list of signals with a backend action
+- *(js)* [**breaking**] add the backend action `@query`
+- *(js)* [**breaking**] add payload and headers to the backend actions
+- *(js)* [**breaking**] add the cancellation and retry tuning options
+- *(locksley)* [**breaking**] make typed routes part of the feature `axum`
+- *(cli)* locksley check with locksley.toml and lint levels
+- *(syntax)* [**breaking**] a fix for misplaced ids and classes
+- *(syntax)* lints with a registry and suppression comments
+- *(syntax)* [**breaking**] reject `data-on:interval` and a misplaced nonce
+- *(cli)* locksley check --fix
+- *(fmt)* overflow the last attribute value that spans lines
+- *(fmt)* keep the space before a `.` in a `data-` name
+
+### Fixed
+
+- *(js)* [**breaking**] write infinite and NaN numbers as JavaScript does
+- *(syntax)* leave alone the templates of files that import Maud's html!
+- *(syntax)* no help suggests a rejected form on animated values
+- *(syntax)* report a string suffix that stops the parse
+- *(syntax)* report a suffixed string in `js!` in the check pass
+- *(syntax)* suggest a valid form for signals in animated values
+- *(fmt)* [**breaking**] explain reserved prefixes, require proc-macro2 1.0.113
+- *(syntax)* [**breaking**] reject a suffix on a string literal
+- *(datastar)* help on js! values of other attributes compiles
+- *(macros)* [**breaking**] read the js_stubs! path without stub lines
+
+### Other
+
+- *(syntax)* move the template finder from fmt to syntax
+- decisions and docs for cli-checks-b
+
 ## [0.0.3](https://github.com/BalduinLandolt/locksley/compare/locksley-v0.0.2...locksley-v0.0.3) - 2026-12-29
 
 ### Added
