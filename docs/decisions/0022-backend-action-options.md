@@ -52,5 +52,5 @@ options that no template needs today, for full coverage of the release.
   seen.
 - `retryInterval = f64::INFINITY` repeats at once, as the browser's `setTimeout` has it, and a
   `null` built in Rust (`let n = js!{ null }`) is not seen by the check.
-- The objects do not depend on the actions, so the filters of `data-json-signals` and
-  `data-on-signal-patch-filter` can use them.
+- The filters of `data-json-signals` and `data-on-signal-patch-filter` use the list of signals, not
+  the objects ([0024](0024-signal-filters.md)).

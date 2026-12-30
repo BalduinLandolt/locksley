@@ -1,7 +1,7 @@
 # 0007. `js!` is a small checked expression language
 
 Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created;
-revised 2026-12-28: options of the backend actions; revised 2026-12-30: all of them, 0022)
+revised 2026-12-28: options of the backend actions; revised 2026-12-30: all of them, 0022, and filters, 0024)
 
 ## Context
 
@@ -28,11 +28,13 @@ complete:
   - `retry = auto|error|always|never`, all of Datastar's values, and its other options
     ([0022](0022-backend-action-options.md));
 - calls of the app's JS functions, `@name(..)` (0012);
+- a filter of signals, `include = [$name], exclude = "pattern"`, as a whole value
+  ([0024](0024-signal-filters.md));
 - Rust values: a chain starting with an identifier other than `el` or `evt` is a Rust
   path or value, any other Rust expression is spliced as `(expr)`. Rust values are
   JSON-encoded (`;` as `\u003b`) and stay data.
 
-Values have kinds (`Bool`, `Num`, `Str`, `Stmts`, `Any`, `Data`) checked by rustc. JavaScript
+Values have kinds (`Bool`, `Num`, `Str`, `Stmts`, `Any`, `Data`, `Filter`) checked by rustc. JavaScript
 globals are reserved. Anything outside the grammar is a compile error that points to a
 JS file. `html!` takes `attr=js!{ .. }` directly.
 
