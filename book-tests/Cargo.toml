@@ -16,6 +16,8 @@ strict-values = ["locksley/strict-values"]
 locksley = { path = "../locksley", features = ["axum", "datastar"] }
 
 [dev-dependencies]
+# The lint registry and the lints, for `tests/sync.rs`.
+locksley-syntax = { path = "../syntax" }
 # The axum how-to's handlers and typed routes (the `TypedPath` derive names `axum`).
 axum = { version = "0.8.9", default-features = false }
 axum-extra = { version = "0.12.6", default-features = false, features = ["typed-routing"] }

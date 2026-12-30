@@ -106,9 +106,10 @@ book:
 deny:
     cargo deny check
 
-# Rewrite snapshots and trybuild .stderr files; review the diff before committing.
+# Rewrite snapshots, the book's list of lints and trybuild .stderr files; review the diff.
 bless:
     LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt
+    LOCKSLEY_BLESS=1 cargo nextest run -p locksley-book-tests lint_reference
     TRYBUILD=overwrite cargo nextest run --workspace
     TRYBUILD=overwrite cargo nextest run --workspace --all-features
 

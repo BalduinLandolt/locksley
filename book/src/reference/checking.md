@@ -8,7 +8,8 @@ locksley check [--config FILE] [--datastar | --no-datastar] [--format text|json]
 Reports what the macros reject and what the lints find in the `html!`, `html_lazy!`, `js!`
 and `ids!` of the given files, or of the `.rs` files under the given directories (default
 `.`). It does not compile anything, so it does not know types or whether a constant exists:
-that is `cargo check`. `locksley check --help` lists the lints with their default levels.
+that is `cargo check`. [Lints](lints.md) lists the lints with their default levels, as does
+`locksley check --help`.
 
 ```text
 error[constant_splice]: write `.panel` instead of `.(class::PANEL)`
