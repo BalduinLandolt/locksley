@@ -44,6 +44,8 @@ pub struct Lint {
     pub fixable: bool,
     /// A form it reports and one it does not.
     pub example: Example,
+    /// Whether only the CLI runs it, not the functions of [`lint`](crate::lint).
+    pub cli_only: bool,
 }
 
 /// A form that a lint reports, and the form to write instead.
@@ -98,12 +100,18 @@ const fn lint(
             wrong,
             right,
         },
+        cli_only: false,
     }
 }
 
 impl Lint {
     const fn fixable(mut self) -> Self {
         self.fixable = true;
+        self
+    }
+
+    const fn cli_only(mut self) -> Self {
+        self.cli_only = true;
         self
     }
 }
@@ -217,7 +225,8 @@ pub const REGISTRY: &[Lint] = &[
         "#[derive(Signals, Deserialize)] struct Search { query: String, _open: bool }",
         "#[derive(Signals, Deserialize)] struct Search { query: String, \
          #[serde(skip_deserializing)] _open: bool }",
-    ),
+    )
+    .cli_only(),
     lint(
         "polling",
         Level::Warn,
@@ -292,7 +301,8 @@ pub const REGISTRY: &[Lint] = &[
         Input::Plain,
         "p { input placehodler=\"Title\"; }",
         "p { input placeholder=\"Title\"; }",
-    ),
+    )
+    .cli_only(),
     lint(
         "unknown_lint",
         Level::Warn,
