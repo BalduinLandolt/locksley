@@ -20,7 +20,7 @@ error: a signal is a value of Datastar attributes, not of `onclick`
    |                            ^^^^^^^^^^^^
 
 error: a signal is a value of Datastar attributes, not of `values`
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"values"=(value)` (unchecked)
   --> tests/compile_fail_datastar/js-other-attribute.rs:18:60
    |
