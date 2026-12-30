@@ -328,7 +328,14 @@ name = "locksley-cli"
 version = "0.0.3"
 dependencies = [
  "locksley-fmt",
+ "locksley-syntax",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "serde_json",
+ "syn 3.0.10",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

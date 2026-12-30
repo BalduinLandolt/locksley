@@ -23,6 +23,10 @@ pub const MAX_DEPTH: usize = 128;
 /// overflows 64 MiB at about 15000 nested `!`). Large real templates have about 2100.
 pub const MAX_TOKENS: usize = 20_000;
 
+/// The stack of a thread that parses a file: the parser and the printer recurse per nesting
+/// level and in some constructs per token. Reserved, not committed, memory.
+pub const STACK_SIZE: usize = 256 << 20;
+
 /// Which macro an [`Invocation`] calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -139,6 +143,11 @@ fn find_in(tokens: TokenStream) -> Vec<Invocation> {
     }
     found.sort_by_key(|invocation| invocation.open);
     found
+}
+
+/// The deepest bracket nesting of `tokens`, computed without recursion.
+pub fn depth(tokens: TokenStream) -> usize {
+    size(tokens).depth
 }
 
 /// The size of a token stream: its deepest group nesting (1 for a group without groups

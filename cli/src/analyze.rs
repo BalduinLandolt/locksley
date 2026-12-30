@@ -1,0 +1,249 @@
+//! Everything `locksley check` finds in one file, before levels.
+
+use std::ops::Range;
+
+use locksley_fmt::FileError;
+use locksley_syntax::{
+    Diagnostic, Fix,
+    check::{CheckOptions, check},
+    find::{self, Invocation, Kind, MAX_DEPTH, STACK_SIZE},
+    ids::parse_ids,
+    js::{self, JsMode},
+    lint::{self, Finding, Scope, Suppressions},
+    parse_str,
+};
+use proc_macro2::{Span, TokenStream};
+
+use crate::items::Items;
+
+/// A compile error or the finding of a lint. Offsets are bytes of the file.
+#[derive(Debug, Clone)]
+pub(crate) struct Found {
+    pub(crate) range: Range<usize>,
+    /// The lint; `None` for a compile error.
+    pub(crate) lint: Option<&'static str>,
+    pub(crate) message: String,
+    pub(crate) help: Vec<String>,
+    pub(crate) fix: Option<Fix>,
+}
+
+/// Analyses the text of a file, in source order.
+///
+/// The work runs on its own thread with a large stack, which also drops `proc-macro2`'s
+/// source map when it ends.
+pub(crate) fn analyze(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileError> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("locksley-check".into())
+            .stack_size(STACK_SIZE)
+            .spawn_scoped(scope, || analyze_here(source, options))
+            .map_err(|error| FileError::Internal(format!("cannot start a thread: {error}")))?
+            .join()
+            .map_err(|_| FileError::Internal("the check panicked".into()))?
+    })
+}
+
+fn analyze_here(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileError> {
+    // The lexer leaves a byte order mark out of its offsets.
+    let text = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let lex = |text: &str| -> Result<TokenStream, FileError> {
+        text.parse().map_err(|error| FileError::lex(&error, text))
+    };
+    let tokens = lex(text)?;
+    let invocations = find::find(text).map_err(|error| FileError::lex(&error, text))?;
+    // A file that `syn` cannot parse (or that is too deep for it) is checked without scopes.
+    let items = if find::depth(tokens.clone()) > MAX_DEPTH {
+        Items::default()
+    } else {
+        syn::parse2(tokens.clone())
+            .map(|file| Items::read(&file))
+            .unwrap_or_default()
+    };
+
+    let mut analysis = Analysis {
+        options,
+        comments: lint::suppressions(text, tokens),
+        found: Vec::new(),
+    };
+    for finding in items.findings.clone() {
+        analysis.finding(0, finding, &[]);
+    }
+    for finding in std::mem::take(&mut analysis.comments.findings) {
+        analysis.finding(0, finding, &[]);
+    }
+    for invocation in &invocations {
+        analysis.invocation(
+            text,
+            0,
+            invocation,
+            &items.scope(invocation.open),
+            items.anchors(invocation.open),
+        );
+    }
+
+    let mark = source.len() - text.len();
+    let mut found = analysis.found;
+    for found in &mut found {
+        shift(&mut found.range, mark);
+        if let Some(fix) = &mut found.fix {
+            shift(&mut fix.range, mark);
+        }
+    }
+    found.sort_by_key(|found| (found.range.start, found.range.end));
+    Ok(found)
+}
+
+fn shift(range: &mut Range<usize>, by: usize) {
+    range.start += by;
+    range.end += by;
+}
+
+struct Analysis {
+    options: CheckOptions,
+    comments: Suppressions,
+    found: Vec<Found>,
+}
+
+impl Analysis {
+    /// Checks the `invocation` found in `text`, which starts at `base` in the file. The
+    /// `anchors` (offsets of the file) are where a comment covers all of it.
+    fn invocation(
+        &mut self,
+        text: &str,
+        base: usize,
+        invocation: &Invocation,
+        scope: &Scope,
+        anchors: &[usize],
+    ) {
+        if invocation.kind == Kind::Js && !self.options.datastar {
+            // The macro does not exist without the feature: this is another crate's.
+            return;
+        }
+        if let Some(reason) = invocation.oversized() {
+            let open = base + invocation.open;
+            self.error(
+                open..open + 1,
+                format!("the macro's body {reason}; it is not checked"),
+            );
+            return;
+        }
+        let body = &text[invocation.body()];
+        let base = base + invocation.body().start;
+        match invocation.kind {
+            Kind::Template => self.template(body, base, scope),
+            Kind::Js => self.js(body, base, scope, anchors),
+            Kind::Ids => self.ids(body, base),
+        }
+    }
+
+    fn template(&mut self, body: &str, base: usize, scope: &Scope) {
+        let parsed = match parse_str(body) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                let at = base + error.span().byte_range().start;
+                return self.error(at..at, format!("the template does not lex: {error}"));
+            }
+        };
+        self.diagnostics(base, &parsed.diagnostics);
+        self.diagnostics(base, &check(&parsed.template, &self.options));
+        // What the parser recovered from an error says nothing about the author's code.
+        if parsed.diagnostics.is_empty() {
+            for finding in lint::lint(body, &parsed.template, &self.options, scope) {
+                self.finding(base, finding, &[]);
+            }
+        }
+        for invocation in find::nested(&parsed.template) {
+            self.invocation(body, base, &invocation, &Scope::default(), &[]);
+        }
+    }
+
+    fn js(&mut self, body: &str, base: usize, scope: &Scope, anchors: &[usize]) {
+        let Ok(tokens) = body.parse::<TokenStream>() else {
+            return;
+        };
+        let parsed = js::parse_tokens(tokens);
+        self.diagnostics(base, &parsed.diagnostics);
+        if !parsed.diagnostics.is_empty() {
+            return;
+        }
+        if parsed.block.stmts.is_empty() {
+            let empty = js::empty_block(Span::call_site());
+            self.found.push(Found {
+                range: base - 1..base + body.len() + 1,
+                lint: None,
+                message: empty.message,
+                help: empty.help,
+                fix: None,
+            });
+            return;
+        }
+        self.diagnostics(base, &js::check(&parsed.block, JsMode::Standalone, "js!"));
+        for finding in lint::lint_js(body, &parsed.block, scope) {
+            self.finding(base, finding, anchors);
+        }
+    }
+
+    fn ids(&mut self, body: &str, base: usize) {
+        let Ok(tokens) = body.parse::<TokenStream>() else {
+            return;
+        };
+        let (entries, diagnostics) = parse_ids(tokens);
+        self.diagnostics(base, &diagnostics);
+        for finding in lint::lint_ids(&entries) {
+            self.finding(base, finding, &[]);
+        }
+    }
+
+    /// Adds errors with offsets from `base`.
+    fn diagnostics(&mut self, base: usize, diagnostics: &[Diagnostic]) {
+        for diagnostic in diagnostics {
+            let start = diagnostic.span.byte_range().start;
+            let mut range = start..diagnostic.end_span.byte_range().end.max(start);
+            shift(&mut range, base);
+            let fix = diagnostic.fix.clone().map(|mut fix| {
+                shift(&mut fix.range, base);
+                fix
+            });
+            self.found.push(Found {
+                range,
+                lint: None,
+                message: diagnostic.message.clone(),
+                help: diagnostic.help.clone(),
+                fix,
+            });
+        }
+    }
+
+    /// Adds a finding with offsets from `base`, unless a comment suppresses it. `anchors`
+    /// are further places (offsets of the file) where a comment covers it.
+    fn finding(&mut self, base: usize, mut finding: Finding, anchors: &[usize]) {
+        for anchor in &mut finding.anchors {
+            *anchor += base;
+        }
+        finding.anchors.extend(anchors);
+        if self.comments.covers(&finding) {
+            return;
+        }
+        shift(&mut finding.range, base);
+        if let Some(fix) = &mut finding.fix {
+            shift(&mut fix.range, base);
+        }
+        self.found.push(Found {
+            range: finding.range,
+            lint: Some(finding.lint),
+            message: finding.message,
+            help: finding.help,
+            fix: finding.fix,
+        });
+    }
+
+    fn error(&mut self, range: Range<usize>, message: String) {
+        self.found.push(Found {
+            range,
+            lint: None,
+            message,
+            help: Vec::new(),
+            fix: None,
+        });
+    }
+}

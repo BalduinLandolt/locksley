@@ -682,6 +682,11 @@ pub fn parse_tokens(tokens: TokenStream) -> ParsedJs {
     ParsedJs { block, diagnostics }
 }
 
+/// The error of a standalone `js!` without content.
+pub fn empty_block(span: Span) -> Diagnostic {
+    Diagnostic::new(span, "an empty `js!{}`").help("write a value or statements")
+}
+
 /// A hard error with a note and helps, in the `help: ` line format that
 /// [`Diagnostic::from_syn`] splits.
 fn error(span: Span, message: impl AsRef<str>, helps: &[&str]) -> Error {

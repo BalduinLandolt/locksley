@@ -91,10 +91,7 @@ fn expand_js(input: TokenStream) -> TokenStream {
         mut diagnostics,
     } = js::parse_tokens(input);
     if block.stmts.is_empty() && diagnostics.is_empty() {
-        diagnostics.push(
-            locksley_syntax::Diagnostic::new(call_site, "an empty `js!{}`")
-                .help("write a value or statements"),
-        );
+        diagnostics.push(js::empty_block(call_site));
     }
     diagnostics.extend(js::check(&block, js::JsMode::Standalone, "js!"));
     if !diagnostics.is_empty() {

@@ -121,12 +121,12 @@ fn usage_errors_exit_2() {
     ] {
         let output = locksley(dir.path(), args);
         assert_eq!(code(&output), 2, "{args:?}");
-        assert!(text(&output.stderr).contains("usage:"), "{args:?}");
+        assert!(text(&output.stderr).contains("--help"), "{args:?}");
     }
     let missing = locksley(dir.path(), &["fmt", "missing.rs"]);
     assert_eq!(code(&missing), 2);
     assert!(text(&missing.stderr).starts_with("missing.rs: "));
-    let later = locksley(dir.path(), &["check"]);
+    let later = locksley(dir.path(), &["list"]);
     assert_eq!(code(&later), 2);
     assert!(text(&later.stderr).contains("not implemented yet"));
 }
