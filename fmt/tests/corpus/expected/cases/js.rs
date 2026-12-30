@@ -58,6 +58,12 @@ pub fn bell(open: bool) -> Html {
                     retry = never
                 )
             } {}
+        pre data-json-signals=js!{ include = [$pop, $(row.signal())], exclude = r"^item\.note$" } {}
+        p
+            data-on-signal-patch=js!{ $saving = false }
+            data-on-signal-patch-filter=js!{
+                include = [$title, $description], exclude = [$saving, $pop, $menu_from, $menu_x]
+            } {}
         p data-text=js!{ $open ? "Open" : "Shut" } data-style:--menu-x=js!{ @menuLeft($menu_x) } {}
         button
             data-on:click=js!{

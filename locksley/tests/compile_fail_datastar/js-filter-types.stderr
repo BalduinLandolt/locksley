@@ -1,0 +1,200 @@
+error[E0425]: cannot find value `pup` in module `signal`
+  --> tests/compile_fail_datastar/js-filter-types.rs:29:48
+   |
+ 5 | #[derive(Signals)]
+   |          ------- similarly named constant `pop` defined here
+...
+29 |         pre data-json-signals=js!{ include = [$pup] } {}
+   |                                                ^^^
+   |
+help: a constant with a similar name exists
+   |
+29 -         pre data-json-signals=js!{ include = [$pup] } {}
+29 +         pre data-json-signals=js!{ include = [$pop] } {}
+   |
+
+error[E0277]: js!: a regular expression in a filter is a Rust string, not `Js<locksley::js::Str>`
+  --> tests/compile_fail_datastar/js-filter-types.rs:30:47
+   |
+30 |         pre data-json-signals=js!{ include = (pattern) } {}
+   |                                               ^^^^^^^ not a string
+   |
+   = help: the trait `PatternValue` is not implemented for `Js<locksley::js::Str>`
+   = note: Datastar reads a filter without signals, so a `js!` value cannot be one either
+help: the following other types implement trait `PatternValue`
+  --> src/js.rs
+   |
+   | impl PatternValue for str {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `str`
+...
+   | impl PatternValue for String {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `String`
+...
+   | impl PatternValue for Cow<'_, str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cow<'_, str>`
+...
+   | impl<T: PatternValue + ?Sized> PatternValue for &T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `locksley::js::filter_pattern`
+  --> src/js.rs
+   |
+   | pub fn filter_pattern<T: PatternValue + ?Sized>(pattern: &T) -> FilterPattern {
+   |                          ^^^^^^^^^^^^ required by this bound in `filter_pattern`
+
+error[E0277]: js!: a regular expression in a filter is a Rust string, not `{integer}`
+  --> tests/compile_fail_datastar/js-filter-types.rs:31:47
+   |
+31 |         pre data-json-signals=js!{ include = (1) } {}
+   |                                               ^ not a string
+   |
+   = help: the trait `PatternValue` is not implemented for `{integer}`
+   = note: Datastar reads a filter without signals, so a `js!` value cannot be one either
+help: the following other types implement trait `PatternValue`
+  --> src/js.rs
+   |
+   | impl PatternValue for str {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `str`
+...
+   | impl PatternValue for String {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `String`
+...
+   | impl PatternValue for Cow<'_, str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Cow<'_, str>`
+...
+   | impl<T: PatternValue + ?Sized> PatternValue for &T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+note: required by a bound in `locksley::js::filter_pattern`
+  --> src/js.rs
+   |
+   | pub fn filter_pattern<T: PatternValue + ?Sized>(pattern: &T) -> FilterPattern {
+   |                          ^^^^^^^^^^^^ required by this bound in `filter_pattern`
+
+error[E0277]: `data-json-signals` and `data-on-signal-patch-filter` take a filter (`Js<Filter>`), not `Js<locksley::js::Str>`
+  --> tests/compile_fail_datastar/js-filter-types.rs:32:31
+   |
+32 |         pre data-json-signals=js!{ text } {}
+   |                               ^^ not a filter
+   |
+   = help: the trait `FilterValue` is not implemented for `Js<locksley::js::Str>`
+   = note: write the filter with `js!`: `js!{ include = [$name] }`
+help: the trait `FilterValue` is implemented for `Js<locksley::js::Filter>`
+  --> src/datastar.rs
+   |
+   | impl FilterValue for Js<Filter> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::datastar_filter`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_filter<T: crate::datastar::FilterValue + ?Sized>(
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_filter`
+
+error[E0277]: `data-json-signals` and `data-on-signal-patch-filter` take a filter (`Js<Filter>`), not `E`
+  --> tests/compile_fail_datastar/js-filter-types.rs:33:32
+   |
+33 |         pre data-json-signals=(E) {}
+   |                                ^ not a filter
+   |
+help: the trait `FilterValue` is not implemented for `E`
+  --> tests/compile_fail_datastar/js-filter-types.rs:14:1
+   |
+14 | struct E;
+   | ^^^^^^^^
+   = note: write the filter with `js!`: `js!{ include = [$name] }`
+help: the trait `FilterValue` is implemented for `Js<locksley::js::Filter>`
+  --> src/datastar.rs
+   |
+   | impl FilterValue for Js<Filter> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::datastar_filter`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_filter<T: crate::datastar::FilterValue + ?Sized>(
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_filter`
+
+error[E0277]: `data-json-signals` and `data-on-signal-patch-filter` take a filter (`Js<Filter>`), not `Js<locksley::js::Any>`
+  --> tests/compile_fail_datastar/js-filter-types.rs:34:32
+   |
+34 |         pre data-json-signals=(js! { null }) {}
+   |                                ^^ not a filter
+   |
+   = help: the trait `FilterValue` is not implemented for `Js<locksley::js::Any>`
+   = note: write the filter with `js!`: `js!{ include = [$name] }`
+help: the trait `FilterValue` is implemented for `Js<locksley::js::Filter>`
+  --> src/datastar.rs
+   |
+   | impl FilterValue for Js<Filter> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `locksley::macro_private::datastar_filter`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_filter<T: crate::datastar::FilterValue + ?Sized>(
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_filter`
+
+error[E0277]: js!: a `locksley::js::Filter` is not a value
+  --> tests/compile_fail_datastar/js-filter-types.rs:35:51
+   |
+35 |         pre data-json-signals=(js! { $pop == "" ? filter : filter }) {}
+   |                                                 - ^^^^^^ a `locksley::js::Filter` here
+   |                                                 |
+   |                                                 required by a bound introduced by this call
+   |
+   = help: the trait `ValueKind` is not implemented for `locksley::js::Filter`
+   = note: a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`; choose a filter in Rust
+   = help: the following other types implement trait `ValueKind`:
+             Data
+             Num
+             locksley::js::Any
+             locksley::js::Bool
+             locksley::js::Str
+note: required by a bound in `locksley::js::cond`
+  --> src/js.rs
+   |
+   | pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+   |                              ^^^^^^^^^ required by this bound in `cond`
+
+error[E0277]: `data-text` and `data-style:*` take text or a number (`Js<Str>`, `Js<Num>`), not `Js<locksley::js::Filter>`
+  --> tests/compile_fail_datastar/js-filter-types.rs:36:22
+   |
+36 |         p data-text=(filter) data-on:click=js!{ filter } {}
+   |                      ^^^^^^ not text or a number
+   |
+   = help: the trait `TextValue` is not implemented for `Js<locksley::js::Filter>`
+   = note: choose the text with `? :`: `js!{ $open ? "Zu" : "Auf" }`
+help: the following other types implement trait `TextValue`
+  --> src/datastar.rs
+   |
+   | impl TextValue for Js<Str> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Str>`
+...
+   | impl TextValue for Js<Num> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Num>`
+...
+   | impl TextValue for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+note: required by a bound in `locksley::macro_private::datastar_text_value`
+  --> src/lib.rs
+   |
+   |     pub fn datastar_text_value<T: crate::datastar::TextValue + ?Sized>(
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `datastar_text_value`
+
+error[E0277]: js!: a `Js<locksley::js::Filter>` is a value, not a statement
+  --> tests/compile_fail_datastar/js-filter-types.rs:36:49
+   |
+36 |         p data-text=(filter) data-on:click=js!{ filter } {}
+   |                                                 ^^^^^^ renders as a JSON value, never as code
+   |
+   = help: the trait `IntoStmts` is not implemented for `Js<locksley::js::Filter>`
+   = note: Rust values in `js!` are data; to set a signal write `$name = value`; a statement built in Rust is a `Js<Stmts>` from `js!`
+help: the following other types implement trait `IntoStmts`
+  --> src/js.rs
+   |
+   | impl IntoStmts for Js<Stmts> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<Stmts>`
+...
+   | impl IntoStmts for Js<Any> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^ `Js<locksley::js::Any>`
+note: required by a bound in `locksley::js::stmt`
+  --> src/js.rs
+   |
+   | pub fn stmt<T: IntoStmts + ?Sized>(value: &T) -> Js<Stmts> {
+   |                ^^^^^^^^^ required by this bound in `stmt`

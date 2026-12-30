@@ -166,12 +166,12 @@ error[E0277]: js!: a `Stmts` is not a value
   --> tests/compile_fail_datastar/js-kinds.rs:32:30
    |
 32 |     let _ = js! { $open ? el.focus() : el.blur() };
-   |                         -    ^^^^^ statements here
+   |                         -    ^^^^^ a `Stmts` here
    |                         |
    |                         required by a bound introduced by this call
    |
    = help: the trait `ValueKind` is not implemented for `Stmts`
-   = note: a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`
+   = note: a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`; choose a filter in Rust
    = help: the following other types implement trait `ValueKind`:
              Data
              Num

@@ -21,6 +21,8 @@ pub fn bell(open: bool) -> Html {
         button data-on:click=js!{@put(SaveDraft,payload={title:$title,draft:true},headers={"X-CSRF-Token":token})} {}
         button data-on:click=js!{ @post( Publish { id: item } , form=#edit-( item ),retry = never ) } {}
         button data-on:click=js!{ $saving = true; @post(PublishWithNotification { id: item, level }, form = # "edit.form", retry = never) } {}
+        pre data-json-signals=js!{include=[$pop,$(row.signal())],exclude=r"^item\.note$"} {}
+        p data-on-signal-patch=js!{ $saving = false } data-on-signal-patch-filter=js!{ include = [$title, $description], exclude = [$saving, $pop, $menu_from, $menu_x] } {}
         p data-text=js!{ $open ? "Open" : "Shut" } data-style:--menu-x=js!{ @menuLeft( $menu_x ) } {}
         button data-on:click=js!{ if $a == 1 { $b = 2 } else if $a == 2 { $b = 3 } else { $b = 4; $c = "a very long text that makes the line overflow" } } {}
     }

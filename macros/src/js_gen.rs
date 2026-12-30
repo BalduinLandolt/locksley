@@ -11,16 +11,17 @@
 //!
 //! Where the check pass has reported an error (an unknown member, a block in a value
 //! attribute, an empty `if` body), the node expands to `::locksley::js::error`: of kind
-//! `Any` in value positions (it satisfies every value rule) and `Stmts` in statement
-//! positions, so the check's message is the only one.
+//! `Any` in value positions (it satisfies every value rule), `Stmts` in statement
+//! positions and `Filter` for a filter, so the check's message is the only one.
 
 use std::cell::RefCell;
 
 use locksley_syntax::{
-    ast::{HtmlName, IdRefItem, IdRefValue},
+    ast::{HtmlName, IdRefItem, IdRefValue, Tok},
     js::{
         self, BackendCancellation, BackendRetry, BackendSend, JsBinOp, JsBlock, JsCall, JsCallArgs,
-        JsData, JsElse, JsExpr, JsIf, JsMember, JsMode, JsObject, JsSignal, JsSignalTarget, JsStmt,
+        JsData, JsElse, JsExpr, JsFilter, JsFilterValue, JsIf, JsMember, JsMode, JsObject,
+        JsSignal, JsSignalList, JsSignalTarget, JsStmt,
     },
     names::{self, NameKind},
 };
@@ -81,6 +82,11 @@ fn error_stmts(span: Span) -> TokenStream {
     quote_spanned!(span=> ::locksley::js::error::<::locksley::js::Stmts>())
 }
 
+/// What a filter with an error expands to: kind `Filter`, which its attributes need.
+fn error_filter() -> TokenStream {
+    quote!(::locksley::js::error::<::locksley::js::Filter>())
+}
+
 impl JsGenerator {
     pub(crate) fn new() -> Self {
         Self {
@@ -91,8 +97,18 @@ impl JsGenerator {
     /// A whole block in `mode`: a single value in value mode (and standalone when the
     /// block is one value), statements otherwise.
     pub(crate) fn block(&self, block: &JsBlock, mode: JsMode) -> TokenStream {
+        if let (JsMode::Filter | JsMode::Standalone, Some(filter)) =
+            (mode, js::single_filter(block))
+        {
+            return self.filter(filter);
+        }
         let single_value = js::is_single_value(block);
         match mode {
+            JsMode::Filter => match &block.stmts[0].stmt {
+                JsStmt::Expr(expr) if js::is_rust_value(block) => self.value(expr),
+                // Reported by the check (`takes one filter`).
+                _ => error_filter(),
+            },
             JsMode::Value => match block.stmts.first() {
                 Some(item) if single_value => match &item.stmt {
                     JsStmt::Expr(expr) => self.value(expr),
@@ -147,8 +163,53 @@ impl JsGenerator {
                 let value = self.value(expr);
                 quote_spanned!(span=> ::locksley::js::expr_stmt(#value))
             }
-            JsStmt::Error(_) => error_stmts(Span::call_site()),
+            // A filter here is reported by the check.
+            JsStmt::Filter(_) | JsStmt::Error(_) => error_stmts(Span::call_site()),
         }
+    }
+
+    fn filter(&self, filter: &JsFilter) -> TokenStream {
+        // Errors are reported by the check.
+        let Ok(parts) = js::filter_parts(filter) else {
+            return error_filter();
+        };
+        let part = |value: Option<&JsFilterValue>| match value {
+            None => quote!(::core::option::Option::None),
+            Some(JsFilterValue::Signals(list)) => {
+                let names = self.signal_names(list);
+                quote!(::core::option::Option::Some(::locksley::js::filter_signals([#(#names),*])))
+            }
+            Some(JsFilterValue::Pattern(value)) => {
+                let (pattern, span) = match value {
+                    JsExpr::Lit(Tok {
+                        token: Lit::Str(pattern),
+                        ..
+                    }) => {
+                        // Without its suffix, which the check reports.
+                        let text = pattern.value();
+                        (quote!(#text), pattern.span())
+                    }
+                    value => (rust_expr(value), first_span(value)),
+                };
+                quote_spanned! {span=>
+                    ::core::option::Option::Some(::locksley::js::filter_pattern(&(#pattern)))
+                }
+            }
+        };
+        let include = part(parts.include);
+        let exclude = part(parts.exclude);
+        quote!(::locksley::js::filter(#include, #exclude))
+    }
+
+    fn signal_names(&self, list: &JsSignalList) -> Vec<TokenStream> {
+        list.signals
+            .iter()
+            .map(|signal| {
+                let span = signal.dollar.token.span();
+                let signal = self.signal_ref(signal);
+                quote_spanned!(span=> ::locksley::js::signal_name(#signal))
+            })
+            .collect()
     }
 
     fn js_if(&self, js_if: &JsIf) -> TokenStream {
@@ -368,11 +429,7 @@ impl JsGenerator {
                     BackendSend::AllSignals => quote_spanned!(span=> All),
                     BackendSend::NoSignals => quote_spanned!(span=> None),
                     BackendSend::Signals(list) => {
-                        let names = list.signals.iter().map(|signal| {
-                            let span = signal.dollar.token.span();
-                            let signal = self.signal_ref(signal);
-                            quote_spanned!(span=> ::locksley::js::signal_name(#signal))
-                        });
+                        let names = self.signal_names(list);
                         quote_spanned!(span=> signals([#(#names),*]))
                     }
                     BackendSend::Form(None) => {

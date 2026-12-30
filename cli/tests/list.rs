@@ -331,6 +331,7 @@ fn uses_of_signals_and_classes() {
                 div data-class:active=js!{ $d } data-class:is-on__case.camel=js!{ $d } {}
                 button.save[open]."a b" data-on:click=js!{ @get(R, signals = [$e, $f]); $g = $h.trim() } {}
                 p data-custom="x" {}
+                pre data-json-signals=js!{ include = [$i, $j], exclude = "k" } {}
             }
         }
     "#;
@@ -344,7 +345,9 @@ fn uses_of_signals_and_classes() {
         ("f", 1),
         ("g", 1),
         ("h", 1),
+        ("i", 1),
         ("in_key", 1),
+        ("j", 1),
         ("myKey", 1),
         ("quoted", 1),
         ("snake_key", 1),

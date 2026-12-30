@@ -6,6 +6,9 @@
 //!
 //! ```text
 //! block      = statement (";" statement)* [";"]   -- `;` is optional after an `if`
+//!            | filter
+//! filter     = part ["," part] [","] [";"]
+//! part       = ("include" | "exclude") "=" (signals | value)
 //! statement  = "if" value "{" block "}" ["else" ("{" block "}" | if-statement)]
 //!            | signal "=" value
 //!            | value
@@ -24,7 +27,7 @@
 //!            | "(" expr ")"                     -- any Rust expression
 //!            | rust-chain                       -- `person.id.0`, `POP`, `x.to_string()`
 //! option     = name ["=" (data | signals)]     -- `form`, `retry = never`
-//! signals    = "[" [signal ("," signal)* [","]] "]"  -- only for `signals`
+//! signals    = "[" [signal ("," signal)* [","]] "]"  -- for `signals` and a filter
 //! signal     = "$" name | "$(" expr ")"
 //! data       = object | value                  -- an object only for `payload`, `headers`
 //! object     = "{" [field ("," field)* [","]] "}"
@@ -107,8 +110,38 @@ pub enum JsStmt {
     },
     /// A value or a call used as a statement.
     Expr(JsExpr),
+    /// `include = [$a], exclude = "pattern"`: valid only as a whole block.
+    Filter(JsFilter),
     /// Skipped input after a hard error.
     Error(ErrorNode),
+}
+
+/// `include = [$a], exclude = "pattern"`: which signals an attribute shows or watches.
+/// [`filter_parts`] gives its meaning.
+#[derive(Debug, Clone)]
+pub struct JsFilter {
+    /// The parts.
+    pub parts: Punctuated<JsFilterPart, Tok<Comma>>,
+}
+
+/// `include = value` or `exclude = value`.
+#[derive(Debug, Clone)]
+pub struct JsFilterPart {
+    /// `include` or `exclude`.
+    pub key: Tok<Ident>,
+    /// The `=`.
+    pub eq: Tok<Eq>,
+    /// What the part names.
+    pub value: JsFilterValue,
+}
+
+/// The value of a part of a filter.
+#[derive(Debug, Clone)]
+pub enum JsFilterValue {
+    /// `[$a, $b]`.
+    Signals(JsSignalList),
+    /// A regular expression: a string.
+    Pattern(JsExpr),
 }
 
 /// `if cond { .. }` with an optional `else` branch.
@@ -865,8 +898,90 @@ fn unexpected_after_statement(input: ParseStream) -> Error {
     )
 }
 
+const FILTER_HELP: &str = "a filter is `include = [$name]`, `exclude = [$name]` or both, \
+     separated by `,`; a regular expression is a string: `include = r\"^user\\.\"`";
+
+/// Whether the next tokens are `include =` or `exclude =`.
+fn peek_filter_part(input: ParseStream) -> bool {
+    let mut cursor = input.cursor();
+    if let Some((name, rest)) = cursor.ident()
+        && (name == "include" || name == "exclude")
+    {
+        cursor = rest;
+        return cursor.punct().is_some_and(|(punct, rest)| {
+            punct.as_char() == '='
+                && !(punct.spacing() == proc_macro2::Spacing::Joint
+                    && rest
+                        .punct()
+                        .is_some_and(|(next, _)| matches!(next.as_char(), '=' | '>')))
+        });
+    }
+    false
+}
+
+fn filter(input: ParseStream) -> syn::Result<JsFilter> {
+    let mut parts = Punctuated::new();
+    while parts.is_empty() || !(input.is_empty() || input.peek(Token![;])) {
+        if !peek_filter_part(input) {
+            return Err(error(
+                next_span(input),
+                "expected `include = ..` or `exclude = ..` after `,`",
+                &[FILTER_HELP],
+            ));
+        }
+        let key: Tok<Ident> = tok(input)?;
+        let eq = tok(input)?;
+        let value = if input.peek(Bracket) {
+            JsFilterValue::Signals(signal_list(input, &key.token)?)
+        } else if input.peek(Token![/]) {
+            return Err(error(
+                next_span(input),
+                "a regular expression in a filter is a string",
+                &["write it without the slashes: `include = r\"^user\\.\"`"],
+            ));
+        } else {
+            JsFilterValue::Pattern(value(input)?)
+        };
+        parts.push_value(JsFilterPart { key, eq, value });
+        if !input.peek(Token![,]) {
+            break;
+        }
+        parts.push_punct(tok(input)?);
+    }
+    if input.is_empty() || input.peek(Token![;]) {
+        return Ok(JsFilter { parts });
+    }
+    let last = parts.last().and_then(|part| match &part.value {
+        JsFilterValue::Pattern(value) => colon_after_id(input, value),
+        JsFilterValue::Signals(_) => None,
+    });
+    Err(last
+        .or_else(|| forbidden_operator(input))
+        .unwrap_or_else(|| {
+            error(
+                next_span(input),
+                "expected `,` or the end of the filter",
+                &[FILTER_HELP],
+            )
+        }))
+}
+
 /// Parses one statement.
 fn statement(input: ParseStream) -> syn::Result<JsStmt> {
+    if peek_filter_part(input) {
+        return filter(input).map(JsStmt::Filter);
+    }
+    // Datastar's own form of a filter.
+    if let Some((content, ..)) = input.cursor().group(proc_macro2::Delimiter::Brace)
+        && let Some((name, _)) = content.ident()
+        && (name == "include" || name == "exclude")
+    {
+        return Err(error(
+            next_span(input),
+            "a filter in `js!` is not an object",
+            &[FILTER_HELP],
+        ));
+    }
     if input.peek(Token![if]) {
         return js_if(input).map(JsStmt::If);
     }
@@ -884,10 +999,18 @@ fn statement(input: ParseStream) -> syn::Result<JsStmt> {
         && !peek_punct(input, "==")
     {
         let JsExpr::Signal(target) = value else {
+            let misspelled = input.peek2(Bracket)
+                && word(&value)
+                    .is_some_and(|name| name.starts_with("incl") || name.starts_with("excl"));
+            let help = if misspelled {
+                FILTER_HELP
+            } else {
+                "write `$name = value`"
+            };
             return Err(error(
                 next_span(input),
                 "only signals can be assigned in `js!`",
-                &["write `$name = value`"],
+                &[help],
             ));
         };
         let eq = tok(input)?;
@@ -1560,9 +1683,10 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
             // `backend_options` reports a list of signals for another option.
             let value = if input.peek(Bracket)
                 && (key.token == "signals"
-                    || signal_list(&input.fork()).is_ok_and(|list| !list.signals.is_empty()))
+                    || signal_list(&input.fork(), &key.token)
+                        .is_ok_and(|list| !list.signals.is_empty()))
             {
-                JsBackendValue::Signals(signal_list(input)?)
+                JsBackendValue::Signals(signal_list(input, &key.token)?)
             } else {
                 JsBackendValue::Data(data(input)?)
             };
@@ -1595,7 +1719,14 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
     Ok(JsCallArgs::Backend { route, options })
 }
 
-fn signal_list(input: ParseStream) -> syn::Result<JsSignalList> {
+/// The list after `key =`: `signals` of a backend action, or a part of a filter.
+fn signal_list(input: ParseStream, key: &Ident) -> syn::Result<JsSignalList> {
+    let not_whole = if key == "include" || key == "exclude" {
+        "the list names whole signals; name a value inside one with a regular expression: \
+         `r\"^user\\.name$\"`"
+    } else {
+        "the list names whole signals; `payload = { name: value }` sends values"
+    };
     let content;
     let bracket = syn::bracketed!(content in input);
     let mut signals = Punctuated::new();
@@ -1604,7 +1735,7 @@ fn signal_list(input: ParseStream) -> syn::Result<JsSignalList> {
             return Err(error(
                 next_span(&content),
                 "expected a signal in the list",
-                &["write `signals = [$name, $other]`"],
+                &[&format!("write `{key} = [$name, $other]`")],
             ));
         }
         signals.push_value(signal(&content)?);
@@ -1613,7 +1744,7 @@ fn signal_list(input: ParseStream) -> syn::Result<JsSignalList> {
                 return Err(error(
                     next_span(&content),
                     "expected `,` or `]`",
-                    &["the list names whole signals; `payload = { name: value }` sends values"],
+                    &[not_whole],
                 ));
             }
             signals.push_punct(tok(&content)?);
@@ -1741,7 +1872,30 @@ impl Walk for JsStmt {
                 value.walk(visit);
             }
             Self::Expr(expr) => expr.walk(visit),
+            Self::Filter(filter) => filter.walk(visit),
             Self::Error(error) => error.walk(visit),
+        }
+    }
+}
+
+impl Walk for JsFilter {
+    fn walk(&mut self, visit: &mut Visit<'_>) {
+        for mut pair in self.parts.pairs_mut() {
+            pair.value_mut().walk(visit);
+            if let Some(comma) = pair.punct_mut() {
+                comma.walk(visit);
+            }
+        }
+    }
+}
+
+impl Walk for JsFilterPart {
+    fn walk(&mut self, visit: &mut Visit<'_>) {
+        self.key.walk(visit);
+        self.eq.walk(visit);
+        match &mut self.value {
+            JsFilterValue::Signals(list) => list.walk(visit),
+            JsFilterValue::Pattern(value) => value.walk(visit),
         }
     }
 }
@@ -1885,17 +2039,21 @@ impl Walk for JsBackendValue {
     fn walk(&mut self, visit: &mut Visit<'_>) {
         match self {
             Self::Data(data) => data.walk(visit),
-            Self::Signals(list) => {
-                crate::walk::open(&mut list.bracket, visit);
-                for mut pair in list.signals.pairs_mut() {
-                    pair.value_mut().walk(visit);
-                    if let Some(comma) = pair.punct_mut() {
-                        comma.walk(visit);
-                    }
-                }
-                crate::walk::close(&mut list.bracket, visit);
+            Self::Signals(list) => list.walk(visit),
+        }
+    }
+}
+
+impl Walk for JsSignalList {
+    fn walk(&mut self, visit: &mut Visit<'_>) {
+        crate::walk::open(&mut self.bracket, visit);
+        for mut pair in self.signals.pairs_mut() {
+            pair.value_mut().walk(visit);
+            if let Some(comma) = pair.punct_mut() {
+                comma.walk(visit);
             }
         }
+        crate::walk::close(&mut self.bracket, visit);
     }
 }
 
@@ -1937,6 +2095,9 @@ pub enum JsMode {
     Statements,
     /// A value attribute (`data-show`, `data-text`, ...): exactly one value.
     Value,
+    /// `data-json-signals` and `data-on-signal-patch-filter`: a filter, or a Rust value that
+    /// is one.
+    Filter,
 }
 
 /// Whether a block is a single value (one statement that is a value, no `;`): the
@@ -1951,23 +2112,73 @@ pub fn is_single_value(block: &JsBlock) -> bool {
     )
 }
 
+/// The filter that a block is, if it is one and nothing else.
+pub fn single_filter(block: &JsBlock) -> Option<&JsFilter> {
+    match block.stmts.as_slice() {
+        [
+            JsStmtItem {
+                stmt: JsStmt::Filter(filter),
+                ..
+            },
+        ] => Some(filter),
+        _ => None,
+    }
+}
+
+/// Whether a block is one Rust value, which in [`JsMode::Filter`] may be a filter.
+pub fn is_rust_value(block: &JsBlock) -> bool {
+    matches!(
+        block.stmts.as_slice(),
+        [JsStmtItem {
+            stmt: JsStmt::Expr(JsExpr::Rust(_) | JsExpr::Splice { .. }),
+            ..
+        }]
+    )
+}
+
 /// Checks a parsed `js!` body: the member tables, the backend action options, ids, string
-/// suffixes, and the rules of the `mode`. `attribute` names the attribute for messages in
-/// [`JsMode::Value`] (`data-show`).
+/// suffixes, and the rules of the `mode`.
+///
+/// `attribute` names the attribute for messages in [`JsMode::Value`] (`data-show`) and
+/// [`JsMode::Filter`].
 pub fn check(block: &JsBlock, mode: JsMode, attribute: &str) -> Vec<Diagnostic> {
     let mut checker = JsChecker {
         diagnostics: Vec::new(),
     };
+    let has_error = block
+        .stmts
+        .iter()
+        .any(|item| matches!(item.stmt, JsStmt::Error(_)));
+    match (single_filter(block), mode) {
+        (Some(filter), JsMode::Filter | JsMode::Standalone) => {
+            checker.filter(filter);
+            return checker.diagnostics;
+        }
+        (Some(filter), JsMode::Value) => {
+            checker.diagnostics.extend(
+                on(filter, format!("`{attribute}` takes a value, not a filter"))
+                    .map(|diagnostic| diagnostic.help(FILTER_PLACE)),
+            );
+            return checker.diagnostics;
+        }
+        (None, JsMode::Filter) if !is_rust_value(block) => {
+            if !has_error {
+                checker.diagnostics.extend(
+                    on(block, format!("`{attribute}` takes one filter"))
+                        .map(|diagnostic| diagnostic.help(FILTER_HELP)),
+                );
+            }
+            return checker.diagnostics;
+        }
+        _ => {}
+    }
     if block.stmts.is_empty() {
         // Reported by the caller, which has the span of the braces.
     } else if mode == JsMode::Value
         && !is_single_value(block)
         // A statement that did not parse is reported already; the block is not
         // reported again as statements.
-        && !block
-            .stmts
-            .iter()
-            .any(|item| matches!(item.stmt, JsStmt::Error(_)))
+        && !has_error
     {
         let mut block = block.clone();
         if let Some((start, end)) = span_range(&mut block) {
@@ -1988,10 +2199,95 @@ pub fn check(block: &JsBlock, mode: JsMode, attribute: &str) -> Vec<Diagnostic> 
     let statements = match mode {
         JsMode::Statements => true,
         JsMode::Standalone => !is_single_value(block),
-        JsMode::Value => false,
+        JsMode::Value | JsMode::Filter => false,
     };
     checker.block(block, statements);
     checker.diagnostics
+}
+
+const FILTER_PLACE: &str = "a filter is the whole value of `data-json-signals` or \
+     `data-on-signal-patch-filter`";
+
+/// What a filter says, from [`filter_parts`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FilterParts<'a> {
+    /// `include`: Datastar's default is every signal, also local ones.
+    pub include: Option<&'a JsFilterValue>,
+    /// `exclude`: Datastar's default is none.
+    pub exclude: Option<&'a JsFilterValue>,
+}
+
+/// What the parts of a filter say.
+///
+/// # Errors
+///
+/// A part given twice, and a value that is not a list of signals or a regular expression.
+pub fn filter_parts(filter: &JsFilter) -> Result<FilterParts<'_>, Vec<Diagnostic>> {
+    let mut diagnostics = Vec::new();
+    let mut found = FilterParts::default();
+    for part in &filter.parts {
+        let key = &part.key.token;
+        let slot = if key == "include" {
+            &mut found.include
+        } else {
+            &mut found.exclude
+        };
+        if slot.is_some() {
+            diagnostics.push(Diagnostic::new(
+                key.span(),
+                format!("`{key}` is given twice"),
+            ));
+            continue;
+        }
+        *slot = Some(&part.value);
+        let JsFilterValue::Pattern(value) = &part.value else {
+            continue;
+        };
+        match value {
+            JsExpr::Rust(_) | JsExpr::Splice { .. } => {}
+            JsExpr::Lit(Tok {
+                token: Lit::Str(pattern),
+                ..
+            }) => {
+                if is_delimited(&pattern.value()) {
+                    diagnostics.push(
+                        Diagnostic::new(
+                            pattern.span(),
+                            "a regular expression in a filter is written without slashes and flags",
+                        )
+                        .help(
+                            "write the pattern without the slashes, `\"^name$\"`; flags are not \
+                             supported",
+                        )
+                        .help(
+                            "if the slashes are meant as text, write the string in parentheses: \
+                             `(\"/api/v\")`",
+                        ),
+                    );
+                }
+            }
+            value => diagnostics.extend(
+                on(
+                    value,
+                    format!("`{key}` takes a list of signals or a regular expression"),
+                )
+                .map(|diagnostic| diagnostic.help(FILTER_HELP)),
+            ),
+        }
+    }
+    if diagnostics.is_empty() {
+        Ok(found)
+    } else {
+        Err(diagnostics)
+    }
+}
+
+/// Whether a pattern has the shape of a JavaScript literal, `/pattern/` or `/pattern/flags`.
+fn is_delimited(pattern: &str) -> bool {
+    pattern
+        .strip_prefix('/')
+        .and_then(|rest| rest.rsplit_once('/'))
+        .is_some_and(|(_, flags)| flags.chars().all(|flag| flag.is_ascii_alphabetic()))
 }
 
 /// What the options of a backend action say, from [`backend_options`].
@@ -2479,8 +2775,35 @@ impl JsChecker {
                     }
                     self.expr(expr);
                 }
+                JsStmt::Filter(filter) => {
+                    if statements {
+                        self.diagnostics.extend(
+                            on(filter, "a filter is not a statement in `js!`")
+                                .map(|diagnostic| diagnostic.help(FILTER_PLACE)),
+                        );
+                    }
+                }
                 JsStmt::Error(_) => {}
             }
+        }
+    }
+
+    fn filter(&mut self, filter: &JsFilter) {
+        if let Err(diagnostics) = filter_parts(filter) {
+            self.diagnostics.extend(diagnostics);
+        }
+        for part in &filter.parts {
+            match &part.value {
+                JsFilterValue::Signals(list) => self.signal_list(list),
+                JsFilterValue::Pattern(value @ JsExpr::Lit(_)) => self.expr(value),
+                JsFilterValue::Pattern(_) => {}
+            }
+        }
+    }
+
+    fn signal_list(&mut self, list: &JsSignalList) {
+        for signal in &list.signals {
+            self.signal(signal);
         }
     }
 
@@ -2672,11 +2995,7 @@ impl JsChecker {
                 for option in options {
                     match &option.value {
                         Some((_, JsBackendValue::Data(value))) => self.data(value),
-                        Some((_, JsBackendValue::Signals(list))) => {
-                            for signal in &list.signals {
-                                self.signal(signal);
-                            }
-                        }
+                        Some((_, JsBackendValue::Signals(list))) => self.signal_list(list),
                         None => {}
                     }
                 }
@@ -2788,6 +3107,16 @@ mod tests {
             "@post(X, payload = { a: $open ? #x : #y, A: @f(1) })",
             "@post(X, headers = { \"X-CSRF-Token\": token, Authorization: (bearer) }, form)",
             "@post(X, retryMaxWait = LIMIT, retryMaxCount = (f64::INFINITY))",
+            "include = [$q, $_page, $(row.signal()),]",
+            "exclude = []",
+            "exclude = [$user], include = \"^user\\\\.\"",
+            "include = \"/\", exclude = \"src/\"",
+            "include = \"/abc\", exclude = \"a/b\"",
+            "include = r\"/api/\\d+/v1\", exclude = \"^a/b/i\"",
+            "include = (\"/^q$/i\"), exclude = (\"/api/v\")",
+            "include = PATTERN, exclude = (format!(\"{a}\"))",
+            "include == $q",
+            "include != exclude",
         ] {
             assert_eq!(messages(source), Vec::<String>::new(), "{source}");
         }
@@ -2947,6 +3276,7 @@ mod tests {
                 "id name `b:c` cannot be checked",
             ),
             ("$a = { b: 1 }", "objects are not part of `js!`"),
+            ("@f({ include: 1 })", "objects are not part of `js!`"),
             (
                 "@post(X, payload = $a ? { b: 1 } : { b: 2 })",
                 "objects are not part of `js!`",
@@ -3084,6 +3414,65 @@ mod tests {
             ),
             ("$a ?? 1", "`??` is not part of `js!`"),
             ("x = 1", "only signals can be assigned in `js!`"),
+            ("includes = [$q]", "only signals can be assigned in `js!`"),
+            ("include = [$q], include = [$r]", "`include` is given twice"),
+            (
+                "include = $q",
+                "`include` takes a list of signals or a regular expression",
+            ),
+            (
+                "exclude = 1",
+                "`exclude` takes a list of signals or a regular expression",
+            ),
+            (
+                "include = \"/^q$/i\"",
+                "a regular expression in a filter is written without slashes and flags",
+            ),
+            (
+                "include = \"/q/i\"",
+                "a regular expression in a filter is written without slashes and flags",
+            ),
+            (
+                "include = \"/api/v\"",
+                "a regular expression in a filter is written without slashes and flags",
+            ),
+            (
+                "include = \"/^q$/\"",
+                "a regular expression in a filter is written without slashes and flags",
+            ),
+            ("{ include: /^q$/ }", "a filter in `js!` is not an object"),
+            (
+                "include = /^q$/",
+                "a regular expression in a filter is a string",
+            ),
+            ("include = [$q.a]", "expected `,` or `]`"),
+            ("include = [\"q\"]", "expected a signal in the list"),
+            (
+                "include = [$a__b]",
+                "signal names cannot contain `__`: `a__b`",
+            ),
+            (
+                "include = \"q\"x",
+                "a string literal takes no suffix: Rust reads `\"q\"x` as one string literal",
+            ),
+            (
+                "include = [$q], $a",
+                "expected `include = ..` or `exclude = ..` after `,`",
+            ),
+            (
+                "include = [$q] exclude = [$r]",
+                "expected `,` or the end of the filter",
+            ),
+            ("include = \"a\" + b", "`+` is not part of `js!`"),
+            ("include = #a:b", "id name `a:b` cannot be checked"),
+            (
+                "include = [$q]; $a = 1",
+                "a filter is not a statement in `js!`",
+            ),
+            (
+                "if $a { include = [$q] }",
+                "a filter is not a statement in `js!`",
+            ),
             ("$a $b", "expected `;` between statements in `js!`"),
             ("'c'", "strings in `js!` are written in double quotes"),
             (
@@ -3155,6 +3544,54 @@ mod tests {
                 ["`retryInterval` does nothing with `retry = never`"],
                 "{source}"
             );
+        }
+    }
+
+    #[test]
+    fn a_filter_belongs_to_its_attributes() {
+        for (mode, source, expected) in [
+            (JsMode::Filter, "include = [$q]", None),
+            (JsMode::Filter, "filter", None),
+            (JsMode::Filter, "(filter);", None),
+            (JsMode::Filter, "include = [$q],", None),
+            (JsMode::Filter, "include = [$q];", None),
+            (
+                JsMode::Filter,
+                "include = [$q]; $a = 1",
+                Some("`x` takes one filter"),
+            ),
+            (JsMode::Filter, "$q", Some("`x` takes one filter")),
+            (
+                JsMode::Filter,
+                "$q == evt.nope; $a = 1",
+                Some("`x` takes one filter"),
+            ),
+            (
+                JsMode::Filter,
+                "include = 1",
+                Some("`include` takes a list of signals or a regular expression"),
+            ),
+            (
+                JsMode::Value,
+                "include = 1",
+                Some("`x` takes a value, not a filter"),
+            ),
+            (
+                JsMode::Value,
+                "include = [$q]; $a = 1",
+                Some("`x` takes one value, not statements"),
+            ),
+            (
+                JsMode::Statements,
+                "include = [$q]",
+                Some("a filter is not a statement in `js!`"),
+            ),
+        ] {
+            let found: Vec<String> = check(&parse(source).block, mode, "x")
+                .into_iter()
+                .map(|diagnostic| diagnostic.message)
+                .collect();
+            assert_eq!(found, Vec::from_iter(expected), "{source}");
         }
     }
 

@@ -3,8 +3,7 @@
 //! names, escaping of values, options, `html_lazy!` and the quoted escape hatch.
 //!
 //! The attributes with a value kind take `js!` values (`tests/js.rs` covers the
-//! language); the object forms without a key, `data-json-signals` and
-//! `data-on-signal-patch-filter` take an app's `Expression`.
+//! language); the object forms without a key take an app's `Expression`.
 
 #![cfg(feature = "datastar")]
 
@@ -84,6 +83,7 @@ fn one_template_per_attribute() {
     let name = Signal("title");
     let signals = Object("{open: false}");
     let nonce = "n0nce";
+    let filter = js! { include = [$x] };
     let markup = html! {
         div data-attr:title=(x) data-attr=(e) {}
         input data-bind=(name) data-bind:title;
@@ -95,12 +95,12 @@ fn one_template_per_attribute() {
         div data-indicator=(name) data-indicator:loading {}
         div data-init=(set) {}
         pre data-json-signals {}
-        pre data-json-signals=(e) {}
+        pre data-json-signals=(filter) {}
         html data-nonce=(nonce) {}
         button data-on:click=(set) {}
         div data-on-intersect=(set) {}
         div data-on-interval=(set) {}
-        div data-on-signal-patch=(set) data-on-signal-patch-filter=(e) {}
+        div data-on-signal-patch=(set) data-on-signal-patch-filter=(filter) {}
         details data-preserve-attr="open" {}
         dialog data-ref=(name) data-ref:dialog {}
         p data-show=(x) {}
@@ -121,12 +121,12 @@ fn one_template_per_attribute() {
             r#"<div data-indicator="title" data-indicator:loading></div>"#,
             r#"<div data-init="$x = true"></div>"#,
             r#"<pre data-json-signals></pre>"#,
-            r#"<pre data-json-signals="{a: $x}"></pre>"#,
+            r#"<pre data-json-signals="{&quot;include&quot;: &quot;^(x)(\\.|$)&quot;}"></pre>"#,
             r#"<html data-nonce="n0nce"></html>"#,
             r#"<button data-on:click="$x = true"></button>"#,
             r#"<div data-on-intersect="$x = true"></div>"#,
             r#"<div data-on-interval="$x = true"></div>"#,
-            r#"<div data-on-signal-patch="$x = true" data-on-signal-patch-filter="{a: $x}"></div>"#,
+            r#"<div data-on-signal-patch="$x = true" data-on-signal-patch-filter="{&quot;include&quot;: &quot;^(x)(\\.|$)&quot;}"></div>"#,
             r#"<details data-preserve-attr="open"></details>"#,
             r#"<dialog data-ref="title" data-ref:dialog></dialog>"#,
             r#"<p data-show="$x"></p>"#,

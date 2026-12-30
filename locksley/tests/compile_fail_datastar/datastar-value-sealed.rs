@@ -2,7 +2,7 @@
 // value or by reference.
 use locksley::{
     Output,
-    datastar::{AriaValue, AttrValue, ConditionValue, StatementValue, TextValue},
+    datastar::{AriaValue, AttrValue, ConditionValue, FilterValue, StatementValue, TextValue},
 };
 
 struct Mine;
@@ -26,6 +26,10 @@ impl TextValue for Mine {
 }
 
 impl AttrValue for Mine {
+    fn write_value(&self, _: &mut Output) {}
+}
+
+impl FilterValue for Mine {
     fn write_value(&self, _: &mut Output) {}
 }
 

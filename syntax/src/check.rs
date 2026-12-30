@@ -1200,7 +1200,9 @@ impl Checker<'_> {
                     ))
                 }
                 (AttributeType::Signal { .. }, Some(kind)) if kind != ValueKind::SignalName => {
-                    let help = if kind.takes_js() {
+                    let help = if kind == ValueKind::Filter {
+                        format!("write `{text}=js!{{ include = [{form}] }}`")
+                    } else if kind.takes_js() {
                         format!("write the signal in `js!`: `{text}=js!{{ {form} }}`")
                     } else {
                         format!("write `{text}={}`", kind.placeholder())
@@ -1231,14 +1233,15 @@ impl Checker<'_> {
                             js.brace.token.span.close(),
                             "an empty `js!{}`",
                         )
-                        .help(format!("write a value or statements, or drop `{text}`")),
+                        .help(if kind == Some(ValueKind::Filter) {
+                            format!("write `{text}=js!{{ include = [$name] }}`")
+                        } else {
+                            format!("write a value or statements, or drop `{text}`")
+                        }),
                     );
                     return;
                 }
-                let mode = match kind {
-                    Some(ValueKind::Statement) | None => JsMode::Statements,
-                    Some(_) => JsMode::Value,
-                };
+                let mode = kind.map_or(JsMode::Statements, ValueKind::js_mode);
                 self.diagnostics.extend(js::check(&js.block, mode, &text));
             }
             AttributeType::Signal { name, .. } => {

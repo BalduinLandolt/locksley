@@ -1497,6 +1497,15 @@ pub mod macro_private {
         value.write_value(output);
     }
 
+    /// The value of `data-json-signals` and `data-on-signal-patch-filter`: a `Filter`.
+    #[cfg(feature = "datastar")]
+    pub fn datastar_filter<T: crate::datastar::FilterValue + ?Sized>(
+        output: &mut Output,
+        value: &T,
+    ) {
+        value.write_value(output);
+    }
+
     /// The value of `data-attr:aria-*` for the boolean ARIA states: a `Bool` renders as
     /// `String(..)`.
     #[cfg(feature = "datastar")]

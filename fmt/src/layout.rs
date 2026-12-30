@@ -22,8 +22,8 @@ use locksley_syntax::{
     },
     js::{
         JsBackendOption, JsBackendValue, JsBinOp, JsBlock, JsBraced, JsCallArgs, JsData, JsElse,
-        JsExpr, JsField, JsFieldName, JsIf, JsObject, JsSignal, JsSignalList, JsSignalTarget,
-        JsStmt, JsValues,
+        JsExpr, JsField, JsFieldName, JsFilterPart, JsFilterValue, JsIf, JsObject, JsSignal,
+        JsSignalList, JsSignalTarget, JsStmt, JsValues,
     },
 };
 use proc_macro2::{TokenStream, TokenTree};
@@ -1052,6 +1052,10 @@ fn js_stmt_lead(stmt: &JsStmt) -> &str {
         JsStmt::If(js_if) => &js_if.if_token.trivia,
         JsStmt::Assign { target, .. } => &target.dollar.trivia,
         JsStmt::Expr(expr) => js_expr_lead(expr),
+        JsStmt::Filter(filter) => filter
+            .parts
+            .first()
+            .map_or("", |part| part.key.trivia.as_str()),
         JsStmt::Error(error) => &error.trivia,
     }
 }
@@ -1230,6 +1234,15 @@ fn js_signal<S: Sink>(sink: &mut S, signal: &JsSignal, sep: Sep) -> Result {
     }
 }
 
+fn js_filter_part<S: Sink>(sink: &mut S, part: &JsFilterPart, sep: Sep) -> Result {
+    sink.tok(&part.key.trivia, &part.key.token.to_string(), sep)?;
+    sink.tok(&part.eq.trivia, "=", Sep::Space)?;
+    match &part.value {
+        JsFilterValue::Signals(list) => sink.signal_list(list),
+        JsFilterValue::Pattern(value) => js_expr(sink, value, Sep::Space),
+    }
+}
+
 /// A statement on one line (a flat `if` included).
 fn js_stmt<S: Sink>(sink: &mut S, stmt: &JsStmt, sep: Sep) -> Result {
     match stmt {
@@ -1240,6 +1253,16 @@ fn js_stmt<S: Sink>(sink: &mut S, stmt: &JsStmt, sep: Sep) -> Result {
             js_expr(sink, value, Sep::Space)
         }
         JsStmt::Expr(expr) => js_expr(sink, expr, sep),
+        JsStmt::Filter(filter) => {
+            for (index, pair) in filter.parts.pairs().enumerate() {
+                let sep = if index == 0 { sep } else { Sep::Space };
+                js_filter_part(sink, pair.value(), sep)?;
+                if let Some(comma) = pair.punct() {
+                    sink.tok(&comma.trivia, ",", Sep::Tight)?;
+                }
+            }
+            Ok(())
+        }
         JsStmt::Error(_) => sink.unsupported("skipped input in `js!`"),
     }
 }
@@ -1807,6 +1830,24 @@ impl Printer<'_> {
         }
         match stmt {
             JsStmt::If(js_if) => self.js_if(js_if, indent),
+            JsStmt::Filter(filter) => {
+                let mut sink = PrinterSink {
+                    printer: self,
+                    cont: indent.to_owned(),
+                    one_line: false,
+                };
+                for (index, pair) in filter.parts.pairs().enumerate() {
+                    let part = pair.value();
+                    if index > 0 {
+                        sink.item_line(&part.key.trivia);
+                    }
+                    js_filter_part(&mut sink, part, Sep::Lead)?;
+                    if let Some(comma) = pair.punct() {
+                        sink.tok(&comma.trivia, ",", Sep::Tight)?;
+                    }
+                }
+                Ok(())
+            }
             stmt => {
                 let mut sink = PrinterSink {
                     printer: self,

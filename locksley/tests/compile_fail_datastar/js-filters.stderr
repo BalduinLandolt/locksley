@@ -1,0 +1,155 @@
+error: `data-json-signals` takes one filter
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:17:36
+   |
+17 |         pre data-json-signals=js!{ $pop } {}
+   |                                    ^^^^
+
+error: `data-json-signals` takes one filter
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:18:36
+   |
+18 |         pre data-json-signals=js!{ $pop = "" } {}
+   |                                    ^^^^^^^^^
+
+error: `data-json-signals` takes one filter
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:19:36
+   |
+19 |         pre data-json-signals=js!{ include = [$pop]; $pop = "" } {}
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: an empty `js!{}`
+       help: write `data-json-signals=js!{ include = [$name] }`
+  --> tests/compile_fail_datastar/js-filters.rs:20:34
+   |
+20 |         pre data-json-signals=js!{} {}
+   |                                  ^^
+
+error: `data-json-signals=$pop`: only `data-bind`, `data-indicator` and `data-ref` take a signal name
+       help: write `data-json-signals=js!{ include = [$pop] }`
+  --> tests/compile_fail_datastar/js-filters.rs:21:13
+   |
+21 |         pre data-json-signals=$pop {}
+   |             ^^^^^^^^^^^^^^^^^^^^^^
+
+error: Datastar values are typed: `data-json-signals` takes `js!{ .. }`, not a string literal
+       help: write the value with `js!`: `data-json-signals=js!{ include = [$name] }`, or splice a `Js` value built with `js!`
+       help: for a non-Datastar attribute, quote the name: `"data-json-signals"=..`
+  --> tests/compile_fail_datastar/js-filters.rs:22:31
+   |
+22 |         pre data-json-signals="{}" {}
+   |                               ^^^^
+
+error: `data-on-signal-patch-filter` needs a value: `data-on-signal-patch-filter=js!{ include = [$name] }`
+       help: write `data-on-signal-patch-filter=js!{ include = [$name] }`
+  --> tests/compile_fail_datastar/js-filters.rs:23:54
+   |
+23 |         div data-on-signal-patch=js!{ $open = true } data-on-signal-patch-filter {}
+   |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `data-text` takes a value, not a filter
+       help: a filter is the whole value of `data-json-signals` or `data-on-signal-patch-filter`
+  --> tests/compile_fail_datastar/js-filters.rs:24:26
+   |
+24 |         p data-text=js!{ include = [$pop] } {}
+   |                          ^^^^^^^^^^^^^^^^
+
+error: a filter is not a statement in `js!`
+       help: a filter is the whole value of `data-json-signals` or `data-on-signal-patch-filter`
+  --> tests/compile_fail_datastar/js-filters.rs:25:35
+   |
+25 |         button data-on:click=js!{ include = [$pop] } {}
+   |                                   ^^^^^^^^^^^^^^^^
+
+error: a filter is not a statement in `js!`
+       help: a filter is the whole value of `data-json-signals` or `data-on-signal-patch-filter`
+  --> tests/compile_fail_datastar/js-filters.rs:26:46
+   |
+26 |         button data-on:click=js!{ if $open { exclude = [$pop] } } {}
+   |                                              ^^^^^^^^^^^^^^^^
+
+error: `include` is given twice
+  --> tests/compile_fail_datastar/js-filters.rs:29:54
+   |
+29 |         pre data-json-signals=js!{ include = [$pop], include = [$open] } {}
+   |                                                      ^^^^^^^
+
+error: `include` takes a list of signals or a regular expression
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:30:46
+   |
+30 |         pre data-json-signals=js!{ include = $pop } {}
+   |                                              ^^^^
+
+error: a regular expression in a filter is written without slashes and flags
+       help: write the pattern without the slashes, `"^name$"`; flags are not supported
+       help: if the slashes are meant as text, write the string in parentheses: `("/api/v")`
+  --> tests/compile_fail_datastar/js-filters.rs:31:46
+   |
+31 |         pre data-json-signals=js!{ include = "/^pop$/i" } {}
+   |                                              ^^^^^^^^^^
+
+error: a regular expression in a filter is written without slashes and flags
+       help: write the pattern without the slashes, `"^name$"`; flags are not supported
+       help: if the slashes are meant as text, write the string in parentheses: `("/api/v")`
+  --> tests/compile_fail_datastar/js-filters.rs:32:46
+   |
+32 |         pre data-json-signals=js!{ include = "/pop/" } {}
+   |                                              ^^^^^^^
+
+error: a string literal takes no suffix: Rust reads `"pop"x` as one string literal
+       help: remove `x`
+  --> tests/compile_fail_datastar/js-filters.rs:33:46
+   |
+33 |         pre data-json-signals=js!{ include = "pop"x } {}
+   |                                              ^^^^^^
+
+error: a regular expression in a filter is a string
+       help: write it without the slashes: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:36:46
+   |
+36 |         pre data-json-signals=js!{ include = /^pop$/ } {}
+   |                                              ^
+
+error: a filter in `js!` is not an object
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:37:36
+   |
+37 |         pre data-json-signals=js!{ { include: /^pop$/ } } {}
+   |                                    ^^^^^^^^^^^^^^^^^^^^
+
+error: only signals can be assigned in `js!`
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:38:45
+   |
+38 |         pre data-json-signals=js!{ includes = [$pop] } {}
+   |                                             ^
+
+error: expected a signal in the list
+       help: write `include = [$name, $other]`
+  --> tests/compile_fail_datastar/js-filters.rs:39:47
+   |
+39 |         pre data-json-signals=js!{ include = ["pop"] } {}
+   |                                               ^^^^^
+
+error: expected `,` or `]`
+       help: the list names whole signals; name a value inside one with a regular expression: `r"^user\.name$"`
+  --> tests/compile_fail_datastar/js-filters.rs:40:51
+   |
+40 |         pre data-json-signals=js!{ include = [$pop.length] } {}
+   |                                                   ^
+
+error: expected `include = ..` or `exclude = ..` after `,`
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:41:54
+   |
+41 |         pre data-json-signals=js!{ include = [$pop], $open } {}
+   |                                                      ^
+
+error: expected `,` or the end of the filter
+       help: a filter is `include = [$name]`, `exclude = [$name]` or both, separated by `,`; a regular expression is a string: `include = r"^user\."`
+  --> tests/compile_fail_datastar/js-filters.rs:42:53
+   |
+42 |         pre data-json-signals=js!{ include = [$pop] exclude = [$open] } {}
+   |                                                     ^^^^^^^

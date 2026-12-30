@@ -20,8 +20,8 @@ use locksley_syntax::{
     find::{self, Invocation, Kind as Macro},
     ids::{IdKind, parse_ids},
     js::{
-        self, JsArgs, JsBackendValue, JsBlock, JsCallArgs, JsData, JsElse, JsExpr, JsIf, JsSignal,
-        JsSignalTarget, JsStmt,
+        self, JsArgs, JsBackendValue, JsBlock, JsCallArgs, JsData, JsElse, JsExpr, JsFilterValue,
+        JsIf, JsSignal, JsSignalList, JsSignalTarget, JsStmt,
     },
     names, parse_str,
 };
@@ -532,6 +532,14 @@ impl Collector {
                     self.expr(value, base);
                 }
                 JsStmt::Expr(expr) => self.expr(expr, base),
+                JsStmt::Filter(filter) => {
+                    for part in &filter.parts {
+                        match &part.value {
+                            JsFilterValue::Signals(list) => self.signals(list, base),
+                            JsFilterValue::Pattern(pattern) => self.expr(pattern, base),
+                        }
+                    }
+                }
                 JsStmt::Error(_) => {}
             }
         }
@@ -551,6 +559,12 @@ impl Collector {
         if let JsSignalTarget::Name(name) = &signal.target {
             let at = base + signal.dollar.token.span.byte_range().start;
             self.name(Kind::Signal, at, name.token.to_string());
+        }
+    }
+
+    fn signals(&mut self, list: &JsSignalList, base: usize) {
+        for signal in &list.signals {
+            self.signal(signal, base);
         }
     }
 
@@ -579,11 +593,7 @@ impl Collector {
                     for option in options {
                         match &option.value {
                             Some((_, JsBackendValue::Data(data))) => self.data(data, base),
-                            Some((_, JsBackendValue::Signals(list))) => {
-                                for signal in &list.signals {
-                                    self.signal(signal, base);
-                                }
-                            }
+                            Some((_, JsBackendValue::Signals(list))) => self.signals(list, base),
                             None => {}
                         }
                     }
