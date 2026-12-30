@@ -203,14 +203,21 @@ integer_to_js!(i8, i16, i32, i64, u8, u16, u32);
 impl ToJs for f64 {
     type Kind = Num;
 
-    /// JSON's number text (`null` for NaN and the infinities).
+    /// JSON's number text, and `NaN`, `Infinity` or `-Infinity`, which JSON has no text for.
     fn to_js(&self) -> Js<Num> {
         let prec = if self.is_sign_negative() && *self != 0.0 {
             Prec::Unary
         } else {
             Prec::Primary
         };
-        Js::new(serde_json::to_string(self).unwrap_or_default(), prec)
+        let text = if self.is_nan() {
+            "NaN".to_owned()
+        } else if self.is_infinite() {
+            if *self > 0.0 { "Infinity" } else { "-Infinity" }.to_owned()
+        } else {
+            serde_json::to_string(self).unwrap_or_default()
+        };
+        Js::new(text, prec)
     }
 }
 
@@ -1265,6 +1272,19 @@ pub trait SignalType: sealed::SealedSignalType {
     fn write_json(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result;
 }
 
+impl SignalType for f64 {
+    type Kind = Num;
+
+    /// `null` for a number that is not finite: signals are JSON.
+    fn write_json(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_finite() {
+            f.write_str(ToJs::to_js(self).text())
+        } else {
+            f.write_str("null")
+        }
+    }
+}
+
 macro_rules! signal_type {
     ($($ty:ty => $kind:ty),* $(,)?) => {$(
         impl SignalType for $ty {
@@ -1286,7 +1306,6 @@ signal_type! {
     u8 => Num,
     u16 => Num,
     u32 => Num,
-    f64 => Num,
     String => Str,
     &str => Str,
     Cow<'_, str> => Str,

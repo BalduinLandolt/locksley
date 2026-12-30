@@ -163,6 +163,15 @@ fn rust_values() {
         r#"$title === "notif-bell""#
     );
     assert_eq!(text(js! { $open == (1 < 2) }), "$open === true");
+    // JSON has no text for these, JavaScript has.
+    assert_eq!(text(js! { $ratio < f64::INFINITY }), "$ratio < Infinity");
+    assert_eq!(text(js! { (f64::NEG_INFINITY) }), "-Infinity");
+    assert_eq!(text(js! { (f64::NAN) }), "NaN");
+    let signals = PageSignals {
+        ratio: f64::INFINITY,
+        ..PageSignals::default()
+    };
+    assert!(signals.to_string().contains(r#""ratio":null"#));
     // A negative number is parenthesised where a unary operator would bind it.
     assert_eq!(text(js! { (negative) }), "-3");
 }
