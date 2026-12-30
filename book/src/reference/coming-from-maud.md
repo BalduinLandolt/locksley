@@ -10,7 +10,7 @@ rules on this page. In short:
   `locksley::ids! { page-title, .. }` in a module named `id`.
 - Ids can be families with typed holes (`ids! { book-(i64) }`), written `#book-(id)` in
   templates and `id!{book-(id)}` in Rust code (braces: rustfmt rewrites `id!(..)`).
-- Names follow `[a-z][a-z0-9-]*`; anything else is quoted and unchecked (`."md:flex"`,
+- Names follow `[a-z][a-z0-9_-]*`; anything else is quoted and unchecked (`."md:flex"`,
   `# "X"`; Rust 2024 needs the space after `#`).
 - An element's `#id` and `.class`es come before its named attributes (Maud allows any
   order). `id` and `class` attributes take no string literals. Splices of constants

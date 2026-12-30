@@ -21,7 +21,8 @@ and id references target them.
 - One `Copy` `Id` type for fixed and family ids, without allocation and without
   `as_str`; `Display`, `Eq` and `Hash` go by the rendered text.
 - Generated function names join segments with `_` and write a hole as `_` (`book__`,
-  `user___access`), injective under the family shape rules; the scheme lives in
+  `user___access`), injective under the family shape rules (so the parts have no `_`, which fixed ids may
+  have, [0027](0027-names-with-underscores.md)); the scheme lives in
   `locksley_syntax::names`.
 - A family's function must return an `Id` (sealed `FamilyId`, [0011](0011-value-checks.md)).
 - `#(expr)` stays permissive (strings compile, escaped; markup does not, 0011), per 0002. The `strict-values`

@@ -6,27 +6,38 @@ from the CSS does not compile and a class no template uses is a `dead_code` warn
 
 The contract: a module named `class`, in scope where templates are written, with one
 `pub(crate) const NAME: &str = "name";` per class. `NAME` is the class name in upper
-case with `-` replaced by `_`.
+case with `-` replaced by `_` and `_` replaced by a middle dot, `·` (U+00B7):
+
+| Class | Constant |
+|---|---|
+| `card-title` | `CARD_TITLE` |
+| `card--active` | `CARD__ACTIVE` |
+| `card_title` | `CARD·TITLE` |
+| `card__title` | `CARD··TITLE` |
+| `card__title--active` | `CARD··TITLE__ACTIVE` |
+
+The dot keeps names apart that differ only in `-` and `_`, as they do in the BEM style.
+Templates write the class as in the CSS, `.card__title`, and never the dot.
 
 ## 1. Collect the class names
 
 Collect the class selectors of your stylesheets with a CSS parser of your choice (for
 example [lightningcss](https://crates.io/crates/lightningcss) or
 [cssparser](https://crates.io/crates/cssparser)). Checked class names match
-`[a-z][a-z0-9-]*`; reject other names in the build, or leave them to quoted classes
+`[a-z][a-z0-9_-]*`; reject other names in the build, or leave them to quoted classes
 (`."md:flex"`), which are not checked.
 
 ## 2. Write the module
 
 ```rust
-/// The constant's name for a class: upper case, `-` replaced by `_`.
+/// The constant's name for a class: upper case, `_` replaced by `·`, then `-` by `_`.
 fn const_name(class: &str) -> String {
     assert!(
         class.starts_with(|c: char| c.is_ascii_lowercase())
-            && class.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
-        "class .{class}: class names are lowercase kebab-case (a-z, 0-9, -)"
+            && class.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_".contains(c)),
+        "class .{class}: class names use a-z, 0-9, - and _ and start with a letter"
     );
-    class.to_ascii_uppercase().replace('-', "_")
+    class.to_ascii_uppercase().replace('_', "·").replace('-', "_")
 }
 
 /// The body of the `class` module, one constant per class.
@@ -37,11 +48,12 @@ fn class_module(classes: &std::collections::BTreeSet<String>) -> String {
         .collect()
 }
 
-let classes = ["book-list", "cover"].map(String::from).into();
+let classes = ["book-list", "card__title", "cover"].map(String::from).into();
 assert_eq!(
     class_module(&classes),
     concat!(
         "pub(crate) const BOOK_LIST: &str = \"book-list\";\n",
+        "pub(crate) const CARD··TITLE: &str = \"card__title\";\n",
         "pub(crate) const COVER: &str = \"cover\";\n",
     ),
 );
@@ -68,3 +80,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Include the file in the crate root as
 `mod class { include!(concat!(env!("OUT_DIR"), "/classes.rs")); }`. Templates in other
 modules bring it into scope with `use crate::class;`.
+
+## Name a class in Rust code
+
+Most code never names a constant. For a class that depends on a condition, toggle the
+literals: `.card__title--active[active]`, or `.open[open].closed[!open]` for one of two.
+
+A constant is needed where a class is a value, such as an argument of a function that
+renders `.(class)`:
+
+```rust
+# mod class {
+#     pub(crate) const CARD··TITLE: &str = "card__title";
+# }
+# use locksley::{Html, html};
+fn heading(class: &str, text: &str) -> Html {
+    html! { h2.(class) { (text) } }
+}
+
+let markup = heading(class::CARD··TITLE, "Dune");
+# assert_eq!(markup.into_string(), r#"<h2 class="card__title">Dune</h2>"#);
+```
+
+To get the dot, type `class::CARD` and let rust-analyzer complete the name, or copy it from
+the generated file. Do not write `_` for it: `class::CARD__TITLE` is the class
+`card--title`, and compiles if there is one.
+
+rustc and Clippy accept the dot by default, with one exception. If two names with `_` differ
+only in `0` and `o` or in `1` and `i` (`step__0` and `step__o`), rustc warns that the constants
+look alike (`confusable_idents`). Rename one, or write `#![allow(confusable_idents)]` in the
+crate root; on the module it has no effect.
+
+Two of their lints that are off by default
+reject it, `non_ascii_idents` and `clippy::disallowed_script_idents`, and an `allow` on the module
+does not help. An app that turns one of them on quotes the names with `_`
+(`."card__title"`, `# "main_nav"`, unchecked) and leaves them out of the module and of `ids!`.
+`locksley check --fix` would remove the quotes, so the app also allows that lint, which then
+reports no quoted name any more:
+
+```toml
+# locksley.toml
+[lints]
+quoted_checkable_name = "allow"
+```

@@ -17,8 +17,10 @@ mod id {
 # assert_eq!(id::CART_TOTAL.to_string(), "cart-total");
 ```
 
-Each entry becomes `pub(crate) const CART_TOTAL: Id<'static>`. Names are kebab-case
-(`[a-z][a-z0-9-]*`); entries may carry doc comments. A declared id no template uses is a
+Each entry becomes `pub(crate) const CART_TOTAL: Id<'static>`. Names match
+`[a-z][a-z0-9_-]*`; a `_` is a middle dot in the constant (`main_nav` is `id::MAIN·NAV`, see
+[Name a class in Rust code](classes-from-css.md#name-a-class-in-rust-code)). Entries may
+carry doc comments. A declared id no template uses is a
 `dead_code` warning, so remove ids together with their markup.
 
 ## Id families
@@ -53,7 +55,8 @@ mod id {
 A template writes the hole with a value: `#book-(book.id)` renders `book-7`. The same
 form works in id references (`for=#book-(book.id)`), in id lists and in `js!`.
 
-- A name is literal parts and holes, starting with a literal part, joined by single `-`.
+- A name is literal parts and holes, starting with a literal part, joined by single `-`,
+  without `_`.
   No two holes are side by side. At most four holes.
 - A hole is an integer type of up to 64 bits (written in decimal) or `&'static str`, a
   key from the code (a constant), never from data. An empty key or one with whitespace
