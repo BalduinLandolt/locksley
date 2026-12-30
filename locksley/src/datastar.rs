@@ -8,7 +8,7 @@ use core::fmt::Display;
 
 use crate::{
     Output,
-    js::{Any, Bool, Js, Num, Stmts, Str},
+    js::{Any, Bool, Filter, Js, Num, Stmts, Str},
 };
 
 /// The Datastar version `data-*` attributes are checked against.
@@ -24,8 +24,7 @@ use crate::{
 pub const VERSION: &str = locksley_macros::datastar_version!();
 
 /// A Datastar expression `js!` cannot write: the value of the object forms without a key
-/// (`data-class`, `data-attr`, `data-style`, `data-computed`), `data-json-signals` and
-/// `data-on-signal-patch-filter`.
+/// (`data-class`, `data-attr`, `data-style`, `data-computed`).
 ///
 /// Implemented by the app for its own types; rendered escaped through `Display`.
 #[diagnostic::on_unimplemented(
@@ -251,6 +250,33 @@ impl AttrValue for Js<Str> {
 }
 
 impl AttrValue for Js<Any> {
+    fn write_value(&self, output: &mut Output) {
+        output.push_text(self.text());
+    }
+}
+
+/// The value of `data-json-signals` and `data-on-signal-patch-filter`: a `Filter`.
+///
+/// Sealed: only `js!` values implement it.
+#[diagnostic::on_unimplemented(
+    message = "`data-json-signals` and `data-on-signal-patch-filter` take a filter (`Js<Filter>`), not `{Self}`",
+    label = "not a filter",
+    note = "write the filter with `js!`: `js!{{ include = [$name] }}`"
+)]
+pub trait FilterValue: sealed::Sealed {
+    #[doc(hidden)]
+    fn write_value(&self, output: &mut Output);
+}
+
+#[diagnostic::do_not_recommend]
+impl<T: FilterValue + ?Sized> FilterValue for &T {
+    fn write_value(&self, output: &mut Output) {
+        T::write_value(self, output);
+    }
+}
+
+// Not for `Js<Any>`: a JS function can return `null`, on which Datastar throws.
+impl FilterValue for Js<Filter> {
     fn write_value(&self, output: &mut Output) {
         output.push_text(self.text());
     }

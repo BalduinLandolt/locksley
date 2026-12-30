@@ -138,12 +138,15 @@ proptest! {
     #[test]
     fn datastar_attributes_hold_the_string(value in strings::text(), id in strings::id_text()) {
         let v = value.as_str();
+        // A `/` at an end of a pattern is written differently.
+        let pattern = format!("^{v}$");
         let html = html! {
             p data-text=js!{ v }
                 data-show=js!{ $title == v }
                 data-attr:title=js!{ v }
                 data-attr:aria-pressed=js!{ v }
                 data-computed:x=js!{ #(Id::new(&id)) }
+                data-json-signals=js!{ include = pattern.as_str() }
                 data-on:click=js!{ $title = v; @post(Path(v)) }
             { "text" }
         }
@@ -153,6 +156,7 @@ proptest! {
         holds_string(&attribute(&html, "data-attr:title"), "", v, "")?;
         holds_string(&attribute(&html, "data-attr:aria-pressed"), "", v, "")?;
         holds_string(&attribute(&html, "data-computed:x"), "", &id, "")?;
+        holds_string(&attribute(&html, "data-json-signals"), r#"{"include": "#, &pattern, "}")?;
         let code = attribute(&html, "data-on:click");
         let (first, second) = code.split_once(';').expect("two statements");
         holds_string(first, "$title = ", v, "")?;
@@ -169,22 +173,25 @@ proptest! {
             let text = js! { v };
             let condition = js! { $title == v };
             let code = js! { $title = v; @post(Path(v)) };
+            let pattern = format!("^{v}$");
+            let filter = js! { exclude = pattern.as_str() };
             html! {
                 p data-signals=(signals) data-signals:title=js!{ v } data-init=js!{ $title = v }
                     data-text=js!{ v } data-show=js!{ $title == v } data-class:on=js!{ $title == v }
                     data-style:color=js!{ v } data-attr:title=js!{ v } data-computed:x=js!{ v }
                     data-attr:aria-pressed=js!{ $title == v } data-attr:aria-current=js!{ v }
                     data-on:click=js!{ $title = v; @post(Path(v)) }
+                    data-json-signals=js!{ include = pattern.as_str() }
                 { "after" }
                 p data-signals:title=(text) data-effect=(code) data-text=(text)
                     data-show=(condition) data-class:on=(condition) data-style:color=(text)
                     data-attr:title=(text) data-computed:x=(text)
                     data-attr:aria-pressed=(condition) data-attr:aria-expanded=(text)
-                    data-on:click=(code)
+                    data-on:click=(code) data-on-signal-patch-filter=(filter)
                 { "after" }
                 p data-text=[Some(&text)] data-show=[Some(&condition)] data-attr:title=[Some(&text)]
                     data-attr:aria-pressed=[Some(&condition)] data-attr:aria-expanded=[Some(&text)]
-                    data-on:click=[Some(&code)]
+                    data-on:click=[Some(&code)] data-json-signals=[Some(&filter)]
                 { "after" }
             }
             .into_string()

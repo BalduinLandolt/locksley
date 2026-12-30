@@ -25,9 +25,8 @@
 //!   accepts only the key `filter` on `on-signal-patch`; the table accepts any key.
 //!   `on-signal-patch-filter` is read by `on-signal-patch` with `getAttribute`.
 //! - The values of `json-signals` and `on-signal-patch-filter` are filter objects that
-//!   the bundle reads with `JSON.parse` (`he`), or `Function` for revived function
-//!   strings, without the `$`/`@` rewriting of expressions. They keep the kind
-//!   `Expression` (an app type; `js!` has no form for them).
+//!   the bundle reads with `JSON.parse` (`he`), and evaluates as JavaScript if that fails,
+//!   without the `$`/`@` rewriting of expressions: `Filter`.
 //! - Value kinds: the attributes that run code (`on`, `on-*`, `init`, `effect`)
 //!   take statements; `show`, and `class` with a key, a condition; `text`, and `style`
 //!   with a key, text or a number; `attr`, `computed` and `signals` with a key any
@@ -58,7 +57,7 @@
 
 use std::ops::Range;
 
-use crate::names;
+use crate::{js::JsMode, names};
 
 /// A family of attributes the check pass knows.
 #[derive(Debug)]
@@ -224,8 +223,10 @@ pub enum ValueKind {
     Text,
     /// Any value: `data-attr:*`, `data-computed:*`, `data-signals:*` (`AttrValue`).
     Value,
-    /// An object or filter expression that `js!` cannot write
-    /// (`locksley::datastar::Expression`).
+    /// Which signals: `data-json-signals`, `data-on-signal-patch-filter` (`FilterValue`: a
+    /// `js!` filter).
+    Filter,
+    /// An object that `js!` cannot write (`locksley::datastar::Expression`).
     Expression,
     /// A bare signal name (`locksley::datastar::SignalName`).
     SignalName,
@@ -245,6 +246,7 @@ impl ValueKind {
             Self::Condition => Some("ConditionValue"),
             Self::Text => Some("TextValue"),
             Self::Value => Some("AttrValue"),
+            Self::Filter => Some("FilterValue"),
             Self::Expression => Some("Expression"),
             Self::SignalName => Some("SignalName"),
             Self::Signals => Some("Signals"),
@@ -256,14 +258,24 @@ impl ValueKind {
     pub fn takes_js(self) -> bool {
         matches!(
             self,
-            Self::Statement | Self::Condition | Self::Text | Self::Value
+            Self::Statement | Self::Condition | Self::Text | Self::Value | Self::Filter
         )
+    }
+
+    /// The mode of a `js!{ .. }` that is a value of this kind.
+    pub fn js_mode(self) -> JsMode {
+        match self {
+            Self::Statement => JsMode::Statements,
+            Self::Filter => JsMode::Filter,
+            _ => JsMode::Value,
+        }
     }
 
     /// The placeholder in examples: `js!{ .. }`, `(expr)`, `$name`, `(signals)`.
     pub fn placeholder(self) -> &'static str {
         match self {
             Self::Statement | Self::Condition | Self::Text | Self::Value => "js!{ .. }",
+            Self::Filter => "js!{ include = [$name] }",
             Self::Expression => "(expr)",
             Self::SignalName => "$name",
             Self::Signals => "(signals)",
@@ -646,6 +658,7 @@ const fn keyless(
 }
 
 const EXPRESSION: Option<ValueKind> = Some(ValueKind::Expression);
+const FILTER: Option<ValueKind> = Some(ValueKind::Filter);
 const STATEMENT: Option<ValueKind> = Some(ValueKind::Statement);
 const CONDITION: Option<ValueKind> = Some(ValueKind::Condition);
 const TEXT: Option<ValueKind> = Some(ValueKind::Text);
@@ -745,7 +758,7 @@ pub const DATASTAR: AttributeTable = AttributeTable {
         keyless(
             "json-signals",
             ValueRule::Optional,
-            EXPRESSION,
+            FILTER,
             &[flag("terse")],
         ),
         keyless("nonce", ValueRule::Required, Some(ValueKind::Nonce), &[]),
@@ -821,12 +834,7 @@ pub const DATASTAR: AttributeTable = AttributeTable {
             STATEMENT,
             &[DELAY, DEBOUNCE, THROTTLE],
         ),
-        keyless(
-            "on-signal-patch-filter",
-            ValueRule::Required,
-            EXPRESSION,
-            &[],
-        ),
+        keyless("on-signal-patch-filter", ValueRule::Required, FILTER, &[]),
         keyless(
             "preserve-attr",
             ValueRule::Required,

@@ -269,6 +269,19 @@ fn extract_facts() {
             .is_some_and(|names| names.ends_with(r"=/(^|\.)_/")),
         "the bundle has another default `exclude`"
     );
+    // What `locksley::js::filter` relies on: a filter is JSON, its strings lose a `/` at each
+    // end, and nothing is excluded by default.
+    let excludes_nothing = bundle.split("exclude:").any(|rest| {
+        rest.split('}')
+            .next()
+            .is_some_and(|value| value.ends_with("=/(?!)/"))
+    });
+    assert!(
+        excludes_nothing
+            && bundle.contains(r#".replace(/^\/|\/$/g,"")"#)
+            && bundle.contains(":JSON.parse(e)}catch{"),
+        "the bundle reads the filters of signals in another way"
+    );
     // The bundle has other `selector`s and `headers`: these stand before `contentType`.
     let (before, _) = bundle.split_once("contentType:").unwrap_or_default();
     assert!(
@@ -544,8 +557,8 @@ fn value_kinds() {
         ("data-computed:total", ValueKind::Value),
         ("data-computed", ValueKind::Expression),
         ("data-signals:open__ifmissing", ValueKind::Value),
-        ("data-json-signals", ValueKind::Expression),
-        ("data-on-signal-patch-filter", ValueKind::Expression),
+        ("data-json-signals", ValueKind::Filter),
+        ("data-on-signal-patch-filter", ValueKind::Filter),
     ] {
         assert_eq!(value_kind(&DATASTAR, name), Some(kind), "{name}");
     }

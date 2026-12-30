@@ -937,7 +937,7 @@ impl Linter<'_> {
                     self.anchored(start, |linter| linter.js_expr(value));
                 }
                 JsStmt::Expr(expr) => self.anchored(start, |linter| linter.js_expr(expr)),
-                JsStmt::Error(_) => {}
+                JsStmt::Filter(_) | JsStmt::Error(_) => {}
             }
         }
     }
@@ -1047,7 +1047,7 @@ fn reads(block: &JsBlock) -> bool {
         JsStmt::If(js_if) => in_if(js_if),
         JsStmt::Assign { value, .. } => in_expr(value),
         JsStmt::Expr(expr) => in_expr(expr),
-        JsStmt::Error(_) => false,
+        JsStmt::Filter(_) | JsStmt::Error(_) => false,
     })
 }
 

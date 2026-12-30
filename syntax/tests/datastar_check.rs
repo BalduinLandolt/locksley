@@ -130,7 +130,7 @@ fn dash_plugins_written_with_a_colon() {
         ),
         (
             "div data-on:signal-patch-filter=(e) { }",
-            "data-on-signal-patch-filter=(expr)",
+            "data-on-signal-patch-filter=js!{ include = [$name] }",
         ),
         // A `__case` that leaves the event name as it is.
         (

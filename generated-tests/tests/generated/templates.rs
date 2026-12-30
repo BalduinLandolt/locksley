@@ -613,7 +613,15 @@ fn js_block(depth: u32) -> Part {
         ]);
         either![3 => simple, 1 => if_statement]
     };
-    (vec(statement, 0..4), any::<bool>())
+    let list = fixed(&["[", "$", "title", ",", "$", "(", "count", ")", ",", "]"]);
+    let pattern = either![literal(), splice(), pick(&["PATTERN", "x.as_str()"])];
+    let part = after(&["="], either![list, pattern]);
+    let filter = seq([
+        after(&["include"], part.clone()),
+        maybe(after(&[",", "exclude"], part)),
+        maybe(pick(&[",", ";", ", ;"])),
+    ]);
+    let statements = (vec(statement, 0..4), any::<bool>())
         .prop_map(|(statements, last)| {
             let mut block = statements.join(&";".to_owned());
             if last && !block.is_empty() {
@@ -621,7 +629,8 @@ fn js_block(depth: u32) -> Part {
             }
             block
         })
-        .boxed()
+        .boxed();
+    either![9 => statements, 1 => filter]
 }
 
 fn js_arguments(value: &Part) -> Part {

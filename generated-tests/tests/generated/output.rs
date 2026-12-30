@@ -250,8 +250,8 @@ proptest! {
                 p data-style=[Some(App(v))] data-computed=(App(v)) { "after" }
                 a data-bind__prop."href"=(App(v)) { "after" }
                 input data-bind=(App(v)) data-ref=(App(v)) data-indicator=(App(v));
-                p data-json-signals=(App(v)) data-preserve-attr=(v) { "after" }
-                html data-nonce=(v) data-on-signal-patch-filter=(App(v)) { "after" }
+                p data-preserve-attr=(v) { "after" }
+                html data-nonce=(v) { "after" }
             }
             .into_string()
         })?;

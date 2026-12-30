@@ -984,3 +984,61 @@ fn signal_constants_have_the_field_kinds() {
     let _: js::Signal<js::Bool> = signal::_local;
     let _: js::Signal<js::Num> = signal::page_list;
 }
+
+#[test]
+fn filters() {
+    const USER: &str = r"^user\.";
+    let count = signal::count;
+    let name = String::from("a\"b;</pre>");
+    assert_eq!(
+        text(js! { include = [$title] }),
+        r#"{"include": "^(title)(\\.|$)"}"#
+    );
+    assert_eq!(
+        text(js! { exclude = [$title, $(count)], include = USER }),
+        r#"{"include": "^user\\.", "exclude": "^(title|count)(\\.|$)"}"#
+    );
+    // Unlike for backend actions, Datastar has no default `exclude` here.
+    let local = locksley::js::Signal::<locksley::js::Bool>::new("_draft");
+    assert_eq!(
+        text(js! { include = [$(local)] }),
+        r#"{"include": "^(_draft)(\\.|$)"}"#
+    );
+    assert_eq!(text(js! { include = [] }), r#"{"include": "(?!)"}"#);
+    assert_eq!(
+        text(js! { include = (format!("^{name}")), exclude = "^é$" }),
+        r#"{"include": "^a\"b\u003b</pre>", "exclude": "^é$"}"#
+    );
+    let path = "/tmp/";
+    assert_eq!(
+        text(js! { include = path, exclude = "/" }),
+        r#"{"include": "(?:)/tmp/(?:)", "exclude": "(?:)/(?:)"}"#
+    );
+    assert_eq!(
+        text(js! { include = r"^files\.src/", exclude = "/tmp$" }),
+        r#"{"include": "^files\\.src/(?:)", "exclude": "(?:)/tmp$"}"#
+    );
+    assert_eq!(
+        text(js! { include = ("/api/v"), exclude = "src/" }),
+        r#"{"include": "(?:)/api/v", "exclude": "src/(?:)"}"#
+    );
+    let only = Some(js! { exclude = "x" });
+    let built = js! { include = name.as_str() };
+    let none: Option<Js<locksley::js::Filter>> = None;
+    let markup = html! {
+        pre data-json-signals__terse=js!{ include = [$title] } {}
+        pre data-json-signals=[&only] {}
+        pre data-json-signals=[none] {}
+        p data-on-signal-patch=js!{ $count = 0 } data-on-signal-patch-filter=js!{ (built) } {}
+    };
+    assert_eq!(
+        markup.into_string(),
+        concat!(
+            r#"<pre data-json-signals__terse="{&quot;include&quot;: &quot;^(title)(\\.|$)&quot;}"></pre>"#,
+            r#"<pre data-json-signals="{&quot;exclude&quot;: &quot;x&quot;}"></pre>"#,
+            r#"<pre></pre>"#,
+            r#"<p data-on-signal-patch="$count = 0" data-on-signal-patch-filter="{&quot;include&quot;: "#,
+            r#"&quot;a\&quot;b\u003b&lt;/pre&gt;&quot;}"></p>"#,
+        )
+    );
+}

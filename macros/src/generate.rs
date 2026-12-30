@@ -17,7 +17,6 @@ use locksley_syntax::{
     },
     check::CheckOptions,
     datastar::{self, DATASTAR, ValueKind},
-    js::JsMode,
     names::{self, NameKind, RawTextElement, TextContext, ValueRule},
     url,
 };
@@ -116,6 +115,7 @@ impl Generator {
             ValueKind::Text => Some("datastar_text_value"),
             ValueKind::Value if datastar::is_aria_state(&DATASTAR, &text) => Some("datastar_aria"),
             ValueKind::Value => Some("datastar_attr_value"),
+            ValueKind::Filter => Some("datastar_filter"),
             ValueKind::Expression => Some("datastar_expression"),
             ValueKind::SignalName => Some("datastar_signal_name"),
             ValueKind::Signals => Some("datastar_signals"),
@@ -137,13 +137,8 @@ impl Generator {
         if !kind.takes_js() || js.block.stmts.is_empty() {
             return;
         }
-        let mode = if kind == ValueKind::Statement {
-            JsMode::Statements
-        } else {
-            JsMode::Value
-        };
         let generator = JsGenerator::new();
-        let value = generator.block(&js.block, mode);
+        let value = generator.block(&js.block, kind.js_mode());
         self.checks
             .borrow_mut()
             .extend(generator.checks.into_inner());

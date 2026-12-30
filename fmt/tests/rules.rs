@@ -1332,3 +1332,32 @@ fn a_suffixed_string_in_js_is_formatted() {
     let file = "fn f() {\n    js!{ \"a\"b };\n}\n";
     assert_eq!(fmt(file), "fn f() {\n    js!{ \"a\"b };\n}\n");
 }
+
+#[test]
+fn a_filter_that_does_not_fit_has_one_part_per_line() {
+    assert_fmt(
+        r#"html! {
+    pre data-json-signals=js!{include=[$q,$(page.signal())],exclude="x"} {}
+    pre data-json-signals=js!{ include = [$search_text, $selected_language, $current_page], exclude = r"^user\.(name|mail)$" } {}
+    pre data-json-signals=js!{ include = [ // these
+    $q ], exclude = [] } {}
+}
+"#,
+        r#"html! {
+    pre data-json-signals=js!{ include = [$q, $(page.signal())], exclude = "x" } {}
+    pre
+        data-json-signals=js!{
+            include = [$search_text, $selected_language, $current_page],
+            exclude = r"^user\.(name|mail)$"
+        } {}
+    pre
+        data-json-signals=js!{
+            include = [ // these
+                $q
+            ],
+            exclude = []
+        } {}
+}
+"#,
+    );
+}

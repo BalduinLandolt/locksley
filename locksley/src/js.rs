@@ -1,8 +1,9 @@
 //! `js!` values (feature `datastar`): typed Datastar expressions.
 //!
 //! [`js!`](crate::js!) expands to calls of the functions in this module, and every value
-//! has a kind ([`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`], [`Data`]) that rustc checks. A [`Js`]
-//! is never made from a runtime string. The grammar and the kind rules:
+//! has a kind ([`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`], [`Data`],
+//! [`Filter`]) that rustc checks. A [`Js`] is never made from a runtime string. The grammar
+//! and the kind rules:
 //! <https://balduinlandolt.github.io/locksley/reference/js.html>.
 
 use alloc::{
@@ -41,6 +42,11 @@ pub struct Any;
 #[derive(Debug, Clone, Copy)]
 pub struct Data;
 
+/// The kind of a filter, `js!{ include = [$q] }`: the value of `data-json-signals` and
+/// `data-on-signal-patch-filter`.
+#[derive(Debug, Clone, Copy)]
+pub struct Filter;
+
 /// Sealing: the traits whose methods hand text to a `Js` (a signal's name, a field's
 /// JSON) are implemented only here, so no other crate can feed raw text into one.
 mod sealed {
@@ -51,6 +57,7 @@ mod sealed {
     impl Sealed for super::Stmts {}
     impl Sealed for super::Any {}
     impl Sealed for super::Data {}
+    impl Sealed for super::Filter {}
 
     pub trait SealedSignal {}
     impl<K> SealedSignal for super::Signal<K> {}
@@ -71,7 +78,7 @@ mod sealed {
     impl SealedSignalType for alloc::borrow::Cow<'_, str> {}
 }
 
-/// A kind: [`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`] or [`Data`].
+/// A kind: [`Bool`], [`Num`], [`Str`], [`Stmts`], [`Any`], [`Data`] or [`Filter`].
 pub trait Kind: sealed::Sealed + 'static {}
 
 impl Kind for Bool {}
@@ -80,6 +87,7 @@ impl Kind for Str {}
 impl Kind for Stmts {}
 impl Kind for Any {}
 impl Kind for Data {}
+impl Kind for Filter {}
 
 /// JavaScript precedence, from loosest to tightest (only the levels `js!` writes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -703,9 +711,10 @@ impl Branch<Num> for Any {}
 impl Branch<Str> for Any {}
 impl Branch<Data> for Data {}
 impl Branch<Data> for Any {}
-// Two statement branches: the first branch reports that statements are not a value,
-// and this impl keeps the second from repeating it as a kind mismatch.
+// Two branches of statements or filters: the first branch reports that they are not a value,
+// and these impls keep the second from repeating it as a kind mismatch.
 impl Branch<Stmts> for Stmts {}
+impl Branch<Filter> for Filter {}
 
 /// `Bool` (or `Any`): the operand of `&&`, `||` and `!`.
 #[diagnostic::on_unimplemented(
@@ -741,8 +750,8 @@ pub trait StrLike {}
 /// A value kind (not [`Stmts`]).
 #[diagnostic::on_unimplemented(
     message = "js!: a `{Self}` is not a value",
-    label = "statements here",
-    note = "a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`"
+    label = "a `{Self}` here",
+    note = "a value is a `Bool`, a `Num`, a `Str` or `Any`; statements choose with `if`/`else`, not `? :`; choose a filter in Rust"
 )]
 pub trait ValueKind: Kind {}
 
@@ -986,6 +995,83 @@ pub fn signal_name<S: AsSignal + ?Sized>(signal: &S) -> SignalName {
     SignalName(signal.signal_name())
 }
 
+/// The regular expression that matches these signals and the values inside them. Datastar
+/// tests the path of each value: `a`, or `a.b` inside an object.
+fn signals_pattern(names: &[SignalName]) -> String {
+    // A signal's name has no character that is special in a regular expression.
+    let names: Vec<&str> = names.iter().map(|name| name.0).collect();
+    format!(r"^({})(\.|$)", names.join("|"))
+}
+
+/// A part of a filter: a regular expression.
+#[doc(hidden)]
+pub struct FilterPattern(String);
+
+/// `include = [$a, $b]`.
+#[doc(hidden)]
+pub fn filter_signals<const N: usize>(names: [SignalName; N]) -> FilterPattern {
+    FilterPattern(if N == 0 {
+        "(?!)".to_owned()
+    } else {
+        signals_pattern(&names)
+    })
+}
+
+/// A regular expression in a filter: a string of Rust.
+#[diagnostic::on_unimplemented(
+    message = "js!: a regular expression in a filter is a Rust string, not `{Self}`",
+    label = "not a string",
+    note = "Datastar reads a filter without signals, so a `js!` value cannot be one either"
+)]
+pub trait PatternValue {
+    #[doc(hidden)]
+    fn pattern(&self) -> &str;
+}
+
+impl PatternValue for str {
+    fn pattern(&self) -> &str {
+        self
+    }
+}
+
+impl PatternValue for String {
+    fn pattern(&self) -> &str {
+        self
+    }
+}
+
+impl PatternValue for Cow<'_, str> {
+    fn pattern(&self) -> &str {
+        self
+    }
+}
+
+impl<T: PatternValue + ?Sized> PatternValue for &T {
+    fn pattern(&self) -> &str {
+        (**self).pattern()
+    }
+}
+
+/// `include = "pattern"`. Datastar removes a `/` at each end; the empty group `(?:)` keeps it.
+#[doc(hidden)]
+pub fn filter_pattern<T: PatternValue + ?Sized>(pattern: &T) -> FilterPattern {
+    let pattern = pattern.pattern();
+    let start = if pattern.starts_with('/') { "(?:)" } else { "" };
+    let end = if pattern.ends_with('/') { "(?:)" } else { "" };
+    FilterPattern(format!("{start}{pattern}{end}"))
+}
+
+/// `{"include": "..", "exclude": ".."}`: JSON, because Datastar evaluates any other text as
+/// JavaScript, which a Content Security Policy can forbid.
+#[doc(hidden)]
+pub fn filter(include: Option<FilterPattern>, exclude: Option<FilterPattern>) -> Js<Filter> {
+    let parts: Vec<String> = [("include", include), ("exclude", exclude)]
+        .into_iter()
+        .filter_map(|(name, pattern)| Some(format!("\"{name}\": {}", json_string(&pattern?.0))))
+        .collect();
+    Js::new(format!("{{{}}}", parts.join(", ")), Prec::Primary)
+}
+
 /// Which running requests Datastar aborts, other than its default: one with the same action
 /// and URL.
 #[doc(hidden)]
@@ -1144,13 +1230,10 @@ impl Options {
             Send::All => {}
             Send::None => options.push("filterSignals: {include: /^$/}".to_owned()),
             Send::Signals(names) => {
-                let text: Vec<&str> = names.iter().map(|name| name.0).collect();
-                // Datastar tests the path of each value: `a`, or `a.b` inside an object. A
-                // signal's name has no character that is special in a regular expression.
-                let include = format!("include: /^({})(\\.|$)/", text.join("|"));
+                let include = format!("include: /{}/", signals_pattern(&names));
                 // Its default `exclude` drops names that start with `_`, on every level: a
                 // listed signal is sent, local names inside it stay out.
-                let exclude = if text.iter().any(|name| name.starts_with('_')) {
+                let exclude = if names.iter().any(|name| name.0.starts_with('_')) {
                     r", exclude: /\._/"
                 } else {
                     ""
