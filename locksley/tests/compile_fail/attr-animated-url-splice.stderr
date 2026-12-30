@@ -1,5 +1,5 @@
 error: `values=(..)` would animate `href` to an unchecked URL: with `attributeName="href"`, `values` takes only a literal
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"values"=(..)` (unchecked)
  --> tests/compile_fail/attr-animated-url-splice.rs:8:60
   |
@@ -7,7 +7,7 @@ error: `values=(..)` would animate `href` to an unchecked URL: with `attributeNa
   |                                                            ^^^^^^^^^^^^
 
 error: `to=[..]` would animate `xlink:href` to an unchecked URL: with `attributeName="xlink:href"`, `to` takes only a literal
-       help: write the URL as a literal, or set `xlink:href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal, or set `xlink:href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `xlink:href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"to"=[..]` (unchecked)
  --> tests/compile_fail/attr-animated-url-splice.rs:9:62
   |

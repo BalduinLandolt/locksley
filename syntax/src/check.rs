@@ -438,20 +438,27 @@ enum AnimationTarget {
     Url(String),
     /// Not known at compile time, with the reason.
     Unknown(&'static str),
+    /// Chosen in the browser by a `data-attr:attributename` key.
+    ClientSet,
 }
 
 impl AnimationTarget {
-    /// What to write instead of a computed value.
-    fn help(&self) -> String {
+    /// What to write instead of a computed value. `attribute` is the value attribute that
+    /// takes the place of a `data-attr:` key.
+    fn help(&self, attribute: Option<&str>) -> String {
+        let literal = "write `attributeName` as a literal, such as `attributeName=\"opacity\"`; \
+                       use `@match` to choose between elements";
         match self {
-            Self::Url(url) => format!(
-                "write the URL as a literal, or set `{url}=(url)` on the animated element, \
-                 where its scheme is checked"
-            ),
-            Self::Unknown(_) => "write `attributeName` as a literal, such as \
-                                 `attributeName=\"opacity\"`; use `@match` to choose between \
-                                 elements"
-                .to_owned(),
+            Self::Url(url) => {
+                let place = attribute.map_or_else(String::new, |name| format!(" in `{name}`"));
+                format!(
+                    "write the URL as a literal{place}, or set `{url}=(url)` on the animated \
+                     element, where its scheme is checked (with `strict-values`, `{url}` takes \
+                     only a literal or a typed route)"
+                )
+            }
+            Self::Unknown(_) => literal.to_owned(),
+            Self::ClientSet => format!("remove `data-attr:attributename` and {literal}"),
         }
     }
 }
@@ -1358,12 +1365,8 @@ impl Checker {
         } else if !datastar {
             // With its quotes: without them the name can be another error.
             let written = name_text(name);
-            // A splice is an error where the animation rule applies.
-            let animated = self.animated.as_ref().filter(|_| {
-                !names::is_unchecked_attribute(name) && names::is_animation_value_attribute(&text)
-            });
-            let help = if let Some(target) = animated {
-                vec![target.help(), trusted_value_help(&text, "(value)")]
+            let help = if let Some(helps) = self.animated_value_helps(name) {
+                helps
             } else if !names::is_unchecked_attribute(name)
                 && names::value_rule(&text) == ValueRule::EventHandler
             {
@@ -1449,6 +1452,11 @@ impl Checker {
     }
 
     fn named(&mut self, attr: &Attribute, name: &HtmlName, attr_type: &AttributeType) {
+        // Such a key has to go, so only the animation rule reports it: a help about its
+        // value would suggest one that the rule rejects.
+        if self.animated.is_some() && self.client_set_value(name).is_some() {
+            return;
+        }
         if names::has_quoted_fragment(name)
             && let Some(reason) = names::invalid_attribute_name(&name.to_string())
         {
@@ -1521,7 +1529,9 @@ impl Checker {
         if is_id_ref_value(attr_type) {
             if self.options.datastar && table::belongs_to(&DATASTAR, name) {
                 let help = table::id_ref_help(&DATASTAR, name);
-                self.id_ref_on_other_attribute_with(attr, help);
+                self.id_ref_on_other_attribute_with(attr, vec![help]);
+            } else if let Some(helps) = self.animated_value_helps(name) {
+                self.id_ref_on_other_attribute_with(attr, helps);
             } else {
                 self.id_ref_on_other_attribute(attr, &text, false);
             }
@@ -1589,7 +1599,7 @@ impl Checker {
         {
             return None;
         }
-        element.attrs.iter().find_map(|attr| {
+        let targets = element.attrs.iter().filter_map(|attr| {
             let Attribute::Named {
                 name, attr_type, ..
             } = attr
@@ -1601,13 +1611,35 @@ impl Checker {
             } else {
                 self.client_set_attribute(name)
                     .filter(|key| key.eq_ignore_ascii_case("attributeName"))
-                    .map(|_| {
-                        AnimationTarget::Unknown(
-                            "`data-attr:attributename` chooses the attribute in the browser",
-                        )
-                    })
+                    .map(|_| AnimationTarget::ClientSet)
             }
+        });
+        // In any order: a `data-attr:` key has to go whatever `attributeName` holds, and a
+        // literal URL name stays a URL without the key.
+        targets.min_by_key(|target| match target {
+            AnimationTarget::Url(_) => 0,
+            AnimationTarget::ClientSet => 1,
+            AnimationTarget::Unknown(_) => 2,
         })
+    }
+
+    /// The helps on a value attribute that the animation rule restricts to literals, in
+    /// place of helps that suggest a splice.
+    fn animated_value_helps(&self, name: &HtmlName) -> Option<Vec<String>> {
+        let text = name.to_string();
+        let target = self.animated.as_ref().filter(|_| {
+            !names::is_unchecked_attribute(name) && names::is_animation_value_attribute(&text)
+        })?;
+        Some(vec![
+            target.help(None),
+            trusted_value_help(&text, "(value)"),
+        ])
+    }
+
+    /// The animation value attribute that a `data-attr:` key sets.
+    fn client_set_value(&self, name: &HtmlName) -> Option<String> {
+        self.client_set_attribute(name)
+            .filter(|key| names::is_animation_value_attribute(key))
     }
 
     /// An animation element writes its value attributes (the tables in [`names`]) into the
@@ -1621,10 +1653,8 @@ impl Checker {
             _ => None,
         }) {
             let text = name.to_string();
-            let (written, limit, form) = if self
-                .client_set_attribute(name)
-                .is_some_and(|key| names::is_animation_value_attribute(&key))
-            {
+            let key = self.client_set_value(name);
+            let (written, limit, form) = if key.is_some() {
                 let limit = "no client-side expression can set it";
                 (text.clone(), limit.to_owned(), "(..)")
             } else if !names::is_unchecked_attribute(name)
@@ -1647,10 +1677,14 @@ impl Checker {
                         "`{written}` could animate a URL attribute to an unchecked URL: {reason}"
                     )
                 }
+                AnimationTarget::ClientSet => format!(
+                    "`{written}` could animate a URL attribute to an unchecked URL: \
+                     `data-attr:attributename` chooses the attribute in the browser"
+                ),
             };
             let diagnostic = on(attr, message).map(|diagnostic| {
                 diagnostic
-                    .help(target.help())
+                    .help(target.help(key.as_deref()))
                     .help(trusted_value_help(&text, form))
             });
             self.push(diagnostic);
@@ -1972,11 +2006,11 @@ impl Checker {
         } else {
             format!("for `{text}` write a string `{text}=\"...\"` or a splice `{text}=(expr)`")
         };
-        self.id_ref_on_other_attribute_with(attr, help);
+        self.id_ref_on_other_attribute_with(attr, vec![help]);
     }
 
-    /// The "id references are only for id-reference attributes" error with `help`.
-    fn id_ref_on_other_attribute_with(&mut self, attr: &Attribute, help: String) {
+    /// The "id references are only for id-reference attributes" error with `helps`.
+    fn id_ref_on_other_attribute_with(&mut self, attr: &Attribute, helps: Vec<String>) {
         let diagnostic = on(
             attr,
             format!(
@@ -1984,7 +2018,7 @@ impl Checker {
                 id_ref_groups()
             ),
         )
-        .map(|diagnostic| diagnostic.help(help));
+        .map(|diagnostic| helps.into_iter().fold(diagnostic, Diagnostic::help));
         self.push(diagnostic);
     }
 

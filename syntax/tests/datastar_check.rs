@@ -1890,13 +1890,16 @@ fn js_values_on_other_attributes() {
     );
 }
 
+const HREF_HELP: &str = "write the URL as a literal, or set `href=(url)` on the animated \
+                         element, where its scheme is checked (with `strict-values`, `href` \
+                         takes only a literal or a typed route)";
+
 /// On an animation element whose values take only literals, the help on a `js!` or signal
 /// value is that of the animation rule, not the splice that the rule rejects.
 #[test]
 fn js_values_on_restricted_animation_values() {
     let url = [
-        "write the URL as a literal, or set `href=(url)` on the animated element, where its \
-         scheme is checked",
+        HREF_HELP,
         "a value you trust: quote the name, `\"values\"=(value)` (unchecked)",
     ];
     let unknown = "write `attributeName` as a literal, such as `attributeName=\"opacity\"`; use \
@@ -1936,4 +1939,63 @@ fn js_values_on_restricted_animation_values() {
             "{source}: {diagnostics:?}"
         );
     }
+}
+
+/// A `data-attr:` key for an animated value has to go, so no help suggests a value for it.
+#[test]
+fn client_set_animation_values_have_one_error() {
+    for value in ["=$url", "=js!{ $url }", "=\"a\"", "=#a", "=(x)", ""] {
+        let source = format!(r#"animate attributeName="href" data-attr:values{value} {{ }}"#);
+        let diagnostics = checked(&source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert_eq!(
+            diagnostics[0].help,
+            [
+                HREF_HELP.replace("as a literal", "as a literal in `values`"),
+                "a value you trust: quote the name, `\"data-attr:values\"=(..)` (unchecked)"
+                    .to_owned(),
+            ],
+            "{source}"
+        );
+    }
+}
+
+/// An id reference in an animated value gets no splice help where a splice is an error.
+#[test]
+fn id_references_on_restricted_animation_values() {
+    for value in ["#a", "(#a #b)"] {
+        let source = format!(r#"animate attributeName="href" to={value} {{ }}"#);
+        let diagnostics = checked(&source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert_eq!(
+            diagnostics[0].help,
+            [
+                HREF_HELP,
+                "a value you trust: quote the name, `\"to\"=(value)` (unchecked)"
+            ],
+            "{source}"
+        );
+    }
+}
+
+/// With a `data-attr:attributename` key, the help says to remove it, also next to a literal
+/// `attributeName`.
+#[test]
+fn client_set_attribute_name_is_to_be_removed() {
+    for source in [
+        r#"set attributeName="opacity" data-attr:attributename=js!{ $a } to=(x) { }"#,
+        "set attributeName=(name) data-attr:attributename=js!{ $a } to=(x) { }",
+        "set data-attr:attributename=js!{ $a } attributeName=(name) to=(x) { }",
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert!(
+            diagnostics[0].help[0].starts_with("remove `data-attr:attributename` and write"),
+            "{source}: {diagnostics:?}"
+        );
+    }
+    // A literal URL name decides, also after the key.
+    let source = r#"set data-attr:attributename=js!{ $a } attributeName="href" to=(x) { }"#;
+    let diagnostics = checked(source, &DATASTAR);
+    assert_eq!(diagnostics[0].help[0], HREF_HELP, "{diagnostics:?}");
 }

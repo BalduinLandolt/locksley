@@ -1,63 +1,79 @@
 error: `data-attr:values` would animate `href` to an unchecked URL: with `attributeName="href"`, no client-side expression can set it
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal in `values`, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"data-attr:values"=(..)` (unchecked)
- --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:8:60
-  |
-8 |     let _ = html! { svg { a { animate attributeName="href" data-attr:values=js!{ (url) } {} } } };
-  |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:13:60
+   |
+13 |     let _ = html! { svg { a { animate attributeName="href" data-attr:values=js!{ (url) } {} } } };
+   |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `data-attr:to` would animate `href` to an unchecked URL: with `attributeName="href"`, no client-side expression can set it
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal in `to`, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"data-attr:to"=(..)` (unchecked)
- --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:9:60
-  |
-9 |     let _ = html! { svg { a { animate attributeName="href" data-attr:to=js!{ (url) } {} } } };
-  |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:14:60
+   |
+14 |     let _ = html! { svg { a { animate attributeName="href" data-attr:to=js!{ (url) } {} } } };
+   |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `data-attr:from` would animate `href` to an unchecked URL: with `attributeName="href"`, no client-side expression can set it
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal in `from`, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"data-attr:from"=(..)` (unchecked)
-  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:10:60
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:15:60
    |
-10 |     let _ = html! { svg { a { animate attributeName="href" data-attr:from=js!{ (url) } {} } } };
+15 |     let _ = html! { svg { a { animate attributeName="href" data-attr:from=js!{ (url) } {} } } };
    |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `data-attr:values` would animate `xlink:href` to an unchecked URL: with `attributeName="xlink:href"`, no client-side expression can set it
-       help: write the URL as a literal, or set `xlink:href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal in `values`, or set `xlink:href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `xlink:href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"data-attr:values"=(..)` (unchecked)
-  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:11:62
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:16:62
    |
-11 |     let _ = html! { svg { a { set attributeName="xlink:href" data-attr:values=js!{ (url) } {} } } };
+16 |     let _ = html! { svg { a { set attributeName="xlink:href" data-attr:values=js!{ (url) } {} } } };
    |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `data-attr:to` would animate `href` to an unchecked URL: with `attributeName="href"`, no client-side expression can set it
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal in `to`, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"data-attr:to"=(..)` (unchecked)
-  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:12:56
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:17:56
    |
-12 |     let _ = html! { svg { a { set attributeName="href" data-attr:to=js!{ (url) } {} } } };
+17 |     let _ = html! { svg { a { set attributeName="href" data-attr:to=js!{ (url) } {} } } };
    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `data-attr:from` would animate `href` to an unchecked URL: with `attributeName="href"`, no client-side expression can set it
-       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: write the URL as a literal in `from`, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
        help: a value you trust: quote the name, `"data-attr:from"=(..)` (unchecked)
-  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:13:56
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:18:56
    |
-13 |     let _ = html! { svg { a { set attributeName="href" data-attr:from=js!{ (url) } {} } } };
+18 |     let _ = html! { svg { a { set attributeName="href" data-attr:from=js!{ (url) } {} } } };
    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `data-attr:to` could animate a URL attribute to an unchecked URL: `attributeName` is not a literal
        help: write `attributeName` as a literal, such as `attributeName="opacity"`; use `@match` to choose between elements
        help: a value you trust: quote the name, `"data-attr:to"=(..)` (unchecked)
-  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:14:56
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:19:56
    |
-14 |     let _ = html! { svg { a { set attributeName=(name) data-attr:to=js!{ (url) } {} } } };
+19 |     let _ = html! { svg { a { set attributeName=(name) data-attr:to=js!{ (url) } {} } } };
    |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: `to=(..)` could animate a URL attribute to an unchecked URL: `data-attr:attributename` chooses the attribute in the browser
-       help: write `attributeName` as a literal, such as `attributeName="opacity"`; use `@match` to choose between elements
+       help: remove `data-attr:attributename` and write `attributeName` as a literal, such as `attributeName="opacity"`; use `@match` to choose between elements
        help: a value you trust: quote the name, `"to"=(..)` (unchecked)
-  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:15:73
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:20:73
    |
-15 |     let _ = html! { svg { a { set data-attr:attributename=js!{ (name) } to=(url) {} } } };
+20 |     let _ = html! { svg { a { set data-attr:attributename=js!{ (name) } to=(url) {} } } };
    |                                                                         ^^^^^^^^
+
+error: `to=(..)` could animate a URL attribute to an unchecked URL: `data-attr:attributename` chooses the attribute in the browser
+       help: remove `data-attr:attributename` and write `attributeName` as a literal, such as `attributeName="opacity"`; use `@match` to choose between elements
+       help: a value you trust: quote the name, `"to"=(..)` (unchecked)
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:21:97
+   |
+21 |     let _ = html! { svg { a { set attributeName="opacity" data-attr:attributename=js!{ (name) } to=(url) {} } } };
+   |                                                                                                 ^^^^^^^^
+
+error: id references (`#name`, `(#a #b)`) are only for id-reference attributes (one id: for, list, form, popovertarget, commandfor, aria-activedescendant, aria-errormessage, aria-details; one or more ids: aria-labelledby, aria-describedby, aria-controls, aria-owns, headers, itemref)
+       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked (with `strict-values`, `href` takes only a literal or a typed route)
+       help: a value you trust: quote the name, `"to"=(value)` (unchecked)
+  --> tests/compile_fail_datastar/datastar-attr-key-animated-url.rs:22:56
+   |
+22 |     let _ = html! { svg { a { set attributeName="href" to=#books {} } } };
+   |                                                        ^^^^^^^^^
