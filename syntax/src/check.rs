@@ -760,6 +760,9 @@ pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
 pub(crate) enum SuffixWord {
     /// An attribute.
     Attribute,
+    /// The start of an attribute: `=`, `-` or what else continues it follows the literal, so
+    /// removing the word would leave that behind.
+    AttributeStart,
     /// An element.
     Element,
     /// Nothing: a word there is an error too.
@@ -792,8 +795,16 @@ pub(crate) fn string_suffix(lit: &LitStr, word: SuffixWord) -> Option<Diagnostic
         format!(
             "a string literal takes no suffix: Rust reads `{quoted}{suffix}` as one string literal"
         ),
-    )
-    .help(format!("remove `{suffix}`"));
+    );
+    let space = |diagnostic: Diagnostic, word: &str| {
+        diagnostic.help(format!(
+            "if `{suffix}` is an {word} of its own, write a space before it: `{quoted} {suffix}`"
+        ))
+    };
+    if let SuffixWord::AttributeStart = word {
+        return Some(space(diagnostic, "attribute"));
+    }
+    let diagnostic = diagnostic.help(format!("remove `{suffix}`"));
     let word = match word {
         // `id`, `class` and the id references need a value.
         SuffixWord::Attribute
@@ -815,11 +826,9 @@ pub(crate) fn string_suffix(lit: &LitStr, word: SuffixWord) -> Option<Diagnostic
             return Some(diagnostic);
         }
         SuffixWord::Element => "element",
-        SuffixWord::Nothing => return Some(diagnostic),
+        SuffixWord::AttributeStart | SuffixWord::Nothing => return Some(diagnostic),
     };
-    Some(diagnostic.help(format!(
-        "if `{suffix}` is an {word} of its own, write a space before it: `{quoted} {suffix}`"
-    )))
+    Some(space(diagnostic, word))
 }
 
 /// Checks a string literal in the input of a macro outside templates (the path of

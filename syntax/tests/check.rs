@@ -1540,6 +1540,98 @@ fn string_suffix_help_offers_only_words_that_compile() {
     }
 }
 
+/// The parse of the element fails after the literal, at what belongs to the glued word.
+#[test]
+fn string_suffixes_before_the_rest_of_an_attribute_are_reported() {
+    for (template, word) in [
+        (r#"p title="a"WORD=(y) {}"#, "class"),
+        (r#"p title="a"WORD="y" {}"#, "id"),
+        (r#"p title="a"WORD=#y {}"#, "for"),
+        (r#"p."a"WORD="y" {}"#, "title"),
+        (r##"p # "a"WORD="y" {}"##, "title"),
+        (r#"p title="a"WORD-x="y" {}"#, "data"),
+        (r#"p title="a"WORD:lang="y" {}"#, "xml"),
+        (r#"p title="a"WORD[on] {}"#, "hidden"),
+        (r#"div { p title="a"WORD=(y) {} }"#, "class"),
+        (r#"@match x { _ => p title="a"WORD=(y) {} }"#, "class"),
+        (
+            r#"@match x { _ => p title="a"WORD=(y) data-init=js!{ $a = 1 } { "b" } }"#,
+            "class",
+        ),
+        (
+            r#"@match x { _ => br title="a"WORD=(y) data-init=js!{ $a = 1 }; }"#,
+            "class",
+        ),
+        (
+            r#"@match x { A => p title="a"WORD=(y) {}, B => { "b" } }"#,
+            "class",
+        ),
+    ] {
+        let source = template.replace("WORD", word);
+        let parsed = locksley_syntax::parse_str(&source).unwrap();
+        assert_eq!(locksley_syntax::print(&parsed.template), source);
+        let [diagnostic] = &parsed.diagnostics[..] else {
+            panic!("{source}: {:?}", parsed.diagnostics);
+        };
+        assert_eq!(
+            diagnostic.message,
+            format!(
+                "a string literal takes no suffix: Rust reads `\"a\"{word}` as one string literal"
+            )
+        );
+        assert_eq!(
+            diagnostic.help,
+            [format!(
+                "if `{word}` is an attribute of its own, write a space before it: `\"a\" {word}`"
+            )],
+            "{template}"
+        );
+    }
+}
+
+/// The recovery in a match arm ends at the arm's comma, so the next arm is still parsed.
+#[test]
+fn a_string_suffix_in_a_match_arm_leaves_the_next_arm() {
+    let source = r#"@match x { A => br title="a"b=(y), B => p title="c"d=(y) {} }"#;
+    let parsed = locksley_syntax::parse_str(source).unwrap();
+    assert_eq!(locksley_syntax::print(&parsed.template), source);
+    let messages: Vec<&str> = parsed
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            r#"a string literal takes no suffix: Rust reads `"a"b` as one string literal"#,
+            r#"a string literal takes no suffix: Rust reads `"c"d` as one string literal"#,
+        ]
+    );
+}
+
+/// Where nothing continues an attribute, or the literal is Rust code of a control flow
+/// head, the error of the parse stands.
+#[test]
+fn other_parse_errors_after_a_suffixed_string_are_kept() {
+    for source in [
+        r#"div { p title="a"b }"#,
+        r#"p title="a"b, {}"#,
+        r#"@match x { _ => p title="a"b }"#,
+        r#"p title=@if x == "a"b; {}"#,
+        r#"@if x == "a"b"#,
+    ] {
+        let parsed = locksley_syntax::parse_str(source).unwrap();
+        assert!(!parsed.diagnostics.is_empty(), "{source}");
+        for diagnostic in &parsed.diagnostics {
+            assert!(
+                !diagnostic.message.contains("suffix"),
+                "{source}: {}",
+                diagnostic.message
+            );
+        }
+    }
+}
+
 #[test]
 fn string_suffix_messages_shorten_long_strings() {
     let diagnostic = assert_one(

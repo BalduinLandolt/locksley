@@ -8,7 +8,8 @@
 //! failed markup (see [`skip_failed_markup`]): at least up to where the failed parse
 //! stopped, then on to the `;` or brace group that ends the markup. The skipped trees
 //! become an [`ErrorNode`]. Because blocks are delimited groups, an error inside a block
-//! stays inside that block. Other hard errors fall back to the enclosing `Markups`.
+//! stays inside that block. A match arm recovers only from a string suffix that stops the
+//! parse ([`arm_body`]). Other hard errors fall back to the enclosing `Markups`.
 
 use std::cell::Cell;
 
@@ -33,6 +34,7 @@ use crate::{
         MatchExpr, Minus, NoElement, Pound, Question, Rust, Semi, Slash, Toggler, Tok, While,
         WhileExpr,
     },
+    check::{SuffixWord, string_suffix},
     diagnostic::Diagnostic,
     walk::{Walk, span_range},
 };
@@ -209,19 +211,23 @@ fn expect_empty(content: ParseStream, close: &str) -> syn::Result<()> {
 /// The skip goes at least up to `reached`, so no token the failed parse looked at is parsed
 /// again (its diagnostics are never reported twice). From there it continues until it has
 /// consumed a stop: a `;` or a brace group that ends the markup. A brace group or `;`
-/// directly after `.`, `#` or `=` is a class, id or attribute value, not an end. For a
+/// directly after `.`, `#`, `=` or `!` is a class, id, attribute or `js!` value, not an
+/// end. In a match arm (`arm`) the skip also ends before the arm's `,`. For a
 /// control flow construct (starting with `@`), a brace group followed by `=`, `in` or `|`
 /// belongs to a pattern in the head, and an `@else` after the body is skipped with it.
 /// This is a heuristic: a head brace followed by anything else (`@for Foo { a } y in xs`)
 /// still ends the skip, and the rest may then report a follow-up error.
 /// Consumes at least one token tree unless the stream is empty.
-fn skip_failed_markup(input: ParseStream, reached: Cursor) -> syn::Result<ErrorNode> {
+fn skip_failed_markup(input: ParseStream, reached: Cursor, arm: bool) -> syn::Result<ErrorNode> {
     let construct = input.peek(At);
     let mut tokens: Vec<TokenTree> = Vec::new();
     while !input.is_empty() {
+        if arm && input.peek(Comma) && input.cursor() >= reached {
+            break;
+        }
         let after_attr_punct = matches!(
             tokens.last(),
-            Some(TokenTree::Punct(punct)) if matches!(punct.as_char(), '.' | '#' | '=')
+            Some(TokenTree::Punct(punct)) if matches!(punct.as_char(), '.' | '#' | '=' | '!')
         );
         let tree: TokenTree = input.parse()?;
         let stop = !after_attr_punct
@@ -265,13 +271,49 @@ impl<E: MaybeElement> DiagnosticParse for Markups<E> {
                     markups.push(markup);
                 }
                 Err(error) => {
-                    diagnostics.extend(Diagnostic::from_syn(error));
-                    markups.push(Markup::Error(skip_failed_markup(input, fork.cursor())?));
+                    match glued_suffix(input, fork.cursor()) {
+                        Some(diagnostic) => diagnostics.push(diagnostic),
+                        None => diagnostics.extend(Diagnostic::from_syn(error)),
+                    }
+                    markups.push(Markup::Error(skip_failed_markup(
+                        input,
+                        fork.cursor(),
+                        false,
+                    )?));
                 }
             }
         }
         Ok(Self { markups })
     }
+}
+
+/// The error to report for an element that fails to parse directly after a string literal
+/// with a suffix. In `title="x"class=(y)` Rust lexes `"x"class` as one literal, so the parse
+/// stops at the `=`, and the [`check`](crate::check) pass never sees the literal. Only a
+/// token that continues an attribute counts: before anything else, the error of the parse
+/// stands.
+///
+/// `input` is at the failed markup, `reached` where its parse stopped.
+fn glued_suffix(input: ParseStream, reached: Cursor) -> Option<Diagnostic> {
+    // In control flow, a literal before the failure is Rust code.
+    if input.peek(At) {
+        return None;
+    }
+    let TokenTree::Literal(literal) = tokens_between(input.cursor(), reached).into_iter().last()?
+    else {
+        return None;
+    };
+    let Lit::Str(string) = Lit::new(literal) else {
+        return None;
+    };
+    let continues = reached
+        .punct()
+        .is_some_and(|(next, _)| matches!(next.as_char(), '=' | '-' | ':' | '?'))
+        || reached.group(Delimiter::Bracket).is_some();
+    if !continues {
+        return None;
+    }
+    string_suffix(&string, SuffixWord::AttributeStart)
 }
 
 /// Parses a markup in a context where `@let` is allowed.
@@ -1104,6 +1146,33 @@ impl<E: MaybeElement> DiagnosticParse for MatchExpr<E> {
     }
 }
 
+/// The body of a match arm. An error in it fails the whole `@match`, which [`Markups`]
+/// recovers from. Only a [`glued_suffix`] is recovered here: it needs the failed element,
+/// which [`Markups`] does not see.
+fn arm_body<E: MaybeElement>(
+    input: ParseStream,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> syn::Result<Markup<E>> {
+    let fork = input.fork();
+    match markup_in_block(&fork, diagnostics) {
+        Ok(markup) => {
+            input.advance_to(&fork);
+            Ok(markup)
+        }
+        Err(error) => {
+            let Some(diagnostic) = glued_suffix(input, fork.cursor()) else {
+                return Err(error);
+            };
+            diagnostics.push(diagnostic);
+            Ok(Markup::Error(skip_failed_markup(
+                input,
+                fork.cursor(),
+                true,
+            )?))
+        }
+    }
+}
+
 impl<E: MaybeElement> DiagnosticParse for MatchArm<E> {
     fn diagnostic_parse(
         input: ParseStream,
@@ -1119,7 +1188,7 @@ impl<E: MaybeElement> DiagnosticParse for MatchArm<E> {
                 }
             },
             fat_arrow: tok(input)?,
-            body: markup_in_block(input, diagnostics)?,
+            body: arm_body(input, diagnostics)?,
             comma: if input.peek(Comma) {
                 Some(tok(input)?)
             } else {
