@@ -196,9 +196,20 @@ impl<'s> Linter<'s> {
             (None, None) => return,
         };
         self.anchored(start, |linter| {
+            let mut after_named = false;
             for attr in &element.attrs {
+                let named = matches!(attr, Attribute::Named { .. });
+                after_named |= named;
                 linter.anchored(range_of(attr).start, |linter| {
+                    let before = linter.findings.len();
                     linter.attr(element, attr);
+                    // The fix for the order goes first: directly after a `data-` name a bare
+                    // class would continue that name (`data-bind:form.c`).
+                    if after_named && !named {
+                        for finding in &mut linter.findings[before..] {
+                            finding.fix = None;
+                        }
+                    }
                     linter.quoted_datastar_name(element, start, attr);
                 });
             }
