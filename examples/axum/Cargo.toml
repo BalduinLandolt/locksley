@@ -1,0 +1,18 @@
+[package]
+name = "locksley-example-axum"
+description = "A small bookshop: Locksley with axum and Datastar."
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+locksley = { path = "../../locksley", features = ["axum", "datastar"] }
+axum = "0.8.9"
+axum-extra = { version = "0.12.6", default-features = false, features = ["typed-routing"] }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.54.2", features = ["macros", "net", "rt"] }
+
+[dev-dependencies]
+# Requests to the router without a socket.
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", features = ["util"] }

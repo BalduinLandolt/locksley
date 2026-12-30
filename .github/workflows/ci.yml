@@ -103,8 +103,9 @@ jobs:
         with:
           key: msrv
       # No tests: trybuild's output depends on the pinned toolchain.
+      # Not the example apps: a web server's dependencies must not decide the MSRV of the crates.
       - name: cargo check
-        run: cargo "+$MSRV" check --workspace --all-features
+        run: cargo "+$MSRV" check --workspace --exclude 'locksley-example-*' --all-features
 
   package:
     name: package
@@ -131,7 +132,9 @@ jobs:
       # cargo orders the crates and verifies each package against a local overlay of the
       # others, so unpublished path versions work.
       - name: cargo package
-        run: cargo package --workspace --exclude locksley-book-tests --exclude locksley-generated-tests
+        run: |
+          cargo package --workspace --exclude locksley-book-tests \
+            --exclude locksley-generated-tests --exclude 'locksley-example-*'
       - name: Package sizes
         run: ls -l target/package/*.crate
 

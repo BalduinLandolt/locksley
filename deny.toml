@@ -12,15 +12,15 @@ ignore = []
 # Permissive licenses only. Add one here only after checking it.
 allow = [
     "Apache-2.0",
-    # matchit, via axum (dev-dependency and the `axum` feature's axum-extra).
+    # matchit, via axum (tests, the example app and the `axum` feature's axum-extra).
     "BSD-3-Clause",
     "MIT",
     "Unicode-3.0",
 ]
 confidence-threshold = 0.9
 
-# The unpublished test crates (`locksley-book-tests`, `locksley-generated-tests`) carry the
-# workspace license but are never released.
+# The unpublished crates (`locksley-book-tests`, `locksley-generated-tests` and the example
+# apps) are never released.
 [licenses.private]
 ignore = true
 
