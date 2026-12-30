@@ -900,6 +900,10 @@ mod test {
                 r#":: locksley :: js :: backend (:: locksley :: js :: Action :: Get , :: locksley :: macro_private :: look_through (& (Panel)) . route_or_written () , :: locksley :: js :: Options :: new (:: locksley :: js :: Send :: None))"#.to_owned(),
             ),
             (
+                "@get(Panel, signals = [$a, $(x)])",
+                ":: locksley :: js :: Send :: signals ([:: locksley :: js :: signal_name (& signal :: a) , :: locksley :: js :: signal_name (& (x))]))".to_owned(),
+            ),
+            (
                 "@post(Panel, form, retry = never)",
                 ":: locksley :: js :: Options :: new (:: locksley :: js :: Send :: Form (:: core :: option :: Option :: None)) . retry (:: locksley :: js :: Retry :: Never))".to_owned(),
             ),

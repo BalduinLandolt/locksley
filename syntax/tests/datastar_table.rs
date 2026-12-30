@@ -234,6 +234,15 @@ fn extract_facts() {
             "`{text}` is not in the bundle: its backend actions take other options"
         );
     }
+    // `locksley::js::Options::new` relies on the default `exclude`, which drops local signals.
+    let (_, filter) = bundle.split_once("filterSignals:{").unwrap_or_default();
+    assert!(
+        filter
+            .split('}')
+            .next()
+            .is_some_and(|names| names.ends_with(r"=/(^|\.)_/")),
+        "the bundle has another default `exclude`"
+    );
     // The bundle has other `selector`s and `headers`: these stand before `contentType`.
     let (before, _) = bundle.split_once("contentType:").unwrap_or_default();
     assert!(

@@ -335,7 +335,6 @@ impl JsGenerator {
         }
     }
 
-    /// The value of `payload` or of a field in it, as a `Js<Data>`.
     fn payload(&self, data: &JsData) -> TokenStream {
         match data {
             JsData::Value(value) => {
@@ -347,7 +346,6 @@ impl JsGenerator {
         }
     }
 
-    /// An object: its names as string literals, its values through `value`.
     fn object(object: &JsObject, value: impl Fn(&JsData) -> TokenStream) -> TokenStream {
         let fields = object.fields.iter().map(|field| {
             let name = field.name.text();
@@ -369,6 +367,14 @@ impl JsGenerator {
                 let send = match options.send {
                     BackendSend::AllSignals => quote_spanned!(span=> All),
                     BackendSend::NoSignals => quote_spanned!(span=> None),
+                    BackendSend::Signals(list) => {
+                        let names = list.signals.iter().map(|signal| {
+                            let span = signal.dollar.token.span();
+                            let signal = self.signal_ref(signal);
+                            quote_spanned!(span=> ::locksley::js::signal_name(#signal))
+                        });
+                        quote_spanned!(span=> signals([#(#names),*]))
+                    }
                     BackendSend::Form(None) => {
                         quote_spanned!(span=> Form(::core::option::Option::None))
                     }
@@ -441,7 +447,9 @@ impl JsGenerator {
                     "put" => "Put",
                     "patch" => "Patch",
                     "query" => "Query",
-                    _ => "Delete",
+                    "delete" => "Delete",
+                    // `BACKEND_ACTIONS` made this a backend action.
+                    other => unreachable!("no code for the backend action `@{other}`"),
                 };
                 let action = Ident::new(action, span);
                 let route_span = route.node.span();

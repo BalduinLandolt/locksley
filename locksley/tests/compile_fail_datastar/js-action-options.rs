@@ -24,6 +24,10 @@ fn main() {
     let _ = js! { @post(Save,) };
     // Wrong values.
     let _ = js! { @post(Save, signals = some) };
+    let _ = js! { @post(Save, signals = $q) };
+    let _ = js! { @post(Save, signal = [$q]) };
+    let _ = js! { @post(Save, signals = ["q"]) };
+    let _ = js! { @post(Save, signals = [$(Save)]) };
     let _ = js! { @post(Save, form = "#edit") };
     let _ = js! { @post(Save, retry = sometimes) };
     let _ = js! { @post(Save, retry = "never") };
@@ -51,6 +55,7 @@ fn main() {
     let _ = js! { @post(Save, openWhenHidden = @post(Save)) };
     let _ = js! { @post(Save, retryInterval = "2s") };
     let _ = js! { @post(Save, retryMaxWait = 2s) };
+    let _ = js! { @post(Save, retryMaxCount = 5s) };
     // The form's id is checked like every other id.
     let _ = js! { @post(Save, form = #edti) };
     let _ = js! { @post(Save, form = #Edit) };

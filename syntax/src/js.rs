@@ -15,7 +15,7 @@
 //! compare    = unary [("==" | "!=" | "<" | ">" | "<=" | ">=") unary]
 //! unary      = "!" unary | postfix
 //! postfix    = primary ("." name ["(" [value ("," value)*] ")"])*
-//! primary    = "$" name | "$(" expr ")"         -- a signal
+//! primary    = signal
 //!            | "#" id-name | "# " string | "#(" expr ")"   -- an id
 //!            | string | number | "true" | "false" | "null"
 //!            | "evt" | "el"                     -- only with a member (the table)
@@ -23,7 +23,9 @@
 //!            | "@" action "(" expr ("," option)* ")"         -- a backend action, its route
 //!            | "(" expr ")"                     -- any Rust expression
 //!            | rust-chain                       -- `person.id.0`, `POP`, `x.to_string()`
-//! option     = name ["=" data]                 -- `form`, `retry = never`
+//! option     = name ["=" (data | signals)]     -- `form`, `retry = never`
+//! signals    = "[" [signal ("," signal)* [","]] "]"  -- only for `signals`
+//! signal     = "$" name | "$(" expr ")"
 //! data       = object | value                  -- an object only for `payload`, `headers`
 //! object     = "{" [field ("," field)* [","]] "}"
 //! field      = (name | string) ":" data
@@ -340,7 +342,35 @@ pub struct JsBackendOption {
     /// The option's name.
     pub key: Tok<Ident>,
     /// The `=` and the value.
-    pub value: Option<(Tok<Eq>, JsData)>,
+    pub value: Option<(Tok<Eq>, JsBackendValue)>,
+}
+
+/// The value of an option of a backend action.
+#[derive(Debug, Clone)]
+pub enum JsBackendValue {
+    /// A value or an object.
+    Data(JsData),
+    /// `[$a, $b]`, only for `signals`.
+    Signals(JsSignalList),
+}
+
+impl JsBackendValue {
+    /// The value or object, or `None` for a list of signals.
+    pub fn as_data(&self) -> Option<&JsData> {
+        match self {
+            Self::Data(data) => Some(data),
+            Self::Signals(_) => None,
+        }
+    }
+}
+
+/// `[$a, $(expr)]`.
+#[derive(Debug, Clone)]
+pub struct JsSignalList {
+    /// The brackets.
+    pub bracket: Delim<Bracket>,
+    /// The signals.
+    pub signals: Punctuated<JsSignal, Tok<Comma>>,
 }
 
 /// The value of an option or of an object's field.
@@ -416,7 +446,7 @@ impl JsFieldName {
 pub const BACKEND_ACTIONS: &[&str] = &["get", "post", "put", "patch", "query", "delete"];
 
 /// The help that lists what [`backend_options`] accepts.
-const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none`, `form`, `form = #id`, \
+const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none|[$name]`, `form`, `form = #id`, \
      `payload = value`, `headers = { \"X-Name\": value }`, \
      `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, \
      with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, \
@@ -1522,7 +1552,16 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
                     &["the time is in milliseconds: `2_000` is two seconds"],
                 ));
             }
-            Some((eq, data(input)?))
+            // `backend_options` reports a list of signals for another option.
+            let value = if input.peek(Bracket)
+                && (key.token == "signals"
+                    || signal_list(&input.fork()).is_ok_and(|list| !list.signals.is_empty()))
+            {
+                JsBackendValue::Signals(signal_list(input)?)
+            } else {
+                JsBackendValue::Data(data(input)?)
+            };
+            Some((eq, value))
         } else {
             None
         };
@@ -1531,7 +1570,7 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
     if !input.is_empty() {
         let last = options
             .last()
-            .and_then(|option| option.value.as_ref()?.1.as_value());
+            .and_then(|option| option.value.as_ref()?.1.as_data()?.as_value());
         return Err(last
             .and_then(|value| colon_after_id(input, value))
             .or_else(|| forbidden_operator(input))
@@ -1551,7 +1590,36 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
     Ok(JsCallArgs::Backend { route, options })
 }
 
-/// An object or a value.
+fn signal_list(input: ParseStream) -> syn::Result<JsSignalList> {
+    let content;
+    let bracket = syn::bracketed!(content in input);
+    let mut signals = Punctuated::new();
+    while !content.is_empty() {
+        if !content.peek(Token![$]) {
+            return Err(error(
+                next_span(&content),
+                "expected a signal in the list",
+                &["write `signals = [$name, $other]`"],
+            ));
+        }
+        signals.push_value(signal(&content)?);
+        if !content.is_empty() {
+            if !content.peek(Token![,]) {
+                return Err(error(
+                    next_span(&content),
+                    "expected `,` or `]`",
+                    &["the list names whole signals; `payload = { name: value }` sends values"],
+                ));
+            }
+            signals.push_punct(tok(&content)?);
+        }
+    }
+    Ok(JsSignalList {
+        bracket: Delim::new(bracket),
+        signals,
+    })
+}
+
 fn data(input: ParseStream) -> syn::Result<JsData> {
     if input.peek(Brace) {
         object(input).map(JsData::Object)
@@ -1560,7 +1628,6 @@ fn data(input: ParseStream) -> syn::Result<JsData> {
     }
 }
 
-/// `{ name: value, .. }`.
 fn object(input: ParseStream) -> syn::Result<JsObject> {
     let content;
     let brace = syn::braced!(content in input);
@@ -1809,6 +1876,24 @@ impl Walk for JsCall {
     }
 }
 
+impl Walk for JsBackendValue {
+    fn walk(&mut self, visit: &mut Visit<'_>) {
+        match self {
+            Self::Data(data) => data.walk(visit),
+            Self::Signals(list) => {
+                crate::walk::open(&mut list.bracket, visit);
+                for mut pair in list.signals.pairs_mut() {
+                    pair.value_mut().walk(visit);
+                    if let Some(comma) = pair.punct_mut() {
+                        comma.walk(visit);
+                    }
+                }
+                crate::walk::close(&mut list.bracket, visit);
+            }
+        }
+    }
+}
+
 impl Walk for JsData {
     fn walk(&mut self, visit: &mut Visit<'_>) {
         match self {
@@ -1930,10 +2015,12 @@ pub struct BackendOptions<'a> {
 /// What a backend action sends.
 #[derive(Debug, Clone, Copy)]
 pub enum BackendSend<'a> {
-    /// Every signal (Datastar's default).
+    /// Every signal but the local ones, `$_name` (Datastar's default).
     AllSignals,
-    /// `signals = none`.
+    /// `signals = none`, or an empty list.
     NoSignals,
+    /// `signals = [$a, $b]`: these, also local ones.
+    Signals(&'a JsSignalList),
     /// `form` (the form around the element) or `form = #id`.
     Form(Option<&'a IdRefItem>),
     /// `payload = value`, in place of the signals.
@@ -1995,14 +2082,22 @@ pub fn backend_options<'a>(
     let mut tuning_errors = Vec::new();
     for option in options {
         let key = option.key.token.to_string();
-        let value = option.value.as_ref().map(|(_, value)| value);
+        let written = option.value.as_ref().map(|(_, value)| value);
+        let value = written.and_then(JsBackendValue::as_data);
         let single = value.and_then(JsData::as_value);
         let wrong = |message: String, help: &str| {
             let start = option.key.token.span();
-            let end = value
+            let end = written
                 .and_then(|value| span_range(&mut value.clone()))
                 .map_or(start, |(_, end)| end);
             Diagnostic::spanning(start, end, message).help(help)
+        };
+        let is_list = matches!(written, Some(JsBackendValue::Signals(_)));
+        let list_error = || {
+            wrong(
+                format!("`{key}` does not take a list of signals"),
+                "`signals = [$name]` sends signals, `payload = { name: $name }` an object",
+            )
         };
         if seen.contains(&key) {
             diagnostics.push(Diagnostic::new(
@@ -2012,20 +2107,28 @@ pub fn backend_options<'a>(
             continue;
         }
         let sends = match key.as_str() {
-            "signals" => match single.and_then(word).as_deref() {
-                Some("all") => Some(BackendSend::AllSignals),
-                Some("none") => Some(BackendSend::NoSignals),
+            "signals" => match (written, single.and_then(word).as_deref()) {
+                (Some(JsBackendValue::Signals(list)), _) => Some(if list.signals.is_empty() {
+                    BackendSend::NoSignals
+                } else {
+                    BackendSend::Signals(list)
+                }),
+                (_, Some("all")) => Some(BackendSend::AllSignals),
+                (_, Some("none")) => Some(BackendSend::NoSignals),
                 _ => {
                     diagnostics.push(wrong(
-                        format!("`@{action}` takes `signals = all` or `signals = none`"),
-                        "`all` sends every signal (Datastar's default), `none` sends none",
+                        format!("`@{action}` takes `signals = all`, `none` or a list `[$name]`"),
+                        "`all` sends every signal but the local ones, `$_name` (Datastar's \
+                         default), `none` sends none, a list `signals = [$name]` sends the signals in it",
                     ));
                     None
                 }
             },
-            "form" => match value {
+            "form" => match written {
                 None => Some(BackendSend::Form(None)),
-                Some(JsData::Value(JsExpr::Id(item))) => Some(BackendSend::Form(Some(item))),
+                Some(JsBackendValue::Data(JsData::Value(JsExpr::Id(item)))) => {
+                    Some(BackendSend::Form(Some(item)))
+                }
                 Some(_) => {
                     diagnostics.push(wrong(
                         format!("`@{action}` takes `form` or `form = #id`"),
@@ -2035,6 +2138,10 @@ pub fn backend_options<'a>(
                     None
                 }
             },
+            "payload" if is_list => {
+                diagnostics.push(list_error());
+                None
+            }
             "payload" => {
                 if let Some(value) = value {
                     if let JsData::Object(object) = value {
@@ -2112,6 +2219,7 @@ pub fn backend_options<'a>(
                     &mut tuning_errors
                 };
                 match value {
+                    None if is_list => errors.push(list_error()),
                     None => errors.push(wrong(
                         format!("`{key}` needs a value"),
                         &format!("write `{key} = {example}`"),
@@ -2169,8 +2277,9 @@ pub fn backend_options<'a>(
         diagnostics.push(
             Diagnostic::new(action.span(), "`@get` states which signals it sends")
                 .help("write `@get(Route, signals = none)` or `@get(Route, signals = all)`")
+                .help("or send some signals: `@get(Route, signals = [$q])`")
                 .help("or send a form's fields and no signals: `@get(Route, form)`")
-                .help("or send only some values: `@get(Route, payload = { q: $q })`")
+                .help("or send other values: `@get(Route, payload = { q: $q })`")
                 .help(
                     "Datastar puts a GET's signals into the query string, which ends up in \
                      server and proxy access logs",
@@ -2185,7 +2294,6 @@ pub fn backend_options<'a>(
     }
 }
 
-/// Reports the names of `object` that are given twice, compared through `key`.
 fn repeated_names(
     object: &JsObject,
     key: impl Fn(String) -> String,
@@ -2214,7 +2322,6 @@ fn repeated_names(
     }
 }
 
-/// Checks the names of a payload, in nested objects too.
 fn payload_names(object: &JsObject, diagnostics: &mut Vec<Diagnostic>) {
     repeated_names(object, |name| name, diagnostics);
     for field in &object.fields {
@@ -2224,7 +2331,6 @@ fn payload_names(object: &JsObject, diagnostics: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Checks the fields of `headers`: names that can be sent, and one value each.
 fn header_names(object: &JsObject, diagnostics: &mut Vec<Diagnostic>) {
     repeated_names(object, |name| name.to_ascii_lowercase(), diagnostics);
     let is_in = |names: &[&str], name: &str| names.iter().any(|n| n.eq_ignore_ascii_case(name));
@@ -2559,8 +2665,14 @@ impl JsChecker {
                 }
                 // `backend_options` judges the shape of a value, not what is inside it.
                 for option in options {
-                    if let Some((_, value)) = &option.value {
-                        self.data(value);
+                    match &option.value {
+                        Some((_, JsBackendValue::Data(value))) => self.data(value),
+                        Some((_, JsBackendValue::Signals(list))) => {
+                            for signal in &list.signals {
+                                self.signal(signal);
+                            }
+                        }
+                        None => {}
                     }
                 }
             }
@@ -2651,6 +2763,10 @@ mod tests {
             "@put(X, retry = never, form = #edit-(id))",
             "@patch(X, form = #(id))",
             "@query(X)",
+            "@get(X, signals = [$q])",
+            "@post(X, openWhenHidden = null || $a)",
+            "@get(X, signals = [])",
+            "@get(X, signals = [$q, $_page, $(row.signal()),], retry = never)",
             "@query(X, payload = { q: $q }, retry = never)",
             "@delete(X, signals = none, retry = never)",
             "@post(X, retry = auto)",
@@ -2707,11 +2823,11 @@ mod tests {
             ("@get(X)", "`@get` states which signals it sends"),
             (
                 "@post(X, signals = some)",
-                "`@post` takes `signals = all` or `signals = none`",
+                "`@post` takes `signals = all`, `none` or a list `[$name]`",
             ),
             (
                 "@post(X, signals)",
-                "`@post` takes `signals = all` or `signals = none`",
+                "`@post` takes `signals = all`, `none` or a list `[$name]`",
             ),
             ("@post(X, form = #a:b)", "id name `a:b` cannot be checked"),
             // The conditional parses, its ids end at the `:`; the option does not take it.
@@ -2842,22 +2958,6 @@ mod tests {
                 "@post(X, headers = { \"X-A\": $a ? 1 : null })",
                 "the header `X-A` takes one value, not `null`",
             ),
-            (
-                "@post(X, headers = { \"User-Agent\": 1 })",
-                "a page cannot set the header `User-Agent`",
-            ),
-            (
-                "@post(X, headers = { A: $a || null })",
-                "the header `A` takes one value, not `null`",
-            ),
-            (
-                "@post(X, openWhenHidden = null && $a)",
-                "`openWhenHidden` takes a `Bool`, not `null`",
-            ),
-            (
-                "@post(X, headers = { A: $a && null })",
-                "the header `A` takes one value, not `null`",
-            ),
             ("@f({ b: 1 })", "objects are not part of `js!`"),
             ("@post(X, form, form = #a)", "`form` is given twice"),
             (
@@ -2899,6 +2999,72 @@ mod tests {
             ),
             ("@post(X,)", "expected an option of `@post` after `,`"),
             ("@query()", "`@query` takes a typed route"),
+            ("@post(X, signal = [$q])", "`@post` has no option `signal`"),
+            (
+                "@post(X, payload = [$q])",
+                "`payload` does not take a list of signals",
+            ),
+            (
+                "@post(X, payload = [$q, 1])",
+                "arrays are not part of `js!`",
+            ),
+            ("@post(X, payload = [])", "arrays are not part of `js!`"),
+            (
+                "@post(X, retryInterval = [$q], retry = never)",
+                "`retryInterval` does nothing with `retry = never`",
+            ),
+            (
+                "@post(X, headers = { \"User-Agent\": 1 })",
+                "a page cannot set the header `User-Agent`",
+            ),
+            (
+                "@post(X, headers = { A: $a || null })",
+                "the header `A` takes one value, not `null`",
+            ),
+            (
+                "@post(X, openWhenHidden = null && $a)",
+                "`openWhenHidden` takes a `Bool`, not `null`",
+            ),
+            (
+                "@post(X, headers = { A: $a && null })",
+                "the header `A` takes one value, not `null`",
+            ),
+            (
+                "@post(X, form = [$q])",
+                "`@post` takes `form` or `form = #id`",
+            ),
+            ("@post(X, headers = [$q])", "`headers` takes an object"),
+            (
+                "@post(X, requestCancellation = [$q])",
+                "`@post` takes `requestCancellation = auto`, `cleanup` or `disabled`",
+            ),
+            (
+                "@post(X, openWhenHidden = [$q])",
+                "`openWhenHidden` does not take a list of signals",
+            ),
+            (
+                "@post(X, retryInterval = [$q])",
+                "`retryInterval` does not take a list of signals",
+            ),
+            (
+                "@post(X, retry = [$q])",
+                "`@post` takes `retry = auto`, `error`, `always` or `never`",
+            ),
+            ("@post(X, signals = [q])", "expected a signal in the list"),
+            ("@post(X, signals = [$a $b])", "expected `,` or `]`"),
+            ("@post(X, signals = [$a.b])", "expected `,` or `]`"),
+            (
+                "@post(X, signals = [$a__b])",
+                "signal names cannot contain `__`: `a__b`",
+            ),
+            (
+                "@post(X, signals = $a)",
+                "`@post` takes `signals = all`, `none` or a list `[$name]`",
+            ),
+            (
+                "@post(X, signals = [$a], payload = {})",
+                "`@post` sends signals, a form or a payload, only one of them",
+            ),
             (
                 "@post(X, { retry })",
                 "expected an option of `@post` after `,`",

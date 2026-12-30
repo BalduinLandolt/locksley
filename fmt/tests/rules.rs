@@ -1242,6 +1242,35 @@ fn backend_action_options_print_on_one_line_if_they_fit() {
 }
 "#;
     assert_fmt(input, input);
+    let input = r#"html! {
+    p
+        data-init=js!{
+            @get(
+                Search,
+                signals = [
+                    // nothing yet
+                ]
+            )
+        } {}
+}
+"#;
+    assert_fmt(input, input);
+    let input = r#"html! {
+    p data-init=js!{ @get(Search, signals = [$q, $(page.signal())]) } {}
+    p
+        data-init=js!{
+            @get(
+                Search,
+                signals = [
+                    $search_text, // from the box
+                    $selected_language,
+                    $(filter.signal())
+                ]
+            )
+        } {}
+}
+"#;
+    assert_fmt(input, input);
     // Comments stay with their option or field, and a `//` comment breaks a short call too.
     assert_fmt(
         r#"html! {

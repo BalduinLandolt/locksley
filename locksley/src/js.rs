@@ -652,7 +652,7 @@ pub trait ArgKind<P> {}
 #[diagnostic::on_unimplemented(
     message = "js!: the branches of `? :` have different kinds, `{A}` and `{Self}`",
     label = "a `{Self}` value",
-    note = "both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`"
+    note = "both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; in a `payload`, `json(..)` stands before `null`"
 )]
 pub trait Branch<A> {}
 
@@ -955,14 +955,35 @@ impl<T: axum_extra::routing::TypedPath> Route for T {}
 #[doc(hidden)]
 #[derive(Debug, Clone)]
 pub enum Send {
-    /// Every signal (Datastar's default).
+    /// Every signal but the local ones, `$_name` (Datastar's default).
     All,
     /// Nothing: `{filterSignals: {include: /^$/}}`.
     None,
+    /// The signals with these names, from [`Send::signals`]:
+    /// `{filterSignals: {include: /^(a|b)(\.|$)/}}`.
+    Signals(Vec<SignalName>),
     /// The form with the id, or the form around the element: `{contentType: "form"}`.
     Form(Option<FormId>),
     /// A value in place of the signals: `{payload: ..}`.
     Payload(Js<Data>),
+}
+
+impl Send {
+    /// `signals = [$a, $b]`.
+    pub fn signals<const N: usize>(names: [SignalName; N]) -> Self {
+        Self::Signals(names.to_vec())
+    }
+}
+
+/// The name of a signal, from [`signal_name`].
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub struct SignalName(&'static str);
+
+/// A signal in `signals = [..]`.
+#[doc(hidden)]
+pub fn signal_name<S: AsSignal + ?Sized>(signal: &S) -> SignalName {
+    SignalName(signal.signal_name())
 }
 
 /// Which running requests Datastar aborts, other than its default: one with the same action
@@ -1112,7 +1133,7 @@ pub fn object<const N: usize>(fields: [(&str, Js<Data>); N]) -> Js<Data> {
     Js::new(format!("{{{}}}", fields.join(", ")), Prec::Primary)
 }
 
-/// The options of a backend action, in the order they are written: one method per option.
+/// The options of a backend action, in the order they are written.
 #[doc(hidden)]
 pub struct Options(Vec<String>);
 
@@ -1122,6 +1143,20 @@ impl Options {
         match send {
             Send::All => {}
             Send::None => options.push("filterSignals: {include: /^$/}".to_owned()),
+            Send::Signals(names) => {
+                let text: Vec<&str> = names.iter().map(|name| name.0).collect();
+                // Datastar tests the path of each value: `a`, or `a.b` inside an object. A
+                // signal's name has no character that is special in a regular expression.
+                let include = format!("include: /^({})(\\.|$)/", text.join("|"));
+                // Its default `exclude` drops names that start with `_`, on every level: a
+                // listed signal is sent, local names inside it stay out.
+                let exclude = if text.iter().any(|name| name.starts_with('_')) {
+                    r", exclude: /\._/"
+                } else {
+                    ""
+                };
+                options.push(format!("filterSignals: {{{include}{exclude}}}"));
+            }
             Send::Form(form) => {
                 options.push(r#"contentType: "form""#.to_owned());
                 if let Some(FormId(selector)) = form {

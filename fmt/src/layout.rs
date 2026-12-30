@@ -21,8 +21,9 @@ use locksley_syntax::{
         Rust, Template, Toggler,
     },
     js::{
-        JsBackendOption, JsBinOp, JsBlock, JsBraced, JsCallArgs, JsData, JsElse, JsExpr, JsField,
-        JsFieldName, JsIf, JsObject, JsSignal, JsSignalTarget, JsStmt, JsValues,
+        JsBackendOption, JsBackendValue, JsBinOp, JsBlock, JsBraced, JsCallArgs, JsData, JsElse,
+        JsExpr, JsField, JsFieldName, JsIf, JsObject, JsSignal, JsSignalList, JsSignalTarget,
+        JsStmt, JsValues,
     },
 };
 use proc_macro2::{TokenStream, TokenTree};
@@ -848,6 +849,8 @@ trait Sink {
     ) -> Result;
     /// An object, after a space.
     fn object(&mut self, object: &JsObject) -> Result;
+    /// A list of signals, after a space.
+    fn signal_list(&mut self, list: &JsSignalList) -> Result;
     fn unsupported(&mut self, what: &'static str) -> Result;
 }
 
@@ -880,6 +883,10 @@ impl Sink for Flat {
         js_object(self, object)
     }
 
+    fn signal_list(&mut self, list: &JsSignalList) -> Result {
+        js_signal_list(self, list)
+    }
+
     fn unsupported(&mut self, _what: &'static str) -> Result {
         self.fail();
         Ok(())
@@ -890,7 +897,6 @@ impl Sink for Flat {
 struct PrinterSink<'p, 'a> {
     printer: &'p mut Printer<'a>,
     cont: String,
-    /// Inside [`PrinterSink::one_line`].
     one_line: bool,
 }
 
@@ -916,13 +922,11 @@ impl PrinterSink<'_, '_> {
         Ok(fits)
     }
 
-    /// Starts the line of an item or of the closing token, after the comments before it.
     fn item_line(&mut self, trivia: &str) {
         self.printer.gap(trivia, &self.cont, &mut false, false);
         self.printer.newline(&self.cont, false);
     }
 
-    /// Prints with line breaks at `cont`.
     fn at(&mut self, cont: String, print: impl FnOnce(&mut Self) -> Result) -> Result {
         let outer = std::mem::replace(&mut self.cont, cont);
         let result = print(self);
@@ -945,7 +949,6 @@ impl Sink for PrinterSink<'_, '_> {
         self.printer.id_ref_item(item, sep, &self.cont)
     }
 
-    /// On one line if they fit, else each on its own line and the `)` on the line after them.
     fn backend_args<R: ToTokens>(
         &mut self,
         route: &Rust<R>,
@@ -973,8 +976,10 @@ impl Sink for PrinterSink<'_, '_> {
         self.tok("", ")", Sep::Lead)
     }
 
-    /// On one line if it fits, else each field on its own line.
     fn object(&mut self, object: &JsObject) -> Result {
+        if object.fields.is_empty() && !has_comment(&object.brace.close_trivia) {
+            return js_object(self, object);
+        }
         if self.one_line(|sink| js_object(sink, object))? {
             return Ok(());
         }
@@ -997,6 +1002,30 @@ impl Sink for PrinterSink<'_, '_> {
         })?;
         self.item_line("");
         self.tok("", "}", Sep::Lead)
+    }
+
+    fn signal_list(&mut self, list: &JsSignalList) -> Result {
+        if list.signals.is_empty() && !has_comment(&list.bracket.close_trivia) {
+            return js_signal_list(self, list);
+        }
+        if self.one_line(|sink| js_signal_list(sink, list))? {
+            return Ok(());
+        }
+        self.tok(&list.bracket.open_trivia, "[", Sep::Space)?;
+        self.at(deeper(&self.cont), |sink| {
+            for pair in list.signals.pairs() {
+                sink.item_line(&pair.value().dollar.trivia);
+                js_signal(sink, pair.value(), Sep::Lead)?;
+                if let Some(comma) = pair.punct() {
+                    sink.tok(&comma.trivia, ",", Sep::Tight)?;
+                }
+            }
+            sink.printer
+                .gap(&list.bracket.close_trivia, &sink.cont, &mut false, false);
+            Ok(())
+        })?;
+        self.item_line("");
+        self.tok("", "]", Sep::Lead)
     }
 
     fn unsupported(&mut self, what: &'static str) -> Result {
@@ -1114,7 +1143,6 @@ fn js_data<S: Sink>(sink: &mut S, data: &JsData) -> Result {
     }
 }
 
-/// `Route, form, retry = never)`.
 fn js_backend_args<S: Sink, R: ToTokens>(
     sink: &mut S,
     route: &Rust<R>,
@@ -1133,12 +1161,26 @@ fn js_backend_option<S: Sink>(sink: &mut S, option: &JsBackendOption, sep: Sep) 
     sink.tok(&option.key.trivia, &option.key.token.to_string(), sep)?;
     if let Some((eq, value)) = &option.value {
         sink.tok(&eq.trivia, "=", Sep::Space)?;
-        js_data(sink, value)?;
+        match value {
+            JsBackendValue::Data(data) => js_data(sink, data)?,
+            JsBackendValue::Signals(list) => sink.signal_list(list)?,
+        }
     }
     Ok(())
 }
 
-/// `name: value`.
+fn js_signal_list<S: Sink>(sink: &mut S, list: &JsSignalList) -> Result {
+    sink.tok(&list.bracket.open_trivia, "[", Sep::Space)?;
+    for (index, pair) in list.signals.pairs().enumerate() {
+        let sep = if index == 0 { Sep::Tight } else { Sep::Space };
+        js_signal(sink, pair.value(), sep)?;
+        if let Some(comma) = pair.punct() {
+            sink.tok(&comma.trivia, ",", Sep::Tight)?;
+        }
+    }
+    sink.tok(&list.bracket.close_trivia, "]", Sep::Tight)
+}
+
 fn js_field<S: Sink>(sink: &mut S, field: &JsField, sep: Sep) -> Result {
     match &field.name {
         JsFieldName::Ident(name) => sink.tok(&name.trivia, &name.token.to_string(), sep)?,
@@ -1148,7 +1190,6 @@ fn js_field<S: Sink>(sink: &mut S, field: &JsField, sep: Sep) -> Result {
     js_data(sink, &field.value)
 }
 
-/// `{ name: value, .. }`, or `{}`.
 fn js_object<S: Sink>(sink: &mut S, object: &JsObject) -> Result {
     sink.tok(&object.brace.open_trivia, "{", Sep::Space)?;
     for pair in object.fields.pairs() {

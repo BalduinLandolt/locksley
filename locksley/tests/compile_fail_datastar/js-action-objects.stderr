@@ -264,7 +264,7 @@ error[E0277]: js!: the branches of `? :` have different kinds, `Data` and `Num`
    |                                                      required by a bound introduced by this call
    |
    = help: the trait `Branch<Data>` is not implemented for `Num`
-   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; in a `payload`, `json(..)` stands before `null`
 help: `Num` implements trait `Branch<A>`
   --> src/js.rs
    |
@@ -287,7 +287,7 @@ error[E0277]: js!: the branches of `? :` have different kinds, `locksley::js::An
    |                                                      |
    |                                                      required by a bound introduced by this call
    |
-   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; in a `payload`, `json(..)` stands before `null`
 help: the trait `Branch<locksley::js::Any>` is not implemented for `Data`
       but trait `Branch<Data>` is implemented for it
   --> src/js.rs
