@@ -1,6 +1,6 @@
 //! The document an HTML parser (html5ever) builds from rendered output.
 
-use html5ever::{ParseOpts, parse_document, tendril::TendrilSink};
+use html5ever::{ParseOpts, parse_document, tendril::TendrilSink, tree_builder::TreeBuilderOpts};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use proptest::{prop_assert_eq, test_runner::TestCaseResult};
 
@@ -27,16 +27,34 @@ pub enum Value {
     Document(Vec<Node>),
 }
 
-pub fn parse(html: &str) -> Vec<Node> {
-    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
-    children(&dom.document)
+/// Whether the browser runs scripts. If it does, the content of `noscript` is one text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scripting {
+    On,
+    Off,
 }
 
-fn children(parent: &Handle) -> Vec<Node> {
-    parent.children.borrow().iter().map(node).collect()
+fn parse(html: &str, scripting: Scripting) -> Vec<Node> {
+    let options = ParseOpts {
+        tree_builder: TreeBuilderOpts {
+            scripting_enabled: scripting == Scripting::On,
+            ..TreeBuilderOpts::default()
+        },
+        ..ParseOpts::default()
+    };
+    let dom = parse_document(RcDom::default(), options).one(html);
+    children(&dom.document, scripting)
 }
 
-fn node(handle: &Handle) -> Node {
+fn children(parent: &Handle, scripting: Scripting) -> Vec<Node> {
+    let children = parent.children.borrow();
+    children
+        .iter()
+        .map(|child| node(child, scripting))
+        .collect()
+}
+
+fn node(handle: &Handle, scripting: Scripting) -> Node {
     match &handle.data {
         NodeData::Doctype { name, .. } => Node::Doctype(name.to_string()),
         NodeData::Text { contents } => Node::Text(contents.borrow().to_string()),
@@ -58,7 +76,7 @@ fn node(handle: &Handle) -> Node {
                         None => local.to_string(),
                     };
                     let value = if name == "srcdoc" {
-                        Value::Document(parse(&attribute.value))
+                        Value::Document(parse(&attribute.value, scripting))
                     } else {
                         Value::Text(attribute.value.to_string())
                     };
@@ -66,8 +84,8 @@ fn node(handle: &Handle) -> Node {
                 })
                 .collect(),
             children: match template_contents.borrow().as_ref() {
-                Some(contents) => children(contents),
-                None => children(handle),
+                Some(contents) => children(contents, scripting),
+                None => children(handle, scripting),
             },
         },
         NodeData::Document | NodeData::ProcessingInstruction { .. } => {
@@ -96,7 +114,12 @@ impl Nul {
 
 /// The nodes with `change` applied to every text and attribute value, normalized for its
 /// place. Text that becomes empty is dropped.
-fn map(nodes: Vec<Node>, nul: Nul, change: &dyn Fn(&str) -> String) -> Vec<Node> {
+fn map(
+    nodes: Vec<Node>,
+    scripting: Scripting,
+    nul: Nul,
+    change: &dyn Fn(&str) -> String,
+) -> Vec<Node> {
     nodes
         .into_iter()
         .map(|node| match node {
@@ -112,7 +135,7 @@ fn map(nodes: Vec<Node>, nul: Nul, change: &dyn Fn(&str) -> String) -> Vec<Node>
                         // The parser has read the attribute's value before the document.
                         Value::Document(nodes) => {
                             let change = |text: &str| Nul::Replaced.normalize(&change(text));
-                            Value::Document(map(nodes, Nul::Dropped, &change))
+                            Value::Document(map(nodes, scripting, Nul::Dropped, &change))
                         }
                     };
                     (name, value)
@@ -120,14 +143,13 @@ fn map(nodes: Vec<Node>, nul: Nul, change: &dyn Fn(&str) -> String) -> Vec<Node>
                 let nul = match (name.as_str(), nul) {
                     // The content of a `title` in `svg` is HTML.
                     ("title", Nul::Replaced) => Nul::Dropped,
-                    ("title" | "textarea" | "svg" | "script" | "style" | "noscript", _) => {
-                        Nul::Replaced
-                    }
+                    ("title" | "textarea" | "svg" | "script" | "style", _) => Nul::Replaced,
+                    ("noscript", _) if scripting == Scripting::On => Nul::Replaced,
                     _ => nul,
                 };
                 Node::Element {
                     attributes: attributes.collect(),
-                    children: map(children, nul, change),
+                    children: map(children, scripting, nul, change),
                     name,
                 }
             }
@@ -144,20 +166,29 @@ pub fn only_value_differs(value: &str, render: impl Fn(&str) -> String) -> TestC
 }
 
 /// Checks that `render(value)` parses to the document of [`PLACEHOLDER`] with `change`
-/// applied to its texts and attribute values.
+/// applied to its texts and attribute values, with scripting on and off.
 pub fn renders_as(
     value: &str,
     change: impl Fn(&str) -> String,
     render: impl Fn(&str) -> String,
 ) -> TestCaseResult {
     let html = render(value);
-    let expected = map(parse(&render(PLACEHOLDER)), Nul::Dropped, &change);
-    prop_assert_eq!(
-        parse(&html),
-        expected,
-        "the value changes the document of {}",
-        html
-    );
+    let harmless = render(PLACEHOLDER);
+    for scripting in [Scripting::On, Scripting::Off] {
+        let expected = map(
+            parse(&harmless, scripting),
+            scripting,
+            Nul::Dropped,
+            &change,
+        );
+        prop_assert_eq!(
+            parse(&html, scripting),
+            expected,
+            "with scripting {:?}, the value changes the document of {}",
+            scripting,
+            html
+        );
+    }
     Ok(())
 }
 
@@ -175,7 +206,7 @@ pub fn text_of(html: &str, name: &str) -> String {
             _ => None,
         })
     }
-    find(&parse(html), name).unwrap_or_else(|| panic!("no `{name}` in {html:?}"))
+    find(&parse(html, Scripting::On), name).unwrap_or_else(|| panic!("no `{name}` in {html:?}"))
 }
 
 /// The value of the first attribute `name` in the document, in source order.
@@ -199,5 +230,6 @@ pub fn attribute(html: &str, name: &str) -> String {
                 .or_else(|| find(children, wanted))
         })
     }
-    find(&parse(html), name).unwrap_or_else(|| panic!("no attribute `{name}` in {html:?}"))
+    find(&parse(html, Scripting::On), name)
+        .unwrap_or_else(|| panic!("no attribute `{name}` in {html:?}"))
 }

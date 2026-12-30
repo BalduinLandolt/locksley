@@ -39,8 +39,7 @@ generated input: rendered values checked by an HTML parser, and round trips of t
 - New syntax is not generated until `templates.rs` has it, nor a new value position until
   `output.rs` has it.
 - Not covered: literals, which a macro needs at compile time (the two copies of the escape
-  function share their tests); parsing with scripting off, so `noscript` is always raw text;
-  numbers, `bool`, `Html` and `RawValue` in `script` and `style`; the stated limits of 0015
-  and 0016; browsers, which html5ever may differ from.
+  function share their tests); `noscript` with other content than `script` and `style`; the
+  stated limits of 0015 and 0016; browsers, which html5ever may differ from.
 - That rustc lexes formatted output to the tokens of its source is not checked: it needs rustc
   at test time and a harness of its own (#68).
