@@ -145,6 +145,7 @@ each call:
 
 The cases are `compile_fail_datastar/js-stubs-missing-export.rs`,
 `compile_fail_datastar/js-stubs-arity.rs`, `compile_fail_datastar/js-stubs-missing-file.rs`,
+`compile_fail_datastar/js-stubs-empty-path.rs`,
 `compile_fail_datastar/js-stubs-syntax.rs`, `compile_fail_datastar/js-stubs-duplicate.rs`,
 `compile_fail_datastar/js-stubs-unknown-function.rs`,
 `compile_fail_datastar/js-stubs-wrong-arity.rs`,
