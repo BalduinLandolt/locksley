@@ -13,12 +13,14 @@
 
 use std::{fs, path::PathBuf};
 
+use base64::{Engine, prelude::BASE64_STANDARD};
 use locksley_syntax::datastar::{
     DATASTAR, HARMLESS_PROPERTIES, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole, Part,
     TagRule, ValueKind, ValueRule, converted_key, find, is_aria_state, lookup, property_name,
     split_name, value_kind,
 };
 use locksley_syntax::js::{BACKEND_ACTIONS, DATASTAR_HEADERS};
+use sha2::{Digest, Sha384};
 
 /// The path of the facts file.
 fn facts_path() -> PathBuf {
@@ -29,6 +31,8 @@ fn facts_path() -> PathBuf {
 /// `#` starts a comment line:
 ///
 /// - `version 1.0.5`: the release.
+/// - `integrity sha384-<base64>`: the bundle's hash, as the attribute `integrity` of a
+///   `script` has it. The example apps load the bundle with it.
 /// - `plugin <name> key=<rule> value=<rule>`: an attribute plugin and its `requirement`
 ///   (`allowed` when the bundle gives none).
 /// - `core <name>`: an attribute the core reads with `getAttribute`/`hasAttribute`.
@@ -37,6 +41,7 @@ fn facts_path() -> PathBuf {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Facts {
     version: String,
+    integrity: String,
     plugins: Vec<(String, (String, String))>,
     core: Vec<String>,
     modifiers: Vec<String>,
@@ -54,6 +59,7 @@ impl Facts {
             let (kind, rest) = line.split_once(' ').expect("a fact: `<kind> <value>`");
             match kind {
                 "version" => facts.version = rest.to_owned(),
+                "integrity" => facts.integrity = rest.to_owned(),
                 "plugin" => {
                     let mut words = rest.split(' ');
                     let name = words.next().expect("a plugin name").to_owned();
@@ -84,6 +90,7 @@ impl Facts {
              # Do not edit by hand.\n",
         );
         text.push_str(&format!("version {}\n", self.version));
+        text.push_str(&format!("integrity {}\n", self.integrity));
         for (name, (key, value)) in &self.plugins {
             text.push_str(&format!("plugin {name} key={key} value={value}\n"));
         }
@@ -141,6 +148,8 @@ fn extract(bundle: &str) -> Facts {
         .trim()
         .to_owned();
 
+    let integrity = format!("sha384-{}", BASE64_STANDARD.encode(Sha384::digest(bundle)));
+
     // Attribute plugins are registered with `h({name:"x",..})`; actions and watchers
     // with other functions.
     let marker = "h({name:\"";
@@ -191,11 +200,28 @@ fn extract(bundle: &str) -> Facts {
 
     Facts {
         version,
+        integrity,
         plugins,
         core,
         modifiers,
         filters,
     }
+}
+
+/// `just datastar-source` fetches the bundle, so CI has none and compares nothing.
+#[test]
+fn facts_are_those_of_the_fetched_bundle() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.datastar/bundles/datastar.js");
+    let Ok(bundle) = fs::read_to_string(path) else {
+        return;
+    };
+    assert_eq!(
+        extract(&bundle),
+        facts(),
+        "`.datastar/` and `datastar.facts` differ: `just datastar-source` fetches the \
+         release of `datastar_commit` (justfile), `just datastar-extract <version>` writes \
+         the facts of a release"
+    );
 }
 
 /// Writes `tests/data/datastar.facts` from the bundle at `$DATASTAR_BUNDLE`. Run by
