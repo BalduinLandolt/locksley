@@ -10,7 +10,7 @@ error: js_stubs!: `String` is not a kind; a return kind is `Bool`, `Num`, `Str`,
 7 |         fn menuLeft(x: Number) -> String;
   |                                   ^^^^^^
 
-error: js_stubs!: `post` is one of Datastar's own actions (`get`, `post`, `put`, `patch`, `delete`, `peek`, `setAll`, `toggleAll`); rename the JS function
+error: js_stubs!: `post` is one of Datastar's own actions (`get`, `post`, `put`, `patch`, `query`, `delete`, `peek`, `setAll`, `toggleAll`); rename the JS function
  --> tests/compile_fail_datastar/js-stubs-syntax.rs:9:12
   |
 9 |         fn post();

@@ -940,7 +940,7 @@ pub fn id<T: JsId + ?Sized>(value: &T) -> Js<Str> {
 /// `Display` gives the path. With the feature `axum`, every
 /// `axum_extra::routing::TypedPath` is a `Route`.
 #[diagnostic::on_unimplemented(
-    message = "js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `{Self}`",
+    message = "js!: `@get`, `@post`, `@put`, `@patch`, `@query` and `@delete` take a `Route`, not `{Self}`",
     label = "not a `Route`",
     note = "implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `axum` for axum-extra's `TypedPath`",
     note = "`&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `@post(*r)`"
@@ -1031,6 +1031,7 @@ pub enum Action {
     Post,
     Put,
     Patch,
+    Query,
     Delete,
 }
 
@@ -1188,6 +1189,7 @@ pub fn backend<R: Route + ?Sized>(action: Action, route: &R, options: Options) -
         Action::Post => "post",
         Action::Put => "put",
         Action::Patch => "patch",
+        Action::Query => "query",
         Action::Delete => "delete",
     };
     let url = json_string(&format!("{route}"));

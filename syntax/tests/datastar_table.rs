@@ -18,7 +18,7 @@ use locksley_syntax::datastar::{
     TagRule, ValueKind, ValueRule, find, is_aria_state, lookup, property_name, split_name,
     value_kind,
 };
-use locksley_syntax::js::DATASTAR_HEADERS;
+use locksley_syntax::js::{BACKEND_ACTIONS, DATASTAR_HEADERS};
 
 /// The path of the facts file.
 fn facts_path() -> PathBuf {
@@ -243,6 +243,19 @@ fn extract_facts() {
             .is_some_and(|names| names.starts_with("selector:") && names.contains(",headers:")),
         "the backend actions of the bundle do not take `selector` and `headers`"
     );
+    // The backend actions are made by calls such as `f("get","GET",..)`.
+    let mut actions: Vec<&str> = bundle
+        .split("(\"")
+        .filter_map(|call| {
+            let (name, rest) = call.split_once("\",\"")?;
+            let (method, _) = rest.split_once('"')?;
+            (!name.is_empty() && name.to_ascii_uppercase() == method).then_some(name)
+        })
+        .collect();
+    let mut known = BACKEND_ACTIONS.to_vec();
+    actions.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(actions, known, "the bundle has other backend actions");
     let lower = bundle.to_ascii_lowercase();
     for header in DATASTAR_HEADERS {
         let name = header.to_ascii_lowercase();

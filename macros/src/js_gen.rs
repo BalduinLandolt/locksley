@@ -440,6 +440,7 @@ impl JsGenerator {
                     "post" => "Post",
                     "put" => "Put",
                     "patch" => "Patch",
+                    "query" => "Query",
                     _ => "Delete",
                 };
                 let action = Ident::new(action, span);
