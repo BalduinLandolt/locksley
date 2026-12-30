@@ -2,7 +2,7 @@
 //! comments. The lints on Rust items are tested in `cli/tests/check.rs`.
 
 use locksley_syntax::{
-    check::CheckOptions,
+    check::{CheckOptions, check},
     ids::parse_ids,
     js,
     lint::{Finding, Input, REGISTRY, Scope, lint, lint_ids, lint_js, suppressions},
@@ -97,6 +97,305 @@ fn registry_examples() {
         let right = run(example.right);
         assert!(right.is_empty(), "{}: {right:?}", entry.name);
     }
+}
+
+/// The text of each finding, its message, and the source with its fix.
+fn canonical(source: &str) -> Vec<(&'static str, String, Option<String>)> {
+    findings_in(source, PLAIN, &Scope::default())
+        .into_iter()
+        .map(|finding| {
+            let fixed = finding.fix.map(|fix| {
+                let mut text = source.to_owned();
+                text.replace_range(fix.range, &fix.replacement);
+                let parsed = parse_str(&text).expect("the fixed source lexes");
+                let errors = check(&parsed.template, &PLAIN);
+                assert!(errors.is_empty(), "{text:?}: {errors:?}");
+                let again = findings_in(&text, PLAIN, &Scope::default());
+                assert!(
+                    again.iter().all(|other| other.lint != finding.lint),
+                    "{text:?}: {again:?}"
+                );
+                text
+            });
+            (finding.lint, finding.message, fixed)
+        })
+        .collect()
+}
+
+/// Asserts the one finding of each `(source, message, fixed source)`.
+#[track_caller]
+fn assert_canonical(name: &str, cases: &[(&str, &str, Option<&str>)]) {
+    for (source, message, fixed) in cases {
+        let found = canonical(source);
+        let expected = (name, (*message).to_owned(), fixed.map(str::to_owned));
+        assert_eq!(found, [expected], "{source}");
+    }
+}
+
+#[test]
+fn constant_splice() {
+    assert_canonical(
+        "constant_splice",
+        &[
+            (
+                "div.(class::LIST_PANE)[on] {}",
+                "write `.list-pane` instead of `.(class::LIST_PANE)`",
+                Some("div.list-pane[on] {}"),
+            ),
+            (
+                "input #(id::NEW_TITLE).a;",
+                "write `#new-title` instead of `#(id::NEW_TITLE)`",
+                Some("input #new-title.a;"),
+            ),
+            (
+                "label for=(id::NEW_TITLE) {}",
+                "write `for=#new-title` instead of `for=(id::NEW_TITLE)`",
+                Some("label for=#new-title {}"),
+            ),
+            (
+                "label for=#(id::X) {}",
+                "write `for=#x` instead of `for=#(id::X)`",
+                Some("label for=#x {}"),
+            ),
+            (
+                "p aria-labelledby=(#a #(id::X)) {}",
+                "write `#x` instead of `#(id::X)`",
+                Some("p aria-labelledby=(#a #x) {}"),
+            ),
+            // One finding, not a list of one too.
+            (
+                "p aria-labelledby=(#(id::X)) {}",
+                "write `aria-labelledby=#x` instead of `aria-labelledby=(#(id::X))`",
+                Some("p aria-labelledby=#x {}"),
+            ),
+            (
+                "p id=(id::X) title=\"y\" {}",
+                "write `#x` instead of `id=(id::X)`",
+                Some("p #x title=\"y\" {}"),
+            ),
+            (
+                "p class=(class::X) {}",
+                "write `.x` instead of `class=(class::X)`",
+                Some("p .x {}"),
+            ),
+            // The literal would be misplaced, or merge with another class.
+            (
+                "p title=\"y\" id=(id::X) {}",
+                "write `#x` instead of `id=(id::X)`",
+                None,
+            ),
+            (
+                "p.a class=(class::X) {}",
+                "write `.x` instead of `class=(class::X)`",
+                None,
+            ),
+            (
+                "p.a id=(id::X) {}",
+                "write `#x` instead of `id=(id::X)`",
+                Some("p.a #x {}"),
+            ),
+            // `(#x #x)` is an error.
+            (
+                "p aria-labelledby=(#x #(id::X)) {}",
+                "write `#x` instead of `#(id::X)`",
+                None,
+            ),
+            (
+                "p.(class::X\n) {}",
+                "write `.x` instead of `.(class::X )`",
+                Some("p.x {}"),
+            ),
+            (
+                "p.(/* why */ class::X) {}",
+                "write `.x` instead of `.(/* why */ class::X)`",
+                None,
+            ),
+        ],
+    );
+    silent(
+        "constant_splice",
+        &[
+            "div.(styles::LIST_PANE) {}",
+            "div.(class::List_Pane) {}",
+            // `.x-2e` does not lex.
+            "div.(class::X_2E) {}",
+            "p title=(class::X) {}",
+            r#"p "id"=(id::X) {}"#,
+            "p data-on:click=js!{ @focus(#(id::X)) } {}",
+        ],
+    );
+}
+
+/// The literal form names the `class` and `id` modules in scope, so another module's constant
+/// has none.
+#[test]
+fn a_constant_of_another_module_is_not_reported() {
+    for source in [
+        "p #(crate::admin::id::PANEL) {}",
+        "p #(::app::id::PANEL) {}",
+        "p id=(admin::id::PANEL) {}",
+        "p.(theme::class::PANEL) {}",
+        "p.(if a { theme::class::A } else { theme::class::B }) {}",
+        "@let kind = theme::class::A; p.(kind) {}",
+        "p #(admin::id::book__(7)) {}",
+        "p #(admin::id!{book-(7)}) {}",
+        "label for=(admin::id::PANEL) {}",
+        "p aria-labelledby=(#a #(admin::id::A)) {}",
+    ] {
+        let found = findings_in(source, CheckOptions::default(), &Scope::default());
+        assert!(found.is_empty(), "{source}: {found:?}");
+    }
+    // The other lints of a spelling stay: these have a form without the list.
+    assert_eq!(
+        canonical("label for=#(admin::id::PANEL) {}"),
+        [(
+            "spliced_id_reference",
+            "write `for=(admin::id::PANEL)` for a single spliced id".to_owned(),
+            Some("label for=(admin::id::PANEL) {}".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn family_splice() {
+    assert_canonical(
+        "family_splice",
+        &[
+            (
+                "div #(id::task__(7)) {}",
+                "write `#task-(7)` instead of `#(id::task__(7))`",
+                Some("div #task-(7) {}"),
+            ),
+            (
+                "div #(id::row____(level.key(), task /* t */)) {}",
+                "write `#row-(level.key())-(task)` instead of \
+                 `#(id::row____(level.key(), task /* t */))`",
+                None,
+            ),
+            (
+                "label for=(id::user___access(user)) {}",
+                "write `for=#user-(user)-access` instead of `for=(id::user___access(user))`",
+                Some("label for=#user-(user)-access {}"),
+            ),
+            (
+                "p aria-labelledby=(#a #(id::task__(1))) {}",
+                "write `#task-(1)` instead of `#(id::task__(1))`",
+                Some("p aria-labelledby=(#a #task-(1)) {}"),
+            ),
+            (
+                "p aria-labelledby=(#(id::task__(1))) {}",
+                "write `aria-labelledby=#task-(1)` instead of \
+                 `aria-labelledby=(#(id::task__(1)))`",
+                Some("p aria-labelledby=#task-(1) {}"),
+            ),
+            (
+                "div #(id!{ task-(7) }) {}",
+                "write `#task-(7)` instead of `#(id!{ task-(7) })`",
+                Some("div #task-(7) {}"),
+            ),
+            (
+                "div id=(locksley::id!(task-(7))) {}",
+                "write `#task-(7)` instead of `id=(locksley::id!(task-(7)))`",
+                Some("div #task-(7) {}"),
+            ),
+            // The same id, whatever the spacing.
+            (
+                "p aria-labelledby=(#task-(a+b) #(id::task__(a + b))) {}",
+                "write `#task-(a + b)` instead of `#(id::task__(a + b))`",
+                None,
+            ),
+            // The comment would swallow the rest of the line.
+            (
+                "div #(id!{task-(7) // c\n}) title=\"x\" {}",
+                "write `#task-(7) // c` instead of `#(id!{task-(7) // c })`",
+                None,
+            ),
+        ],
+    );
+    silent(
+        "family_splice",
+        &[
+            "div #(id::task__(1, 2)) {}",
+            "div #(id::notafamily(1)) {}",
+            "div #(id::TASK__(1)) {}",
+            "div #(other::task__(1)) {}",
+            "div #(id!{page-title}) {}",
+            // Too many holes for a literal, too.
+            "div #(id!{a-(b)-(c)-(d)-(e)-(f)}) {}",
+        ],
+    );
+}
+
+#[test]
+fn id_list_of_one() {
+    assert_canonical(
+        "id_list_of_one",
+        &[
+            (
+                "p aria-labelledby=(#a) {}",
+                "a single id is written without a list: `aria-labelledby=#a`",
+                Some("p aria-labelledby=#a {}"),
+            ),
+            (
+                r#"label for=(# "A") {}"#,
+                r#"a single id is written without a list: `for=# "A"`"#,
+                Some(r#"label for=# "A" {}"#),
+            ),
+            (
+                r#"label for=(# "A")title="x" {}"#,
+                r#"a single id is written without a list: `for=# "A"`"#,
+                Some(r#"label for=# "A" title="x" {}"#),
+            ),
+            (
+                "label for=(#task-(1)) {}",
+                "a single id is written without a list: `for=#task-(1)`",
+                Some("label for=#task-(1) {}"),
+            ),
+            (
+                "p aria-labelledby=(#(row.id)) {}",
+                "a single id is written without a list: `aria-labelledby=(row.id)`",
+                Some("p aria-labelledby=(row.id) {}"),
+            ),
+        ],
+    );
+    silent(
+        "id_list_of_one",
+        // The second is a compile error in every form.
+        &["p aria-labelledby=(#a #b) {}", "p title=(#a) {}"],
+    );
+}
+
+#[test]
+fn spliced_id_reference() {
+    assert_canonical(
+        "spliced_id_reference",
+        &[
+            (
+                "label for=#( row.id ) {}",
+                "write `for=( row.id )` for a single spliced id",
+                Some("label for=( row.id ) {}"),
+            ),
+            // `(#` starts a list of ids, and a doc comment is a `#` token.
+            (
+                "label for=#(/** d */ row) {}",
+                "write `for=(/** d */ row)` for a single spliced id",
+                None,
+            ),
+            (
+                "label for=#(#[allow(unused)] row) {}",
+                "write `for=(#[allow(unused)] row)` for a single spliced id",
+                None,
+            ),
+        ],
+    );
+    silent(
+        "spliced_id_reference",
+        &[
+            "label for=(x) {}",
+            "p #(x) {}",
+            "p aria-labelledby=(#a #(x)) {}",
+        ],
+    );
 }
 
 #[test]

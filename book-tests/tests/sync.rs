@@ -95,9 +95,16 @@ mod rules {
         }
     }
 
-    pub fn conventions(open: bool) -> Html {
+    pub fn conventions(open: bool, id: u32) -> Html {
         let name = "Dune";
+        let row_id = Id::new("row");
         html! {
+            div.(class::BOOK_LIST) {}
+            input #(id::NEW_TITLE);
+            label for=(id::NEW_TITLE) {}
+            p #(id::book__(id)) {}
+            p aria-describedby=(#title-hint) {}
+            label for=#(row_id) {}
             div.(if open { class::OPEN } else { class::CLOSED }) {}
             p #(Id::new("legacy")) {}
             div."panel" {}
@@ -262,8 +269,8 @@ fn forms_render() {
         r#"<script>let x = "Dune";</script><style>a > b {}</style>"#,
         r"<script>let x = '<\/script>';</script>"
     )));
-    let conventions = rules::conventions(true).into_string();
-    assert!(conventions.starts_with(r#"<div class="open"></div><p id="legacy"></p>"#));
+    let conventions = rules::conventions(true, 7).into_string();
+    assert!(conventions.contains(r#"<div class="open"></div><p id="legacy"></p>"#));
 
     let html = ds::right_forms("n0nce", "Dune", "row-more-7").into_string();
     assert!(html.contains(r#"<p style="display: none" data-show="$open"></p>"#));

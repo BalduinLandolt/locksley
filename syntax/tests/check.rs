@@ -328,46 +328,22 @@ fn id_list_on_a_single_id_attribute_is_an_error() {
 }
 
 #[test]
-fn list_of_one_is_an_error() {
-    let diagnostic = assert_one(
-        "p aria-labelledby=(#a) { }",
-        "a single id is written without parentheses: `aria-labelledby=#a`",
-    );
-    assert_eq!(
-        diagnostic.help,
-        ["parentheses are for lists of two or more ids: `aria-labelledby=(#title #subtitle)`"]
-    );
-    assert_eq!(range(&diagnostic), 18..22);
-    assert_one(
-        "label for=(#a) { }",
-        "a single id is written without parentheses: `for=#a`",
-    );
-    assert_one(
-        r#"label for=(# "a") { }"#,
-        r#"a single id is written without parentheses: `for=# "a"`"#,
-    );
-    let diagnostic = assert_one(
-        "p aria-labelledby=(#(x)) { }",
-        "write `aria-labelledby=(x)` for a single spliced id",
-    );
-    assert_eq!(range(&diagnostic), 18..24);
-}
-
-#[test]
-fn single_spliced_item_is_an_error() {
-    let diagnostic = assert_one(
+fn spellings_with_a_literal_form_are_lints() {
+    // `locksley_syntax::lint`: they render the same.
+    for source in [
+        "div.(class::LIST_PANE)[on] { }",
+        "input #(id::NEW_TITLE);",
+        "input id=(id::NEW_TITLE);",
+        "label for=(id::NEW_TITLE) { }",
         "label for=#(x) { }",
-        "write `for=(x)` for a single spliced id",
-    );
-    assert_eq!(
-        diagnostic.help,
-        ["`#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`"]
-    );
-    assert_eq!(range(&diagnostic), 10..14);
-    assert_one(
-        "p aria-labelledby=#( row.id ) { }",
-        "write `aria-labelledby=(row.id)` for a single spliced id",
-    );
+        "label for=(#a) { }",
+        "p aria-labelledby=(#(x)) { }",
+        "p aria-labelledby=(#a #(id::B)) { }",
+        "div #(id::task__(7)) { }",
+        "div #(id!{task-(7)}) { }",
+    ] {
+        assert_ok(source);
+    }
 }
 
 #[test]
@@ -667,7 +643,7 @@ fn an_id_after_a_single_id_list_value_suggests_the_list() {
     assert_eq!(
         diagnostic.help,
         [
-            "a list of ids is written in parentheses: `aria-labelledby=(#a #b)`",
+            "a list of ids is written in parentheses: `aria-labelledby=(#first #second)`",
             "if `#b` is the element's id, write it first: `p #b aria-labelledby=#a { .. }`",
         ]
     );
@@ -688,7 +664,7 @@ fn an_id_after_a_single_id_list_value_suggests_the_list() {
     );
     assert_eq!(
         diagnostic.help,
-        [r#"a list of ids is written in parentheses: `aria-labelledby=(#a #b # "c" #(d))`"#]
+        [r#"a list of ids is written in parentheses: `aria-labelledby=(#first #second)`"#]
     );
     assert_eq!(&source[range(diagnostic)], r#"#a #b # "c" #(d)"#);
 
@@ -701,12 +677,11 @@ fn an_id_after_a_single_id_list_value_suggests_the_list() {
     };
     assert_eq!(
         diagnostic.help,
-        ["a list of ids is written in parentheses: `aria-labelledby=(#a #b)`"]
+        ["a list of ids is written in parentheses: `aria-labelledby=(#first #second)`"]
     );
     assert_eq!(&source[range(diagnostic)], "#a #b");
 
-    // A long spliced id: in full in the list help, elided in the message and the
-    // reordered element.
+    // A long spliced id is elided in the message and the reordered element.
     let source = "p aria-labelledby=#a #(row.label_id_for_this_row) { }";
     let diagnostics = checked(source);
     let [diagnostic] = diagnostics.as_slice() else {
@@ -719,29 +694,31 @@ fn an_id_after_a_single_id_list_value_suggests_the_list() {
     assert_eq!(
         diagnostic.help,
         [
-            "a list of ids is written in parentheses: \
-             `aria-labelledby=(#a #(row.label_id_for_this_row))`",
+            "a list of ids is written in parentheses: `aria-labelledby=(#first #second)`",
             "if `#(..)` is the element's id, write it first: `p #(..) aria-labelledby=#a {}`",
         ]
     );
 
-    // A repeated name would make an invalid list: only the general error.
+    // A repeated name gets the same help.
     let diagnostics = checked("p aria-labelledby=#a #a { }");
     let [diagnostic] = diagnostics.as_slice() else {
         panic!("expected one diagnostic: {diagnostics:?}");
     };
     assert_eq!(diagnostic.message, order_message("`#a`", "aria-labelledby"));
-    assert_eq!(diagnostic.help, ["write `p #a aria-labelledby=#a {}`"]);
-    let (_, diagnostics) = parse_and_check("p aria-labelledby=#a #b #b { }");
-    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
-    assert!(diagnostics[0].help.is_empty(), "{diagnostics:?}");
+    assert_eq!(
+        diagnostic.help,
+        [
+            "a list of ids is written in parentheses: `aria-labelledby=(#first #second)`",
+            "if `#a` is the element's id, write it first: `p #a aria-labelledby=#a {}`",
+        ]
+    );
 
     // The attribute name compares case-insensitively.
     let diagnostics = checked("p ARIA-LABELLEDBY=#a #b { }");
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert_eq!(
         diagnostics[0].help[0],
-        "a list of ids is written in parentheses: `ARIA-LABELLEDBY=(#a #b)`"
+        "a list of ids is written in parentheses: `ARIA-LABELLEDBY=(#first #second)`"
     );
 
     // The run ends at anything else; the message still lists every misplaced item.
@@ -756,13 +733,13 @@ fn an_id_after_a_single_id_list_value_suggests_the_list() {
     );
     assert_eq!(
         diagnostic.help,
-        ["a list of ids is written in parentheses: `aria-labelledby=(#a #b)`"]
+        ["a list of ids is written in parentheses: `aria-labelledby=(#first #second)`"]
     );
     assert_eq!(&source[range(diagnostic)], "#a #b");
     let (_, diagnostics) = parse_and_check("p aria-labelledby=#a #b #c.d #e { }");
     assert_eq!(
         diagnostics[0].help,
-        ["a list of ids is written in parentheses: `aria-labelledby=(#a #b #c)`"]
+        ["a list of ids is written in parentheses: `aria-labelledby=(#first #second)`"]
     );
 }
 
@@ -814,11 +791,11 @@ fn an_id_after_other_attributes_gets_only_the_reordered_element() {
     assert_eq!(
         diagnostic.help,
         [
-            "a list of ids is written in parentheses: `aria-labelledby=(#a #b)`",
+            "a list of ids is written in parentheses: `aria-labelledby=(#first #second)`",
             r#"if `#b` is the element's id, write it first: `p #b title="x" aria-labelledby=#a {}`"#,
         ]
     );
-    // A single spliced id value (`attr=#(x)`, its own error) is printed in its accepted
+    // A single spliced id value is printed in its preferred
     // form `attr=(x)` in the reordered element.
     let diagnostics = checked("p aria-describedby=#(x) #(y) { }");
     let order = diagnostics
@@ -828,7 +805,7 @@ fn an_id_after_other_attributes_gets_only_the_reordered_element() {
     assert_eq!(
         order.help,
         [
-            "a list of ids is written in parentheses: `aria-describedby=(#(x) #(y))`",
+            "a list of ids is written in parentheses: `aria-describedby=(#first #second)`",
             "if `#(y)` is the element's id, write it first: `p #(y) aria-describedby=(x) {}`",
         ]
     );
@@ -984,55 +961,6 @@ fn other_attributes_are_not_checked() {
 }
 
 #[test]
-fn splice_of_a_class_constant_is_an_error() {
-    let diagnostic = assert_one(
-        "div.(class::LIST_PANE) { }",
-        "write `.list-pane` instead of `.(class::LIST_PANE)`",
-    );
-    assert_eq!(range(&diagnostic), 4..22);
-    assert_one(
-        "div.(crate::class::X)[on] { }",
-        "write `.x` instead of `.(crate::class::X)`",
-    );
-    assert_one(
-        "input #(id::NEW_TITLE);",
-        "write `#new-title` instead of `#(id::NEW_TITLE)`",
-    );
-    assert_one(
-        "label for=(id::NEW_TITLE) { }",
-        "write `for=#new-title` instead of `for=(id::NEW_TITLE)`",
-    );
-    assert_one(
-        "p aria-labelledby=(id::NEW_TITLE) { }",
-        "write `aria-labelledby=#new-title` instead of `aria-labelledby=(id::NEW_TITLE)`",
-    );
-}
-
-#[test]
-fn splice_of_an_id_constant_in_a_list_is_an_error() {
-    let diagnostic = assert_one(
-        "p aria-labelledby=(#a #(id::NEW_TITLE)) { }",
-        "write `#new-title` instead of `#(id::NEW_TITLE)`",
-    );
-    assert_eq!(range(&diagnostic), 22..38);
-    // A single spliced constant: the literal form is the fix.
-    assert_one(
-        "label for=#(id::X) { }",
-        "write `for=#x` instead of `for=#(id::X)`",
-    );
-    assert_one(
-        "p aria-labelledby=#(id::X) { }",
-        "write `aria-labelledby=#x` instead of `aria-labelledby=#(id::X)`",
-    );
-    // In a list of one it takes precedence over the list-of-one error.
-    let diagnostic = assert_one(
-        "p aria-labelledby=(#(id::X)) { }",
-        "write `aria-labelledby=#x` instead of `aria-labelledby=(#(id::X))`",
-    );
-    assert_eq!(range(&diagnostic), 18..28);
-}
-
-#[test]
 fn indirect_splices_are_not_reported() {
     // Only a splice that is just a constant path is reported.
     assert_ok("div.(if c { class::A } else { class::B }) { }");
@@ -1120,94 +1048,12 @@ fn a_family_in_a_list_follows_the_rules_too() {
 }
 
 #[test]
-fn splice_of_a_family_call_is_an_error() {
-    let diagnostic = assert_one(
-        "div #(id::task__(7)) { }",
-        "write `#task-(7)` instead of `#(id::task__(7))`",
-    );
-    assert_eq!(
-        diagnostic.help,
-        [
-            "`#task-(7)` is checked against the declared family at compile time; splices are \
-             for dynamic values"
-        ]
-    );
-    assert_eq!(range(&diagnostic), 5..20);
-    assert_one(
-        "div #(id::user___access(user)) { }",
-        "write `#user-(user)-access` instead of `#(id::user___access(user))`",
-    );
-    assert_one(
-        "label for=(id::task__(1)) { }",
-        "write `for=#task-(1)` instead of `for=(id::task__(1))`",
-    );
-    assert_one(
-        "label for=#(id::task__(1)) { }",
-        "write `for=#task-(1)` instead of `for=#(id::task__(1))`",
-    );
-    assert_one(
-        "p aria-labelledby=(#a #(id::task__(1))) { }",
-        "write `#task-(1)` instead of `#(id::task__(1))`",
-    );
-    assert_one(
-        "p aria-labelledby=(#(id::task__(1))) { }",
-        "write `aria-labelledby=#task-(1)` instead of `aria-labelledby=(#(id::task__(1)))`",
-    );
-}
-
-#[test]
-fn splice_of_the_id_macro_is_an_error() {
-    assert_one(
-        "div #(id!{task-(7)}) { }",
-        "write `#task-(7)` instead of `#(id!{task-(7)})`",
-    );
-    assert_one(
-        "div #(locksley::id!{user-(u)-access}) { }",
-        "write `#user-(u)-access` instead of `#(id!{user-(u)-access})`",
-    );
-}
-
-#[test]
-fn long_or_spaced_arguments_print_as_placeholders_in_helps() {
-    assert_one(
-        "div #(id::row____(level.key(), task)) { }",
-        "write `#row-(..)-(task)` instead of `#(id::row____(.., task))`",
-    );
+fn a_hole_keeps_its_source_text_in_messages() {
     // In tools mode a hole keeps its source text when short.
     assert_one(
         "div #a--(level.key()) { }",
         "id family name `a--(level.key())` has an empty part next to `-`",
     );
-}
-
-#[test]
-fn splice_of_the_id_macro_with_any_delimiter_is_an_error() {
-    assert_one(
-        "div #(id!(task-(7))) { }",
-        "write `#task-(7)` instead of `#(id!(task-(7)))`",
-    );
-    assert_one(
-        "div #(id![task-(7)]) { }",
-        "write `#task-(7)` instead of `#(id![task-(7)])`",
-    );
-}
-
-#[test]
-fn other_calls_in_splices_are_not_reported() {
-    assert_ok("div #(id::task__(1, 2)) { }");
-    assert_ok("div #(id::notafamily(1)) { }");
-    assert_ok("div #(id::TASK__(1)) { }");
-    assert_ok("div #(other::task__(1)) { }");
-    assert_ok("div #(id!{page-title}) { }");
-}
-
-#[test]
-fn a_single_family_in_parentheses_is_an_error() {
-    let diagnostic = assert_one(
-        "label for=(#task-(1)) { }",
-        "a single id is written without parentheses: `for=#task-(1)`",
-    );
-    assert_eq!(range(&diagnostic), 10..21);
 }
 
 #[test]
@@ -1238,7 +1084,7 @@ fn an_id_after_a_single_family_reference_suggests_the_list() {
     );
     assert_eq!(
         diagnostic.help[0],
-        "a list of ids is written in parentheses: `aria-labelledby=(#task-(1) #b)`"
+        "a list of ids is written in parentheses: `aria-labelledby=(#first #second)`"
     );
 }
 

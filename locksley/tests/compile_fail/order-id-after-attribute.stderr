@@ -5,7 +5,7 @@ error: duplicate id (`#`) attribute specified
    |                                 ^^
 
 error: `#b` comes after the attribute `aria-labelledby`: an element's `#id` and `.class`es come before its named attributes
-       help: a list of ids is written in parentheses: `aria-labelledby=(#a #b)`
+       help: a list of ids is written in parentheses: `aria-labelledby=(#first #second)`
        help: if `#b` is the element's id, write it first: `p #b aria-labelledby=#a {}`
   --> tests/compile_fail/order-id-after-attribute.rs:13:27
    |
@@ -13,7 +13,7 @@ error: `#b` comes after the attribute `aria-labelledby`: an element's `#id` and 
    |                           ^^^^^
 
 error: `#b` and `#c` come after the attribute `aria-labelledby`: an element's `#id` and `.class`es come before its named attributes
-       help: a list of ids is written in parentheses: `aria-labelledby=(#a #b #c)`
+       help: a list of ids is written in parentheses: `aria-labelledby=(#first #second)`
   --> tests/compile_fail/order-id-after-attribute.rs:14:27
    |
 14 |         p aria-labelledby=#a #b #c { "x" }

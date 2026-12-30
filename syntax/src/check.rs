@@ -16,7 +16,7 @@
 
 use proc_macro2::Span;
 use quote::ToTokens;
-use syn::{Expr, ExprPath, Lit, LitStr, MacroDelimiter};
+use syn::{Expr, Lit, LitStr};
 
 mod table;
 
@@ -276,7 +276,7 @@ fn attr_text(attr: &Attribute) -> String {
                 AttributeType::IdRef { item, .. } => {
                     text.push('=');
                     match &item.value {
-                        // `attr=#(x)` is an error; its accepted form is `attr=(x)`.
+                        // The help shows the preferred form of `attr=#(x)`.
                         IdRefValue::Splice { expr, .. } => {
                             text.push_str(&format!("({})", short_rust(expr)));
                         }
@@ -333,8 +333,7 @@ struct ForgottenList<'a> {
 /// If `first` (the first misplaced item of `attrs`) is an id directly after a
 /// list-valued id-reference attribute (unquoted name) whose value is one id, that
 /// attribute and the run of ids after it (literal, quoted or spliced; anything else ends
-/// the run). `None` when the list would repeat a name (`aria-labelledby=#a #a`): its help
-/// would be another error.
+/// the run).
 fn forgotten_list<'a>(attrs: &'a [Attribute], first: &Attribute) -> Option<ForgottenList<'a>> {
     let index = attrs.iter().position(|attr| std::ptr::eq(attr, first))?;
     let Attribute::Named {
@@ -361,46 +360,11 @@ fn forgotten_list<'a>(attrs: &'a [Attribute], first: &Attribute) -> Option<Forgo
             )
         })
         .collect();
-    if run.is_empty() {
-        return None;
-    }
-    // Literal names in the list it would make, each once.
-    let mut seen: Vec<String> = Vec::new();
-    let item_name = match &item.value {
-        IdRefValue::Name(name) => Some(name),
-        IdRefValue::Splice { .. } => None,
-    };
-    let run_names = run.iter().filter_map(|attr| match attr {
-        Attribute::Id {
-            id: ElementId::Value(IdRefValue::Name(name)),
-            ..
-        } => Some(name),
-        _ => None,
-    });
-    for name in item_name.into_iter().chain(run_names) {
-        let key = name.to_string();
-        if seen.contains(&key) {
-            return None;
-        }
-        seen.push(key);
-    }
-    Some(ForgottenList {
+    (!run.is_empty()).then_some(ForgottenList {
         attr: text,
         item,
         run,
     })
-}
-
-/// An id as written in a list of ids: like [`attr_text`], but a splice is not elided
-/// (the list help is a fix to copy).
-fn list_id_text(attr: &Attribute) -> String {
-    match attr {
-        Attribute::Id {
-            id: ElementId::Value(IdRefValue::Splice { expr, .. }),
-            ..
-        } => format!("#({})", rust_text(expr)),
-        attr => attr_text(attr),
-    }
 }
 
 /// The form of a value that is not a single literal: `(..)`, `[..]` or `{ .. }`. `None` for
@@ -493,128 +457,6 @@ fn is_id_ref_value(attr_type: &AttributeType) -> bool {
         attr_type,
         AttributeType::IdRef { .. } | AttributeType::IdRefList { .. }
     )
-}
-
-/// The help on a spliced id written as a single item (`attr=#(x)`, `attr=(#(x))`).
-const SPLICE_ITEM_HELP: &str =
-    "`#(expr)` is for splices inside a list of ids: `aria-labelledby=(#title #(extra))`";
-
-/// If `expr` is a plain path ending in `module::NAME` (`class::X`, `crate::id::X`) whose
-/// `NAME` is the constant of a checked name, returns the path as written and the name.
-pub(crate) fn constant_path(expr: &Expr, module: &str) -> Option<(String, String)> {
-    let Expr::Path(ExprPath {
-        qself: None, path, ..
-    }) = expr
-    else {
-        return None;
-    };
-    let segments: Vec<_> = path.segments.iter().collect();
-    let [.., parent, last] = segments.as_slice() else {
-        return None;
-    };
-    if parent.ident != module || !parent.arguments.is_none() || !last.arguments.is_none() {
-        return None;
-    }
-    let name = names::name_of_const(&last.ident.to_string())?;
-    let mut text = String::new();
-    if path.leading_colon.is_some() {
-        text.push_str("::");
-    }
-    let idents: Vec<String> = segments.iter().map(|s| s.ident.to_string()).collect();
-    text.push_str(&idents.join("::"));
-    Some((text, name))
-}
-
-/// An id spliced where its literal form exists: a constant of a declared id
-/// (`id::PAGE_TITLE`) or a call of a family function (`id::task__(x)`, `id!{task-(x)}`).
-struct IdLiteral {
-    /// The name after `#`: `page-title`, `task-(x)`.
-    name: String,
-    /// The expression as written: `id::PAGE_TITLE`, `id::task__(x)`, `id!{task-(x)}`.
-    written: String,
-    /// A family, not a fixed id.
-    family: bool,
-}
-
-/// The literal form of a spliced id expression, if it has one.
-fn id_literal(expr: &Expr) -> Option<IdLiteral> {
-    if let Some((path, name)) = constant_path(expr, "id") {
-        return Some(IdLiteral {
-            name,
-            written: path,
-            family: false,
-        });
-    }
-    family_call(expr).or_else(|| family_macro(expr))
-}
-
-/// `id::task__(x)`: a call of the function of a family, with one argument per hole.
-fn family_call(expr: &Expr) -> Option<IdLiteral> {
-    let Expr::Call(call) = expr else {
-        return None;
-    };
-    let Expr::Path(ExprPath {
-        qself: None, path, ..
-    }) = &*call.func
-    else {
-        return None;
-    };
-    let segments: Vec<_> = path.segments.iter().collect();
-    let [.., parent, last] = segments.as_slice() else {
-        return None;
-    };
-    if parent.ident != "id" || !parent.arguments.is_none() || !last.arguments.is_none() {
-        return None;
-    }
-    let shape = names::segments_of_fn(&last.ident.to_string())?;
-    if names::hole_count(&shape) != call.args.len() {
-        return None;
-    }
-    let args: Vec<String> = call
-        .args
-        .iter()
-        .map(|arg| short_text(arg.to_token_stream().to_string()))
-        .collect();
-    let mut written = String::new();
-    if path.leading_colon.is_some() {
-        written.push_str("::");
-    }
-    let idents: Vec<String> = segments.iter().map(|s| s.ident.to_string()).collect();
-    written.push_str(&idents.join("::"));
-    written.push_str(&format!("({})", args.join(", ")));
-    Some(IdLiteral {
-        name: names::family_shape(&shape, &args),
-        written,
-        family: true,
-    })
-}
-
-/// `id!{task-(x)}`: the macro form of a family.
-fn family_macro(expr: &Expr) -> Option<IdLiteral> {
-    let Expr::Macro(mac) = expr else {
-        return None;
-    };
-    let last = mac.mac.path.segments.last()?;
-    if last.ident != "id" {
-        return None;
-    }
-    let (name, diagnostics) = crate::parse_id_name(mac.mac.tokens.clone());
-    let name = name?;
-    if !diagnostics.is_empty() || !name.has_holes() {
-        return None;
-    }
-    let text = family_text(&name, "()");
-    // The delimiter the author used.
-    let (open, close) = match mac.mac.delimiter {
-        MacroDelimiter::Paren(_) => ('(', ')'),
-        MacroDelimiter::Bracket(_) => ('[', ']'),
-        MacroDelimiter::Brace(_) => ('{', '}'),
-    };
-    Some(IdLiteral {
-        written: format!("id!{open}{text}{close}"),
-        name: text,
-        family: true,
-    })
 }
 
 /// A hole for a help: its expression as written if short, else `(..)`; an empty hole is
@@ -1104,13 +946,10 @@ impl Checker {
                 let whole = range(list.item)
                     .zip(last.and_then(range))
                     .map(|((start, _), (_, end))| (start, end));
-                let mut items = vec![item_text(list.item)];
-                items.extend(list.run.iter().map(|attr| list_id_text(attr)));
                 on_range(whole, message).map(|diagnostic| {
                     let diagnostic = diagnostic.help(format!(
-                        "a list of ids is written in parentheses: `{}=({})`",
-                        list.attr,
-                        items.join(" ")
+                        "a list of ids is written in parentheses: `{}=(#first #second)`",
+                        list.attr
                     ));
                     match list.run.as_slice() {
                         [id] if ids == 1 => diagnostic.help(format!(
@@ -1151,39 +990,18 @@ impl Checker {
             }
             HtmlNameOrMarkup::Markup(markup) => {
                 self.attribute_markup(markup);
-                if let Markup::Splice { expr, .. } = markup
-                    && let Some((path, name)) = constant_path(&expr.node, kind.word())
-                {
-                    let sigil = kind.sigil();
-                    self.constant_splice(
-                        range(markup),
-                        &format!("{sigil}{name}"),
-                        &format!("{sigil}({path})"),
-                        false,
-                    );
-                }
             }
         }
     }
 
-    /// An element's `#id`: a name or family is checked against its declaration's rules,
-    /// a splice of a declared id is an error with the literal form as the fix, the block
-    /// form `#{ .. }` is not checked (only its string literals for suffixes).
+    /// An element's `#id`: a name or family is checked against its declaration's rules, the
+    /// block form `#{ .. }` only for suffixes of its string literals.
     fn element_id(&mut self, id: &ElementId, word: SuffixWord) {
         match id {
             ElementId::Value(IdRefValue::Name(name)) => {
                 self.id_name(name, "#", word);
             }
-            ElementId::Value(IdRefValue::Splice { paren, expr }) => {
-                if let Some(literal) = id_literal(&expr.node) {
-                    self.constant_splice(
-                        Some((paren.token.span.open(), paren.token.span.close())),
-                        &format!("#{}", literal.name),
-                        &format!("#({})", literal.written),
-                        literal.family,
-                    );
-                }
-            }
+            ElementId::Value(IdRefValue::Splice { .. }) => {}
             ElementId::Markup(markup) => self.attribute_markup(markup),
         }
     }
@@ -1312,33 +1130,6 @@ impl Checker {
                 self.push(diagnostic);
             }
         }
-    }
-
-    /// `.(class::X)`, `#(id::X)`, `for=(id::X)` and the like: the
-    /// splice at `range` is written as `written`, its literal form is `literal`.
-    fn constant_splice(
-        &mut self,
-        range: Option<(Span, Span)>,
-        literal: &str,
-        written: &str,
-        family: bool,
-    ) {
-        let diagnostic = on_range(range, format!("write `{literal}` instead of `{written}`")).map(
-            |diagnostic| {
-                diagnostic.help(if family {
-                    format!(
-                        "`{literal}` is checked against the declared family at compile time; \
-                         splices are for dynamic values"
-                    )
-                } else {
-                    format!(
-                        "`{literal}` is checked against the same constant at compile time; \
-                         splices are for dynamic values"
-                    )
-                })
-            },
-        );
-        self.push(diagnostic);
     }
 
     /// `attr=js!{ .. }` and `attr=$name`: only on Datastar attributes whose kind takes
@@ -1753,19 +1544,8 @@ impl Checker {
             }
             AttributeType::Optional { .. } => return,
             AttributeType::Normal { value, .. } => match value {
-                Markup::Splice { expr, .. } => {
-                    if let Some(literal) = id_literal(&expr.node) {
-                        self.constant_splice(
-                            range(value),
-                            &format!("{text}=#{}", literal.name),
-                            &format!("{text}=({})", literal.written),
-                            literal.family,
-                        );
-                    }
-                    return;
-                }
-                // Reported by the parser.
-                Markup::Error(_) => return,
+                // The type of a splice is rustc's to check; an error is reported by the parser.
+                Markup::Splice { .. } | Markup::Error(_) => return,
                 Markup::Lit(HtmlLit { lit }) if matches!(lit.node, Lit::Str(_)) => {
                     format!("`{text}` takes {takes}, not a string")
                 }
@@ -1850,31 +1630,8 @@ impl Checker {
     /// A single id-reference item (`attr=#a`, `attr=# "a"`, `attr=#(x)`) on the
     /// id-reference attribute `attr`.
     fn id_ref_item(&mut self, attr: &str, item: &IdRefItem) {
-        match &item.value {
-            IdRefValue::Name(name) => {
-                self.id_name(name, &format!("{attr}=#"), SuffixWord::Attribute);
-            }
-            // `attr=#(x)`: one form per thing, `attr=(x)` is the splice.
-            IdRefValue::Splice { expr, .. } => {
-                if let Some(literal) = id_literal(&expr.node) {
-                    self.constant_splice(
-                        range(item),
-                        &format!("{attr}=#{}", literal.name),
-                        &format!("{attr}=#({})", literal.written),
-                        literal.family,
-                    );
-                    return;
-                }
-                let diagnostic = on(
-                    item,
-                    format!(
-                        "write `{attr}=({})` for a single spliced id",
-                        rust_text(expr)
-                    ),
-                )
-                .map(|diagnostic| diagnostic.help(SPLICE_ITEM_HELP));
-                self.push(diagnostic);
-            }
+        if let IdRefValue::Name(name) = &item.value {
+            self.id_name(name, &format!("{attr}=#"), SuffixWord::Attribute);
         }
     }
 
@@ -1888,80 +1645,20 @@ impl Checker {
         value: Option<(Span, Span)>,
         items: &[IdRefItem],
     ) {
-        // Each item on its own: the naming rule, and splices of constants.
-        let mut constant = false;
         for (index, item) in items.iter().enumerate() {
-            match &item.value {
-                IdRefValue::Name(name) => {
-                    let prefix = if index == 0 {
-                        format!("{attr}=(#")
-                    } else {
-                        "#".to_owned()
-                    };
-                    self.id_name(name, &prefix, SuffixWord::Nothing);
-                }
-                IdRefValue::Splice { expr, .. } => {
-                    if let Some(literal) = id_literal(&expr.node) {
-                        constant = true;
-                        if items.len() == 1 {
-                            // The literal form of a list of one is the single id.
-                            self.constant_splice(
-                                value,
-                                &format!("{attr}=#{}", literal.name),
-                                &format!("{attr}=(#({}))", literal.written),
-                                literal.family,
-                            );
-                        } else {
-                            self.constant_splice(
-                                range(item),
-                                &format!("#{}", literal.name),
-                                &format!("#({})", literal.written),
-                                literal.family,
-                            );
-                        }
-                    }
-                }
+            if let IdRefValue::Name(name) = &item.value {
+                let prefix = if index == 0 {
+                    format!("{attr}=(#")
+                } else {
+                    "#".to_owned()
+                };
+                self.id_name(name, &prefix, SuffixWord::Nothing);
             }
         }
 
         match items {
-            // A list of one: the constant-splice error above takes precedence.
-            [_] if constant => {}
-            [
-                item @ IdRefItem {
-                    value: IdRefValue::Name(_),
-                    ..
-                },
-            ] => {
-                let single = format!("{attr}={}", item_text(item));
-                let diagnostic = on_range(
-                    value,
-                    format!("a single id is written without parentheses: `{single}`"),
-                )
-                .map(|diagnostic| {
-                    diagnostic.help(
-                        "parentheses are for lists of two or more ids: \
-                         `aria-labelledby=(#title #subtitle)`",
-                    )
-                });
-                self.push(diagnostic);
-            }
-            [
-                IdRefItem {
-                    value: IdRefValue::Splice { expr, .. },
-                    ..
-                },
-            ] => {
-                let diagnostic = on_range(
-                    value,
-                    format!(
-                        "write `{attr}=({})` for a single spliced id",
-                        rust_text(expr)
-                    ),
-                )
-                .map(|diagnostic| diagnostic.help(SPLICE_ITEM_HELP));
-                self.push(diagnostic);
-            }
+            // A list of one renders the id (the lint `id_list_of_one`).
+            [_] => {}
             _ if !list => {
                 let diagnostic = on_range(value, format!("`{attr}` takes one id, not a list")).map(
                     |diagnostic| {

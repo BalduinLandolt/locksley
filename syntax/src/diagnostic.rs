@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream, TokenTree};
 
 use crate::trivia::comments;
 
@@ -17,10 +17,16 @@ pub struct Fix {
 
 impl Fix {
     /// The replacement of `range` in `source`, so that the text still lexes next to what
-    /// follows it: `panel` directly before `#` would be a reserved prefix, and the `1.` of
-    /// `mt-1."x"` a float. `None` when a comment would be lost.
+    /// follows it: `panel` directly before `#` would be a reserved prefix, a word directly
+    /// after a string its suffix, and the `1.` of `mt-1."x"` a float. `None` when a comment
+    /// would be lost, or when the replacement ends in a line comment, which would swallow
+    /// what follows.
     pub(crate) fn new(source: &str, range: Range<usize>, replacement: String) -> Option<Self> {
         if comments(&source[range.clone()])? != comments(&replacement)? {
+            return None;
+        }
+        let with_more: TokenStream = format!("{replacement} more").parse().ok()?;
+        if !matches!(with_more.into_iter().last(), Some(TokenTree::Ident(last)) if last == "more") {
             return None;
         }
         let word = |c: char| c.is_alphanumeric() || c == '_';
@@ -31,7 +37,7 @@ impl Fix {
                 .strip_prefix('.')
                 .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphabetic() || c == '_'));
         let glued = float
-            || (!last_word.is_empty()
+            || ((!last_word.is_empty() || replacement.ends_with('"'))
                 && after.starts_with(|c| word(c) || matches!(c, '#' | '"' | '\'')));
         Some(Self {
             range,

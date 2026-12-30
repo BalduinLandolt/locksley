@@ -10,6 +10,7 @@ mod id {
         hint,
         col-title,
         menu,
+        item-(u32),
     }
 }
 
@@ -45,6 +46,47 @@ fn static_lists() {
             r#"<section aria-labelledby="title subtitle">x</section>"#,
             r#"<td headers="col-title">y</td>"#,
         )
+    );
+}
+
+#[test]
+fn other_spellings_render_the_same() {
+    mod class {
+        pub(crate) const WIDE: &str = "wide";
+    }
+    let row = Id::new("row-7");
+    let spelled = html! {
+        p.(class::WIDE) #(id::TITLE) {}
+        p id=(id::TITLE) class=(class::WIDE) {}
+        p #(id::item__(7)) aria-labelledby=(#title #(id::item__(7))) {}
+        p #(locksley::id!{item-(7)}) aria-labelledby=(#title #(id::HINT)) {}
+        label for=(id::TITLE) {}
+        label for=#(id::TITLE) {}
+        label for=(#title) {}
+        label for=(#(row)) {}
+        label for=#(row) {}
+        p aria-labelledby=(#title) aria-describedby=(#(row)) headers=#(row) {}
+    };
+    let literal = html! {
+        p.wide #title {}
+        p #title.wide {}
+        p #item-(7) aria-labelledby=(#title #item-(7)) {}
+        p #item-(7) aria-labelledby=(#title #hint) {}
+        label for=#title {}
+        label for=#title {}
+        label for=#title {}
+        label for=(row) {}
+        label for=(row) {}
+        p aria-labelledby=#title aria-describedby=(row) headers=(row) {}
+    };
+    // `id=(..)` renders where it stands.
+    let spelled = spelled.into_string();
+    assert_eq!(
+        spelled.replace(
+            r#"<p id="title" class="wide">"#,
+            r#"<p class="wide" id="title">"#
+        ),
+        literal.into_string()
     );
 }
 

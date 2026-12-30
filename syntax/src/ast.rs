@@ -288,8 +288,8 @@ pub enum AttributeType {
     Empty(Option<Toggler>),
     /// `=#name`, `=# "name"` or `=#(expr)`: one id-reference item.
     ///
-    /// Only valid on the id-reference attributes, and `#(expr)` only inside a list; that
-    /// is checked by [`check`](crate::check), not by the parser.
+    /// Only valid on the id-reference attributes, which [`check`](crate::check) checks, not
+    /// the parser. For `#(expr)` the lint `spliced_id_reference` suggests `=(expr)`.
     IdRef {
         /// The `=`.
         eq: Tok<Eq>,
@@ -300,8 +300,8 @@ pub enum AttributeType {
     ///
     /// A parenthesised group whose first token is `#`; any other `(..)` is a
     /// [`Normal`](Self::Normal) splice. Only valid on the list-valued id-reference
-    /// attributes and with two or more items; that is checked by [`check`](crate::check),
-    /// not by the parser.
+    /// attributes, which [`check`](crate::check) checks, not the parser; one item is valid on
+    /// each id-reference attribute (the lint `id_list_of_one`).
     IdRefList {
         /// The `=`.
         eq: Tok<Eq>,

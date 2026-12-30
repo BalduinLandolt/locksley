@@ -5,6 +5,7 @@
 //! [`Scope`] what the function around it says about names. The CLI adds the lints on Rust
 //! items. [`REGISTRY`] lists them all.
 
+mod canonical;
 mod expr;
 mod ids;
 mod registry;
@@ -14,15 +15,17 @@ mod template;
 
 use std::ops::Range;
 
-use proc_macro2::Span;
-
 pub use ids::lint_ids;
+use proc_macro2::Span;
 pub use registry::{Example, Input, Level, Lint, REGISTRY, find, suggest};
 pub use scope::Scope;
 pub use suppress::{Suppressions, suppressions};
 pub use template::{lint, lint_js};
 
+use syn::token::Paren;
+
 use crate::{
+    ast::Delim,
     diagnostic::Fix,
     walk::{Walk, span_range},
 };
@@ -82,6 +85,11 @@ impl Finding {
 /// The bytes from the first to the last span.
 fn bytes((first, last): (Span, Span)) -> Range<usize> {
     first.byte_range().start..last.byte_range().end
+}
+
+/// The range of parentheses with what is in them.
+fn range_of_parens(paren: &Delim<Paren>) -> Range<usize> {
+    bytes((paren.token.span.open(), paren.token.span.close()))
 }
 
 /// The bytes of a node; empty for a node without tokens.

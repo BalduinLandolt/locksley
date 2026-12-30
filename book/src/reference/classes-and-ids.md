@@ -17,7 +17,7 @@
   This removes two ambiguities: a `.` after a modifier or a key of a `data-` name always
   belongs to that name (`data-on:click__debounce.500ms`, `data-bind:form.title` need no
   quotes), and a forgotten id-list bracket (`aria-labelledby=#a #b`) is an error whose
-  help shows the list, instead of silently making `#b` the element's id. `locksley fmt`
+  help shows the list form, instead of silently making `#b` the element's id. `locksley fmt`
   does not reorder anything.
 - **Literal classes and ids are checked.** `.book-list` refers to the constant
   `class::BOOK_LIST`, `#page-title` to `id::PAGE_TITLE`, resolved where the template is
@@ -43,11 +43,10 @@
   and neither is an attribute with a quoted name (`"id"="x"`, `"for"="x"`). In Rust 2024
   `#"x"` is a reserved token, so a quoted id keeps a space after `#` (`locksley fmt`
   prints it that way).
-- **`.(class::X)` is an error.** A splice that is just a constant path, `.(class::X)`,
-  `#(id::X)`, `for=(id::X)` or a list item `#(id::X)`, reports the literal form (`.x`,
-  `#x`, `for=#x`) as the fix, and so does a splice of a family's function or of `id!`
-  (`#(id::book__(x))`, `#(id!{book-(x)})`: write `#book-(x)`). Less direct forms
-  (`.(if c { class::A } else { class::B })`, a local alias) are not caught.
+- **Literals over splices of constants.** `.(class::X)`, `#(id::X)`, `for=(id::X)` and
+  `#(id::book__(x))` compile and render the same as `.x`, `#x`, `for=#x` and `#book-(x)`.
+  `locksley check` reports them (the lints `constant_splice` and `family_splice`, `deny` by
+  default); `locksley check --fix` writes the literal where it surely means the same.
 - **`#(expr)`** on an element takes any `Display` value (rendered as escaped attribute
   text), and `#{ .. }` a block; markup does not compile. With the feature
   [`strict-values`](strict-values.md) `#(expr)` takes an `Id` only and `#{ .. }` does not
@@ -163,12 +162,13 @@ let markup = html! {
   splice and does not parse, as in Maud). Inside the parentheses every token belongs to
   an item: `(#a b)`, `(#a, #b)` or `(#a #{x})` is a parse error.
 - **`attr=#x` is exactly one id; a `#y` after it is an error** (the element's id comes
-  first, see above) whose help shows the list `attr=(#x #y)` on a list-valued
-  attribute, and the reordered element `p #y attr=#x`.
+  first, see above). Its help shows the list form on a list-valued attribute, and the
+  reordered element `p #y attr=#x`.
 - Errors: a list on a single-id attribute (`for=(#a #b)`: "`for` takes one id, not a
-  list"), a list of one (`(#a)`: write `attr=#a`; `(#(x))`: write `attr=(x)`), a name
-  that appears twice in one list, and a value that is a single `#(x)` (write
-  `attr=(x)`; `#(expr)` is for items inside a list).
+  list") and a name that appears twice in one list.
+- A list of one (`(#a)`, `(#(x))`) and a single `#(x)` compile, and render what `attr=#a` and
+  `attr=(x)` render. `locksley check` reports them (the lints `id_list_of_one` and
+  `spliced_id_reference`, `deny` by default).
 - To add an id to a spliced list, build the list in Rust (`aria-labelledby=(list) #x`
   is the splice followed by a misplaced element id). An option `[opt]` is moved; use
   `[opt.as_ref()]` for an owned list (inside `html_lazy!` that is required).

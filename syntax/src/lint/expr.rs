@@ -5,7 +5,8 @@ use quote::ToTokens;
 use syn::{BinOp, Block, Expr, ExprCall, ExprPath, Lit, LitStr, Macro, Path, Stmt, Type, UnOp};
 
 use super::scope::{Binding, Scope};
-use crate::{check::constant_path, url::has_allowed_scheme};
+use crate::names;
+use crate::url::has_allowed_scheme;
 
 /// The expression without parentheses and references around it.
 pub(super) fn strip(mut expr: &Expr) -> &Expr {
@@ -72,6 +73,34 @@ fn collect_block<'a>(
     }
 }
 
+/// If `expr` is `module::NAME` (`class::X`) whose `NAME` is the constant of a checked name,
+/// returns the path and the name. A longer path (`crate::admin::id::X`) can name another
+/// module than the one in scope, whose constants have no literal form.
+pub(super) fn constant_path(expr: &Expr, module: &str) -> Option<(String, String)> {
+    let Expr::Path(ExprPath {
+        qself: None, path, ..
+    }) = expr
+    else {
+        return None;
+    };
+    let last = in_module(path, module)?;
+    let name = names::name_of_const(&last)?;
+    Some((format!("{module}::{last}"), name))
+}
+
+/// The `NAME` of the path `module::NAME`.
+pub(super) fn in_module(path: &Path, module: &str) -> Option<String> {
+    let segments: Vec<_> = path.segments.iter().collect();
+    let [parent, last] = segments.as_slice() else {
+        return None;
+    };
+    let plain = path.leading_colon.is_none()
+        && parent.ident == module
+        && parent.arguments.is_none()
+        && last.arguments.is_none();
+    plain.then(|| last.ident.to_string())
+}
+
 /// Whether `mac` calls the macro `name`, with any path.
 pub(super) fn is_macro(mac: &Macro, name: &str) -> bool {
     mac.path
@@ -94,7 +123,6 @@ pub(super) fn called(call: &ExprCall) -> Option<(Option<String>, String)> {
     ))
 }
 
-/// The name when `expr` is one identifier.
 pub(super) fn ident(expr: &Expr) -> Option<String> {
     match strip(expr) {
         Expr::Path(ExprPath {
@@ -104,7 +132,6 @@ pub(super) fn ident(expr: &Expr) -> Option<String> {
     }
 }
 
-/// The string of a string literal.
 pub(super) fn string_literal(expr: &Expr) -> Option<String> {
     match strip(expr) {
         Expr::Lit(lit) => match &lit.lit {
@@ -141,7 +168,6 @@ const STRING_METHODS: &[&str] = &[
     "trim",
 ];
 
-/// What the value of `expr` is.
 pub(super) fn binding_of(expr: &Expr, scope: &Scope) -> Binding {
     let expr = strip(expr);
     for module in ["class", "id"] {
@@ -254,7 +280,6 @@ fn is_float_literal(expr: &Expr) -> bool {
     matches!(strip(expr), Expr::Lit(lit) if matches!(lit.lit, Lit::Float(_)))
 }
 
-/// `f64::INFINITY` and the like.
 fn is_infinite(path: &Path) -> bool {
     path.segments.last().is_some_and(|segment| {
         ["INFINITY", "NEG_INFINITY", "NAN"]
@@ -263,7 +288,6 @@ fn is_infinite(path: &Path) -> bool {
     })
 }
 
-/// What a value of the type `ty` is.
 pub(super) fn binding_of_type(ty: &Type) -> Binding {
     match ty {
         Type::Reference(reference) => binding_of_type(&reference.elem),
