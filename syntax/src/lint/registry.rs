@@ -40,6 +40,8 @@ pub struct Lint {
     pub default: Level,
     /// What it reports, in one line.
     pub summary: &'static str,
+    /// Whether `locksley check --fix` can fix findings of it; not every one has a fix.
+    pub fixable: bool,
     /// A form it reports and one it does not.
     pub example: Example,
 }
@@ -90,11 +92,19 @@ const fn lint(
         name,
         default,
         summary,
+        fixable: false,
         example: Example {
             input,
             wrong,
             right,
         },
+    }
+}
+
+impl Lint {
+    const fn fixable(mut self) -> Self {
+        self.fixable = true;
+        self
     }
 }
 
@@ -139,7 +149,8 @@ pub const REGISTRY: &[Lint] = &[
         Input::Plain,
         "p.(class::OPEN) {}",
         "p.open {}",
-    ),
+    )
+    .fixable(),
     lint(
         "data_show_without_hidden",
         Level::Allow,
@@ -155,7 +166,8 @@ pub const REGISTRY: &[Lint] = &[
         Input::Plain,
         "p #(id::book__(id)) {}",
         "p #book-(id) {}",
-    ),
+    )
+    .fixable(),
     lint(
         "id_family_overlap",
         Level::Warn,
@@ -187,7 +199,8 @@ pub const REGISTRY: &[Lint] = &[
         Input::Plain,
         "p aria-labelledby=(#title) {}",
         "p aria-labelledby=#title {}",
-    ),
+    )
+    .fixable(),
     lint(
         "inline_handler",
         Level::Warn,
@@ -220,15 +233,17 @@ pub const REGISTRY: &[Lint] = &[
         Input::Datastar,
         "div.\"panel\" {}",
         "div.panel {}",
-    ),
+    )
+    .fixable(),
     lint(
         "quoted_datastar_name",
         Level::Warn,
         "a quoted Datastar attribute that could be checked",
         Input::Datastar,
-        "button \"data-on:click\"=(save) {}",
-        "button data-on:click=(save) {}",
-    ),
+        "button \"data-on:click\"=js!{ $open = true } {}",
+        "button data-on:click=js!{ $open = true } {}",
+    )
+    .fixable(),
     lint(
         "quoted_id_with_space",
         Level::Warn,
@@ -260,7 +275,8 @@ pub const REGISTRY: &[Lint] = &[
         Input::Plain,
         "label for=#(id) {}",
         "label for=(id) {}",
-    ),
+    )
+    .fixable(),
     lint(
         "suppression_without_reason",
         Level::Warn,

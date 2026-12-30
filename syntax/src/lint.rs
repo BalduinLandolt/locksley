@@ -70,6 +70,11 @@ impl Finding {
     /// Sets the fix, if there is one.
     #[must_use]
     pub fn fix(mut self, fix: Option<Fix>) -> Self {
+        debug_assert!(
+            fix.is_none() || find(self.lint).is_some_and(|lint| lint.fixable),
+            "`{}` has a fix: mark it fixable in the registry",
+            self.lint
+        );
         self.fix = fix;
         self
     }
