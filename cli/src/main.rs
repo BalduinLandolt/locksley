@@ -9,6 +9,7 @@ mod elements;
 mod files;
 mod fix;
 mod fmt;
+mod html;
 mod items;
 mod list;
 mod report;

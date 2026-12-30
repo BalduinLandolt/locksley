@@ -10,6 +10,8 @@ use std::{
 use locksley_syntax::lint::{self, Level};
 use serde::Deserialize;
 
+use crate::html;
+
 const FILE_NAME: &str = "locksley.toml";
 
 #[derive(Debug, Default)]
@@ -17,6 +19,7 @@ pub(crate) struct Config {
     /// Whether the app enables the feature `datastar`.
     pub(crate) datastar: bool,
     pub(crate) max_width: Option<usize>,
+    /// The levels that the file sets; the last one of a lint counts.
     pub(crate) lints: Vec<(&'static str, Level)>,
 }
 
@@ -25,6 +28,8 @@ pub(crate) struct Config {
 struct File {
     #[serde(default)]
     datastar: bool,
+    #[serde(default)]
+    strict_html: bool,
     max_width: Option<NonZeroUsize>,
     #[serde(default)]
     lints: BTreeMap<String, String>,
@@ -58,6 +63,9 @@ impl Config {
         let file: File = toml::from_str(text)
             .map_err(|error| format!("{}: {}", path.display(), error.to_string().trim_end()))?;
         let mut lints = Vec::new();
+        if file.strict_html {
+            lints.push((html::LINT, Level::Deny));
+        }
         for (name, level) in &file.lints {
             let name = lint_name(name).map_err(|error| format!("{}: {error}", path.display()))?;
             let level = Level::parse(level).ok_or_else(|| {

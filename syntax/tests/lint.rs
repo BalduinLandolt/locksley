@@ -88,8 +88,8 @@ fn registry_examples() {
                 Input::File => suppressions(source, source.parse().expect("lexes")).findings,
             }
         };
-        // A lint on Rust items, see `cli/tests/check.rs`.
-        if entry.name == "local_signal_deserialized" {
+        // Lints of the CLI, see `cli/tests/check.rs`.
+        if ["local_signal_deserialized", "unknown_element_or_attribute"].contains(&entry.name) {
             continue;
         }
         let wrong = run(example.wrong);

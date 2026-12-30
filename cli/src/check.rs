@@ -21,13 +21,14 @@ use crate::{
     config::{Config, lint_name},
     files::{print_file_error, rust_files, write_atomically},
     fix::{Fixed, fix},
-    print_help,
+    html, print_help,
     report::{Format, Reporter},
 };
 
 const USAGE: &str = "\
-usage: locksley check [--config FILE] [--datastar | --no-datastar] [--format text|json]
-                      [--fix] [-W LINT] [-A LINT] [-D LINT] [-D warnings] [PATH...]
+usage: locksley check [--config FILE] [--datastar | --no-datastar] [--strict-html]
+                      [--format text|json] [--fix]
+                      [-W LINT] [-A LINT] [-D LINT] [-D warnings] [PATH...]
 
 Reports what the macros reject and what the lints find in the templates, js! and ids! of
 Rust files. A PATH is a file or a directory; directories are searched for .rs files
@@ -38,6 +39,8 @@ directory is checked.
                    current directory upwards
   --datastar       the app enables locksley's feature `datastar`
   --no-datastar    it does not (the default)
+  --strict-html    report elements and attributes that HTML, SVG and ARIA do not have; the
+                   same as -D unknown_element_or_attribute
   --format FORMAT  text (the default), or json: one object per line
   --fix            apply the fixes of what is reported, format the changed templates as
                    `locksley fmt` does, and report the rest
@@ -122,6 +125,7 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<CheckArgs>, String> {
             "-h" | "--help" => return Ok(None),
             "--config" => config = Some(PathBuf::from(args.value(&name)?)),
             "--fix" => fix = true,
+            "--strict-html" => flags.push((html::LINT, Level::Deny)),
             "--datastar" => datastar = Some(true),
             "--no-datastar" => datastar = Some(false),
             "--format" => format = Format::parse(&args.text(&name)?)?,

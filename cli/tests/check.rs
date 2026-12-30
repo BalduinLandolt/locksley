@@ -174,7 +174,7 @@ fn exit_status() {
         &["--datastar=yes"],
         &["-W"],
         &["-W", "warnings"],
-        &["--strict-html"],
+        &["--strict"],
     ] {
         let (code, _, stderr) = check(&clean, args);
         assert_eq!(code, 2, "{args:?}");
@@ -289,7 +289,7 @@ fn configuration_errors() {
     let dir = project(QUOTED);
     for (text, message) in [
         ("datastr = true", "unknown field `datastr`"),
-        ("strict_html = false", "unknown field `strict_html`"),
+        ("strict = false", "unknown field `strict`"),
         ("max_width = 0", "max_width"),
         ("datastar = ", "locksley.toml"),
         ("[lints]\npoling = \"warn\"", "did you mean `polling`?"),
@@ -562,6 +562,247 @@ fn fix(source: &str, args: &[&str]) -> (i32, String, String, String) {
         assert_eq!(read(), fixed);
     }
     (code, fixed, stdout, stderr)
+}
+
+/// What `--strict-html` finds in the template `body`: the text it is about, the message and
+/// the first help.
+#[track_caller]
+fn strict(body: &str) -> Vec<(String, String, String)> {
+    let source = function(body);
+    let lines: Vec<&str> = source.lines().collect();
+    records(
+        &project(&source),
+        &["--datastar", "--strict-html", "-A", "inline_handler"],
+    )
+    .iter()
+    .map(|record| {
+        assert_eq!(record["lint"], "unknown_element_or_attribute", "{record}");
+        let number = |name: &str| -> usize {
+            let number = record[name].as_u64().expect("a number");
+            usize::try_from(number).expect("small")
+        };
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        (
+            lines[number("line") - 1][number("column") - 1..number("end_column") - 1].to_owned(),
+            text(&record["message"]),
+            text(&record["help"][0]),
+        )
+    })
+    .collect()
+}
+
+#[test]
+fn strict_html_reports_unknown_names() {
+    let quotes = |name: &str| {
+        format!("an attribute that is not in the standards goes in quotes: `\"{name}\"`")
+    };
+    for (body, about, message, help) in [
+        (
+            "p { buton {} }",
+            "buton",
+            "there is no HTML element `buton`",
+            "did you mean `button`?",
+        ),
+        (
+            "wibble {}",
+            "wibble",
+            "there is no HTML or SVG element `wibble`",
+            "the name of a custom element has a `-`",
+        ),
+        (
+            "div { @if x { path d=\"M0\"; } }",
+            "path",
+            "there is no HTML element `path`",
+            "`path` is an SVG element, which goes in `svg`",
+        ),
+        (
+            "svg { g { div {} } }",
+            "div",
+            "there is no SVG element `div`",
+            "`div` is an HTML element, which goes in the `foreignObject` of an `svg`",
+        ),
+        (
+            "svg { cirle r=\"1\"; }",
+            "cirle",
+            "there is no SVG element `cirle`",
+            "did you mean `circle`?",
+        ),
+        (
+            "input placehodler=\"x\";",
+            "placehodler",
+            "`input` has no attribute `placehodler`",
+            "did you mean `placeholder`?",
+        ),
+        (
+            "p placeholder=\"x\" {}",
+            "placeholder",
+            "`p` has no attribute `placeholder`",
+            "it is an attribute of `input`, `textarea`",
+        ),
+        (
+            "div { BUTON; }",
+            "BUTON",
+            "there is no HTML element `BUTON`",
+            "did you mean `button`?",
+        ),
+        (
+            "p viewBox=\"0 0 1 1\" {}",
+            "viewBox",
+            "`p` has no attribute `viewBox`",
+            "in SVG it is an attribute of `marker`, `pattern`, `svg`, `symbol`, `view`",
+        ),
+        (
+            "link herf=\"/\";",
+            "herf",
+            "`link` has no attribute `herf`",
+            "did you mean `href`?",
+        ),
+        (
+            "p width=\"1\" {}",
+            "width",
+            "`p` has no attribute `width`",
+            "it is an attribute of other elements",
+        ),
+        (
+            "div type=\"a\" {}",
+            "type",
+            "`div` has no attribute `type`",
+            "it is an attribute of other elements",
+        ),
+        (
+            "p fill=\"red\" {}",
+            "fill",
+            "`p` has no attribute `fill`",
+            "in SVG it is an attribute of every element",
+        ),
+        (
+            "svg { script async {} }",
+            "async",
+            "`script` has no attribute `async`",
+            "in HTML it is an attribute of `script`",
+        ),
+        (
+            ".card href=\"/\" {}",
+            "href",
+            "`div` has no attribute `href`",
+            "it is an attribute of `a`, `area`, `base`, `link`",
+        ),
+        (
+            "p hx-get=\"/\" {}",
+            "hx-get",
+            "`p` has no attribute `hx-get`",
+            &quotes("hx-get"),
+        ),
+        (
+            "p aria-labeledby=\"x\" {}",
+            "aria-labeledby",
+            "`p` has no attribute `aria-labeledby`",
+            "did you mean `aria-labelledby`?",
+        ),
+        (
+            "svg viewBox=\"0 0 1 1\" { path stroke-widht=\"1\"; }",
+            "stroke-widht",
+            "`path` has no attribute `stroke-widht`",
+            "did you mean `stroke-width`?",
+        ),
+        (
+            "svg { foreignObject { circle r=\"1\"; } }",
+            "circle",
+            "there is no HTML element `circle`",
+            "`circle` is an SVG element, which goes in `svg`",
+        ),
+        (
+            "p onfoo=\"x\" {}",
+            "onfoo",
+            "`p` has no attribute `onfoo`",
+            &quotes("onfoo"),
+        ),
+    ] {
+        let expected = (about.to_owned(), message.to_owned(), help.to_owned());
+        assert_eq!(strict(body), [expected], "{body}");
+    }
+    assert_eq!(strict("p { dvi foo=\"x\" { em bar=\"x\" {} } }").len(), 2);
+    let example = &locksley_syntax::lint::find("unknown_element_or_attribute")
+        .expect("in the registry")
+        .example;
+    assert_eq!(strict(example.wrong).len(), 1);
+    assert_eq!(strict(example.right).len(), 0);
+}
+
+#[test]
+fn strict_html_accepts_known_names() {
+    for body in [
+        "a.x #y href=\"/\" download title=[t] hidden[h] {}",
+        "INPUT TYPE=\"text\" Required;",
+        "center { font color=\"red\" {} }",
+        "meta property=\"og:title\" content=\"x\";",
+        "book-card author=\"x\" { p {} }",
+        "nav role=\"navigation\" aria-label=\"x\" {}",
+        "p \"hx-get\"=\"/\" \"x-data\" {}",
+        "p \"data-custom\"=\"x\" data-show=js!{ $a } {}",
+        "video onloadstart=\"x()\" playsinline {}",
+        "p { math display=\"block\" { mrow { mi mathvariant=\"normal\" { \"x\" } } } }",
+        "svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\" aria-hidden=\"true\" {
+            path d=\"M0\" stroke-width=\"2\" stroke-linecap=\"round\";
+            a href=\"/\" { text x=\"1\" { tspan dy=\"1\" { \"x\" } } }
+            use xlink:href=\"#x\";
+            foreignObject { div { p contenteditable=\"true\" {} } }
+        }",
+        "svg viewbox=\"0 0 1 1\" { lineargradient {} }",
+        "html xmlns=\"http://www.w3.org/1999/xhtml\" prefix=\"og: https://ogp.me/ns#\" {}",
+        "div typeof=\"Person\" { span property=\"name\" {} }",
+        "table height=\"1\" { tr { td background=\"x\" {} } }",
+        "svg { mask mask-type=\"alpha\" {} filter xlink:href=\"#a\" {} symbol xmlns=\"x\" {} g part=\"x\" xml:base=\"x\" {} }",
+        // What a name with a quoted part stands for is unknown, and so is what goes in it.
+        "div { my-\"card\" foo=\"x\" { rect {} p {} } }",
+        "my-icon { svg slot=\"icon\" {} }",
+        "path d=\"M0\"; g { circle r=\"1\"; } a { rect rx=\"1\"; }",
+    ] {
+        assert_eq!(strict(body), [], "{body}");
+    }
+    let dir = project(&function("p data-custom=\"x\" {}"));
+    assert!(records(&dir, &["--strict-html"]).is_empty());
+}
+
+#[test]
+fn strict_html_is_a_level() {
+    let dir = project("fn f() -> Html {\n    html! { p foo=\"x\" {} }\n}\n");
+    let level = |config: &str, args: &[&str]| -> Option<String> {
+        write(&dir, "locksley.toml", config);
+        records(&dir, args)
+            .first()
+            .map(|record| record["level"].as_str().expect("a level").to_owned())
+    };
+    let lint = "unknown_element_or_attribute";
+    let at = |level: &str| format!("[lints]\n{lint} = \"{level}\"\n");
+    assert_eq!(level("", &[]), None);
+    assert_eq!(level("strict_html = false", &[]), None);
+    assert_eq!(level("strict_html = true", &[]).as_deref(), Some("error"));
+    assert_eq!(level("", &["--strict-html"]).as_deref(), Some("error"));
+    let lowered = format!("strict_html = true\n{}", at("warn"));
+    assert_eq!(level(&lowered, &[]).as_deref(), Some("warning"));
+    assert_eq!(level("strict_html = true", &["-A", lint]), None);
+    assert_eq!(level(&at("warn"), &[]).as_deref(), Some("warning"));
+    assert_eq!(
+        level(&at("allow"), &["--strict-html"]).as_deref(),
+        Some("error")
+    );
+    assert_eq!(
+        level("", &["--strict-html", "-W", lint]).as_deref(),
+        Some("warning")
+    );
+}
+
+#[test]
+fn strict_html_can_be_allowed_in_one_place() {
+    let allow = "// locksley: allow(unknown_element_or_attribute) read by the reader app\n";
+    assert_eq!(strict(&format!("{allow} p foo=\"x\" bar=\"y\" {{}}")), []);
+    assert_eq!(strict(&format!("{allow} blink2 {{}}")), []);
+    let one = strict(&format!("p\n{allow} foo=\"x\"\n bar=\"y\" {{}}"));
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].0, "bar");
+    let child = strict(&format!("{allow} p foo=\"x\" {{ em bar=\"y\" {{}} }}"));
+    assert_eq!(child.len(), 1);
 }
 
 /// `body` in a function, as the formatter leaves it.

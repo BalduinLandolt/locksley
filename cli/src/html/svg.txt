@@ -1,0 +1,114 @@
+# SVG elements and their attributes, `*` for every element. SVG 1.1 and Tiny 1.2 are included.
+# Generated from svg-tag-names 3.0.1 and svg-element-attributes 2.2.0
+# (https://github.com/wooorm, MIT, see NOTICE).
+*: about alignment-baseline baseline-shift class clip-path clip-rule color color-interpolation color-interpolation-filters color-rendering content cursor datatype direction display dominant-baseline fill fill-opacity fill-rule filter flood-color flood-opacity font-family font-size font-size-adjust font-stretch font-style font-variant font-weight glyph-orientation-horizontal glyph-orientation-vertical id image-rendering lang letter-spacing lighting-color marker-end marker-mid marker-start mask opacity overflow paint-order pointer-events property rel resource rev shape-rendering stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width style tabindex text-anchor text-decoration text-overflow text-rendering transform typeof unicode-bidi vector-effect visibility white-space word-spacing writing-mode
+a: clip color-profile download enable-background externalResourcesRequired focusable focusHighlight href hreflang kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right ping referrerpolicy requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage target type
+altGlyph: clip color-profile dx dy enable-background externalResourcesRequired format glyphRef kerning requiredExtensions requiredFeatures rotate systemLanguage x y
+altGlyphDef:
+altGlyphItem:
+animate: accumulate additive attributeName attributeType begin by calcMode clip color-profile dur enable-background end externalResourcesRequired from href kerning keySplines keyTimes max min repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart systemLanguage to values
+animateColor: accumulate additive attributeName attributeType begin by calcMode clip color-profile dur enable-background end externalResourcesRequired from kerning keySplines keyTimes max min repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart systemLanguage to values
+animateMotion: accumulate additive begin by calcMode dur end externalResourcesRequired from href keyPoints keySplines keyTimes max min origin path repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart rotate systemLanguage to values
+animateTransform: accumulate additive attributeName attributeType begin by calcMode dur end externalResourcesRequired from href keySplines keyTimes max min repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart systemLanguage to type values
+animation: begin dur end externalResourcesRequired focusable focusHighlight height initialVisibility max min nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right preserveAspectRatio repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart syncBehavior syncMaster syncTolerance systemLanguage width x y
+audio: begin dur end externalResourcesRequired max min repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart syncBehavior syncMaster syncTolerance systemLanguage type
+canvas: preserveAspectRatio requiredExtensions systemLanguage
+circle: clip color-profile cx cy enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength r requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+clipPath: clip clipPathUnits color-profile enable-background externalResourcesRequired kerning requiredExtensions requiredFeatures systemLanguage
+color-profile: local name rendering-intent
+cursor: externalResourcesRequired requiredExtensions requiredFeatures systemLanguage x y
+defs: clip color-profile enable-background externalResourcesRequired kerning requiredExtensions requiredFeatures systemLanguage
+desc: requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+discard: begin href requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+ellipse: clip color-profile cx cy enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength requiredExtensions requiredFeatures requiredFonts requiredFormats rx ry systemLanguage
+feBlend: clip color-profile enable-background height in in2 kerning mode result width x y
+feColorMatrix: clip color-profile enable-background height in kerning result type values width x y
+feComponentTransfer: clip color-profile enable-background height in kerning result width x y
+feComposite: clip color-profile enable-background height in in2 k1 k2 k3 k4 kerning operator result width x y
+feConvolveMatrix: bias clip color-profile divisor edgeMode enable-background height in kernelMatrix kernelUnitLength kerning order preserveAlpha result targetX targetY width x y
+feDiffuseLighting: clip color-profile diffuseConstant enable-background height in kernelUnitLength kerning result surfaceScale width x y
+feDisplacementMap: clip color-profile enable-background height in in2 kerning result scale width x xChannelSelector y yChannelSelector
+feDistantLight: azimuth elevation
+feDropShadow: dx dy height in result stdDeviation width x y
+feFlood: clip color-profile enable-background height kerning result width x y
+feFuncA: amplitude exponent intercept offset slope tableValues type
+feFuncB: amplitude exponent intercept offset slope tableValues type
+feFuncG: amplitude exponent intercept offset slope tableValues type
+feFuncR: amplitude exponent intercept offset slope tableValues type
+feGaussianBlur: clip color-profile edgeMode enable-background height in kerning result stdDeviation width x y
+feImage: clip color-profile crossorigin enable-background externalResourcesRequired height href kerning preserveAspectRatio result width x y
+feMerge: clip color-profile enable-background height kerning result width x y
+feMergeNode: in
+feMorphology: clip color-profile enable-background height in kerning operator radius result width x y
+feOffset: clip color-profile dx dy enable-background height in kerning result width x y
+fePointLight: x y z
+feSpecularLighting: clip color-profile enable-background height in kernelUnitLength kerning result specularConstant specularExponent surfaceScale width x y
+feSpotLight: limitingConeAngle pointsAtX pointsAtY pointsAtZ specularExponent x y z
+feTile: clip color-profile enable-background height in kerning result width x y
+feTurbulence: baseFrequency clip color-profile enable-background height kerning numOctaves result seed stitchTiles type width x y
+filter: clip color-profile enable-background externalResourcesRequired filterRes filterUnits height kerning primitiveUnits width x y
+font: clip color-profile enable-background externalResourcesRequired horiz-adv-x horiz-origin-x horiz-origin-y kerning vert-adv-y vert-origin-x vert-origin-y
+font-face: accent-height alphabetic ascent bbox cap-height descent externalResourcesRequired hanging ideographic mathematical overline-position overline-thickness panose-1 slope stemh stemv strikethrough-position strikethrough-thickness underline-position underline-thickness unicode-range units-per-em v-alphabetic v-hanging v-ideographic v-mathematical widths x-height
+font-face-format: string
+font-face-name: name
+font-face-src:
+font-face-uri: externalResourcesRequired
+foreignObject: clip color-profile enable-background externalResourcesRequired focusable focusHighlight height kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage width x y
+g: clip color-profile enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+glyph: arabic-form clip color-profile d enable-background glyph-name horiz-adv-x kerning orientation unicode vert-adv-y vert-origin-x vert-origin-y
+glyphRef: clip color-profile dx dy enable-background format glyphRef kerning x y
+handler: externalResourcesRequired type
+hkern: g1 g2 k u1 u2
+iframe: requiredExtensions systemLanguage
+image: clip color-profile crossorigin enable-background externalResourcesRequired focusable focusHighlight height href kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right preserveAspectRatio requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage type width x y
+line: clip color-profile enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage x1 x2 y1 y2
+linearGradient: clip color-profile enable-background externalResourcesRequired gradientTransform gradientUnits href kerning spreadMethod x1 x2 y1 y2
+listener: defaultAction event handler observer phase propagate target
+marker: clip color-profile enable-background externalResourcesRequired kerning markerHeight markerUnits markerWidth orient preserveAspectRatio refX refY viewBox
+mask: clip color-profile enable-background externalResourcesRequired height kerning maskContentUnits maskUnits requiredExtensions requiredFeatures systemLanguage width x y
+metadata: requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+missing-glyph: clip color-profile d enable-background horiz-adv-x kerning vert-adv-y vert-origin-x vert-origin-y
+mpath: externalResourcesRequired href
+path: clip color-profile d enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+pattern: clip color-profile enable-background externalResourcesRequired height href kerning patternContentUnits patternTransform patternUnits preserveAspectRatio requiredExtensions requiredFeatures systemLanguage viewBox width x y
+polygon: clip color-profile enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength points requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+polyline: clip color-profile enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength points requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+prefetch: bandwidth mediaCharacterEncoding mediaContentEncodings mediaSize mediaTime
+radialGradient: clip color-profile cx cy enable-background externalResourcesRequired fr fx fy gradientTransform gradientUnits href kerning r spreadMethod
+rect: clip color-profile enable-background externalResourcesRequired focusable focusHighlight height kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right pathLength requiredExtensions requiredFeatures requiredFonts requiredFormats rx ry systemLanguage width x y
+script: crossorigin externalResourcesRequired href type
+set: attributeName attributeType begin dur end externalResourcesRequired href max min repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart systemLanguage to
+solidColor:
+stop: clip color-profile enable-background kerning offset
+style: media title type
+svg: baseProfile clip color-profile contentScriptType contentStyleType enable-background externalResourcesRequired focusable focusHighlight height kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right playbackorder playbackOrder preserveAspectRatio requiredExtensions requiredFeatures snapshotTime syncBehaviorDefault syncToleranceDefault systemLanguage timelinebegin timelineBegin version viewBox width x y zoomAndPan
+switch: clip color-profile enable-background externalResourcesRequired focusable focusHighlight kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+symbol: clip color-profile enable-background externalResourcesRequired height kerning preserveAspectRatio refX refY viewBox width x y
+tbreak: requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+text: clip color-profile dx dy editable enable-background externalResourcesRequired focusable focusHighlight kerning lengthAdjust nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats rotate systemLanguage textLength x y
+textArea: editable focusable focusHighlight height nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage width x y
+textPath: clip color-profile enable-background externalResourcesRequired href kerning lengthAdjust method path requiredExtensions requiredFeatures side spacing startOffset systemLanguage textLength
+title: requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage
+tref: clip color-profile dx dy enable-background externalResourcesRequired kerning lengthAdjust requiredExtensions requiredFeatures rotate systemLanguage textLength x y
+tspan: clip color-profile dx dy enable-background externalResourcesRequired focusable focusHighlight kerning lengthAdjust nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats rotate systemLanguage textLength x y
+unknown: requiredExtensions systemLanguage
+use: clip color-profile enable-background externalResourcesRequired focusable focusHighlight height href kerning nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right requiredExtensions requiredFeatures requiredFonts requiredFormats systemLanguage width x y
+video: begin dur end externalResourcesRequired focusable focusHighlight height initialVisibility max min nav-down nav-down-left nav-down-right nav-left nav-next nav-prev nav-right nav-up nav-up-left nav-up-right overlay preserveAspectRatio repeatCount repeatDur requiredExtensions requiredFeatures requiredFonts requiredFormats restart syncBehavior syncMaster syncTolerance systemLanguage transformBehavior type width x y
+view: externalResourcesRequired preserveAspectRatio viewBox viewTarget zoomAndPan
+vkern: g1 g2 k u1 u2
+
+# Additions by hand; a repeated name adds to its attributes.
+# https://www.w3.org/TR/SVG2/attindex.html:
+*: autofocus
+# https://www.w3.org/TR/SVG2/styling.html#PresentationAttributes:
+*: mask-type transform-origin
+# https://html.spec.whatwg.org/multipage/dom.html#global-attributes and #htmlorsvgelement:
+*: nonce slot
+# https://html.spec.whatwg.org/multipage/parsing.html#adjust-foreign-attributes:
+*: xlink:actuate xlink:arcrole xlink:href xlink:role xlink:show xlink:title xlink:type
+*: xml:lang xml:space xmlns xmlns:xlink
+# https://drafts.csswg.org/css-shadow-parts/:
+*: exportparts part
+# https://www.w3.org/TR/SVG11/attindex.html:
+*: onactivate onfocusin onfocusout xml:base
+svg: onzoom

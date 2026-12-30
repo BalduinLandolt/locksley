@@ -14,7 +14,7 @@ use locksley_syntax::{
 };
 use proc_macro2::{Span, TokenStream};
 
-use crate::items::Items;
+use crate::{html, items::Items};
 
 /// A compile error or the finding of a lint. Offsets are bytes of the file.
 #[derive(Debug, Clone)]
@@ -179,7 +179,8 @@ impl Analysis {
         self.diagnostics(base, &check(&parsed.template, &self.options));
         // What the parser recovered from an error says nothing about the author's code.
         if parsed.diagnostics.is_empty() {
-            for finding in lint::lint(body, &parsed.template, &self.options, scope) {
+            let findings = lint::lint(body, &parsed.template, &self.options, scope);
+            for finding in findings.into_iter().chain(html::lint(&parsed.template)) {
                 self.finding(base, finding, &[]);
             }
         }
