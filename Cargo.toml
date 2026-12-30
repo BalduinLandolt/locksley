@@ -8,6 +8,7 @@ members = [
     "cli",
     "book-tests",
     "generated-tests",
+    "examples/axum",
 ]
 
 [workspace.package]

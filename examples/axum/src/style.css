@@ -1,0 +1,34 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem auto;
+  max-width: 48rem;
+  padding: 0 1rem;
+}
+
+[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.columns {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.shelf {
+  list-style: none;
+  padding: 0;
+}
+
+.line {
+  align-items: baseline;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.problem {
+  background: white;
+  color: firebrick;
+  position: sticky;
+  top: 0;
+}

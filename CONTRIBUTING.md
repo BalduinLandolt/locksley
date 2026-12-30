@@ -52,12 +52,15 @@ release:
 
 1. `just datastar-extract <version>` downloads the bundle (jsDelivr, tag `v<version>`)
    and rewrites the facts file.
-2. Update `DATASTAR` in `syntax/src/datastar.rs` (rows, `version`) until
+2. Set `version` in `syntax/src/datastar.rs` and `datastar_commit` in the `justfile` (the
+   commit of the new tag), and run `just datastar-source`.
+3. Update the rows of `DATASTAR` in `syntax/src/datastar.rs` until
    `cargo nextest run -p locksley-syntax --test datastar_table` passes. Modifiers are
-   not in the facts; check them against the bundle by hand. Set `datastar_commit` in the
-   `justfile` to the commit of the new tag and run `just datastar-source`.
-3. Re-bless (`just bless`) if messages changed, and update the book's version mentions.
-4. The commit type sets the release (the policy is in the book, "Datastar versions"). If
+   not in the facts; check them against the bundle by hand.
+4. Update the URL and the hash in the import map of the example apps (`examples/`; the hash
+   is the line `integrity` of the facts file) and the book's version mentions. Then re-bless
+   (`just bless`) if messages changed.
+5. The commit type sets the release (the policy is in the book, "Datastar versions"). If
    the table changed other than in `version` (a name, key, value or modifier that compiled
    is rejected, or the reverse), it is breaking: `feat(datastar)!: ..` with a
    `BREAKING CHANGE:` footer. If not, it is a patch: `fix(datastar): ..`. release-plz
@@ -73,7 +76,8 @@ for a way to stay: an older dependency version, or code without the new feature.
 neither is reasonable:
 
 1. Set `rust-version` in the workspace `Cargo.toml` to the lowest version on which
-   `cargo +<version> check --workspace --all-features` passes. The CI job reads it there.
+   `cargo +<version> check --workspace --exclude 'locksley-example-*' --all-features` passes.
+   The CI job reads it there.
 2. Commit it with the change that needs it, or just before it as
    `build: raise the MSRV to <version>`; the body says what requires it. It is not a
    breaking change (no `!`).

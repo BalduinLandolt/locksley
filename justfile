@@ -83,7 +83,7 @@ doc:
     export RUSTDOCFLAGS="-D warnings"
     cargo doc -p locksley --no-deps --features "$features"
     cargo doc --workspace --no-deps --exclude locksley --exclude locksley-book-tests \
-        --exclude locksley-generated-tests
+        --exclude locksley-generated-tests --exclude 'locksley-example-*'
 
 # The version checks are here because CI runs this recipe: an mdbook other than the one
 # CI pins (a nixpkgs update) warns, a flake.nix out of step on mdbook-llms fails.

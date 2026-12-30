@@ -1,0 +1,2 @@
+# Read by `locksley check` and `locksley fmt`. The app enables the cargo feature `datastar`.
+datastar = true
