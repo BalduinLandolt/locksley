@@ -363,5 +363,6 @@ Keywords take `@`: `@if`, `@else`, `@if let`, `@for`, `@while`, `@match`, `@let`
   `@let` can cause follow-up "cannot find value" errors, and variables whose only uses
   were skipped can cause unused-variable warnings.
 - Not ported from Maud: the framework integrations other than axum (actix-web, rocket,
-  warp, poem, salvo, submillisecond), the `json` feature (Rust values reach JavaScript
-  through `js!`, JSON-encoded) and the deprecated `Markup` alias.
+  warp, poem, salvo, submillisecond; see
+  [Use routes from any router](../how-to/routes.md)), the `json` feature (Rust values
+  reach JavaScript through `js!`, JSON-encoded) and the deprecated `Markup` alias.

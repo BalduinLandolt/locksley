@@ -17,6 +17,7 @@
 - [Declare and use signals](how-to/signals.md)
 - [Declare JS actions with `js_stubs!`](how-to/js-actions.md)
 - [Use templates in axum handlers](how-to/axum.md)
+- [Use routes from any router](how-to/routes.md)
 
 # Reference
 

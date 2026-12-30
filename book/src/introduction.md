@@ -41,7 +41,7 @@ Pre-release (0.0.x). The syntax and API may change before 0.1.
 - **Tutorial**: one path from a first page to a Datastar form that calls a JS function.
   Start here.
 - **How-to guides**: one task each (generate the `class` module, declare ids, use
-  signals, check JS actions, serve templates from axum).
+  signals, check JS actions, serve templates from axum, use routes from any router).
 - **Reference**: every rule, dry and complete. [Coming from Maud](reference/coming-from-maud.md)
   lists the habits from Maud and HTML that Locksley rejects, with the error each gives.
 - **Explanation**: why Locksley exists and how it fits Datastar's way of building pages.

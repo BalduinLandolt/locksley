@@ -56,6 +56,10 @@ pub mod how_to_js_actions {}
 pub mod how_to_axum {}
 
 #[cfg(not(feature = "strict-values"))]
+#[doc = include_str!("../../book/src/how-to/routes.md")]
+pub mod how_to_routes {}
+
+#[cfg(not(feature = "strict-values"))]
 #[doc = include_str!("../../book/src/reference/syntax.md")]
 pub mod reference_syntax {}
 

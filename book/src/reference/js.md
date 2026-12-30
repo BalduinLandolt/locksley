@@ -144,6 +144,7 @@ another is parenthesised only where the operator needs it.
 whose `Display` gives the path (with the feature `axum`, every axum-extra
 `TypedPath`), or `&R` or `&&R` of a route `R` (dereference another pointer:
 `@post(*r)`). The route renders as a JSON string.
+[Use routes from any router](../how-to/routes.md) shows how to write one.
 
 Options follow the route, in any order: `@post(route, form, retry = never)`.
 

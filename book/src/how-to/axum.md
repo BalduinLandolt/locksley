@@ -31,6 +31,7 @@ region's root element a declared id, so a Datastar patch finds it.
 
 `@get`, `@post`, `@put`, `@patch` and `@delete` take a route: a type that implements
 `locksley::js::Route` (`Display` gives the path), or `&R` or `&&R` of such a type `R`.
+[Use routes from any router](routes.md) shows how to write one by hand.
 With the features `axum` and `datastar`, every axum-extra `TypedPath` is a `Route`, so the
 router and the templates share one type:
 
