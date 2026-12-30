@@ -982,6 +982,18 @@ fn signal_patch_filter_alone_is_allowed_at_the_attribute() {
     assert_eq!(lints(&source(&allow)), [""; 0]);
 }
 
+#[test]
+fn empty_signal_filter_is_allowed_at_the_part() {
+    let source = |comment: &str| {
+        function(&format!(
+            "pre data-json-signals=js!{{ include = [$q],\n{comment}\nexclude = \"\" }} {{}}"
+        ))
+    };
+    assert_eq!(lints(&source("")), ["empty_signal_filter"]);
+    let allow = "// locksley: allow(empty_signal_filter) shows an empty page";
+    assert_eq!(lints(&source(allow)), [""; 0]);
+}
+
 /// The fix of each fixable lint's example leaves a file that is formatted, clean of the lint
 /// and without a new error.
 #[test]

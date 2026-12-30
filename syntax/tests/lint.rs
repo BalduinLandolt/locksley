@@ -844,6 +844,33 @@ fn data_show_without_hidden() {
 }
 
 #[test]
+fn empty_signal_filter() {
+    let name = "empty_signal_filter";
+    fires(
+        name,
+        &[
+            ("p data-json-signals=js!{ include = [] } {}", "include = []"),
+            (
+                "p data-json-signals=js!{ include = [$a], exclude = \"\" } {}",
+                "exclude = \"\"",
+            ),
+            (
+                "p data-on-signal-patch=(a) data-on-signal-patch-filter=js!{ include = [] } {}",
+                "include = []",
+            ),
+        ],
+    );
+    silent(
+        name,
+        &[
+            "p data-json-signals=js!{ include = [$a], exclude = [] } {}",
+            "p data-json-signals=js!{ include = \"\", exclude = \"a\" } {}",
+            "p data-json-signals=js!{ exclude = (pattern) } {}",
+        ],
+    );
+}
+
+#[test]
 fn signal_patch_filter_alone() {
     let name = "signal_patch_filter_alone";
     fires(

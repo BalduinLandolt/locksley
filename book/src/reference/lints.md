@@ -88,6 +88,18 @@ p data-show=js!{ $open } {}
 p style="display: none" data-show=js!{ $open } {}
 ```
 
+### `empty_signal_filter`
+
+`warn` by default: a signal filter that lets nothing through: `include = []` or `exclude = ""`.
+
+```text
+// wrong
+pre data-json-signals=js!{ include = [] } {}
+
+// right
+pre data-json-signals=js!{ include = [$query] } {}
+```
+
 ### `family_splice`
 
 `deny` by default, fixable: a splice of an id family's function or of `id!`, instead of the literal.
