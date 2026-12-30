@@ -1158,6 +1158,19 @@ fn fix_writes_no_unchecked_name() {
     }
 }
 
+/// The bare `html!` inside is Maud's, by the `use` of the file.
+#[test]
+fn a_nested_template_of_maud_is_not_checked() {
+    let inside = "locksley::html! { (html! { p.Foo {} }) (locksley::html! { p.Bar {} }) }";
+    let source = format!("use maud::html;\nfn f() {{ {inside} }}\n");
+    let records = records(&project(&source), &[]);
+    let messages: Vec<_> = records
+        .iter()
+        .map(|record| record["message"].as_str())
+        .collect();
+    assert_eq!(messages, [Some("class name `Bar` cannot be checked")]);
+}
+
 #[test]
 fn fix_goes_on_after_formatting() {
     let source = function("p.\"b\" \"data-bind:foo\"\"data-ignore\" {}");

@@ -9,7 +9,7 @@ use locksley_syntax::{
         NoElement,
     },
     js::{self, JsStmt},
-    parse_str, parse_tokens, print,
+    parse_maud, parse_str, parse_tokens, print,
 };
 use proc_macro2::{Delimiter, Group};
 use quote::quote;
@@ -428,6 +428,57 @@ fn a_class_after_an_attribute_with_modifiers_is_a_tag() {
         attr_names("div data-on:click__once=(e) .card {}"),
         ["data-on:click__once", ".card"]
     );
+}
+
+/// In Maud a `.` always ends the name.
+#[test]
+fn parse_maud_reads_a_class_after_a_data_name() {
+    for (source, expected) in [
+        (
+            "p data-indicator:busy .card {}",
+            [
+                ("data-indicator:busy.card", ""),
+                ("data-indicator:busy", ".card"),
+            ],
+        ),
+        (
+            r#"p data-a__b ."card" {}"#,
+            [("data-a__b.card", ""), ("data-a__b", ".card")],
+        ),
+        (
+            "p data-on:input__debounce.a {}",
+            [
+                ("data-on:input__debounce.a", ""),
+                ("data-on:input__debounce", ".a"),
+            ],
+        ),
+    ] {
+        for (parse, (name, class)) in [parse_str, parse_maud].into_iter().zip(expected) {
+            let parsed = parse(source).expect("lexes");
+            assert_eq!(print(&parsed.template), source);
+            let Some(Markup::Element(element)) = parsed.template.markups.markups.first() else {
+                panic!("no element in {source:?}");
+            };
+            let mut names = element.attrs.iter().map(|attr| match attr {
+                Attribute::Named { name, .. } => name.to_string(),
+                Attribute::Class {
+                    name: HtmlNameOrMarkup::HtmlName(name),
+                    ..
+                } => {
+                    format!(".{name}")
+                }
+                _ => panic!("another attribute in {source:?}"),
+            });
+            assert_eq!(names.next().as_deref(), Some(name), "{source}");
+            assert_eq!(names.next().unwrap_or_default(), class, "{source}");
+        }
+    }
+    // In Maud `.300ms` is a class too, and a class takes no value.
+    let source = "p data-on:input__debounce.300ms=(e) {}";
+    assert!(parse_str(source).expect("lexes").diagnostics.is_empty());
+    assert!(!parse_maud(source).expect("lexes").diagnostics.is_empty());
+    // The next parse reads names as Locksley does.
+    assert!(parse_str(source).expect("lexes").diagnostics.is_empty());
 }
 
 /// The attribute type of the only named attribute of the only element.

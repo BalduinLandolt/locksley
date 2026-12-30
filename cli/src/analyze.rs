@@ -161,13 +161,13 @@ impl Analysis {
         let body = &text[invocation.body()];
         let base = base + invocation.body().start;
         match invocation.kind {
-            Kind::Template => self.template(body, base, scope),
+            Kind::Template => self.template(invocation, body, base, scope),
             Kind::Js => self.js(body, base, scope, anchors),
             Kind::Ids => self.ids(body, base),
         }
     }
 
-    fn template(&mut self, body: &str, base: usize, scope: &Scope) {
+    fn template(&mut self, invocation: &Invocation, body: &str, base: usize, scope: &Scope) {
         let parsed = match parse_str(body) {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -184,8 +184,8 @@ impl Analysis {
                 self.finding(base, finding, &[]);
             }
         }
-        for invocation in find::nested(&parsed.template) {
-            self.invocation(body, base, &invocation, &Scope::default(), &[]);
+        for nested in find::nested(&parsed.template, invocation) {
+            self.invocation(body, base, &nested, &Scope::default(), &[]);
         }
     }
 
