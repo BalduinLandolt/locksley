@@ -844,6 +844,34 @@ fn data_show_without_hidden() {
 }
 
 #[test]
+fn signal_patch_filter_alone() {
+    let name = "signal_patch_filter_alone";
+    fires(
+        name,
+        &[
+            (
+                "p data-on-signal-patch-filter=(f) {}",
+                "data-on-signal-patch-filter=(f)",
+            ),
+            (
+                "div data-on-signal-patch=(a) { p data-on-signal-patch-filter=[f] {} }",
+                "data-on-signal-patch-filter=[f]",
+            ),
+        ],
+    );
+    silent(
+        name,
+        &[
+            "p data-on-signal-patch-filter=(f) data-on-signal-patch__debounce.500ms=(a) {}",
+            r#"p "data-on-signal-patch"=(a) data-on-signal-patch-filter=(f) {}"#,
+            "p data-on-signal-patch=[a] data-on-signal-patch-filter=[f] {}",
+            "p data-on-signal-patch=(a) {}",
+            "pre data-json-signals=(f) {}",
+        ],
+    );
+}
+
+#[test]
 fn inline_handler() {
     let name = "inline_handler";
     fires(

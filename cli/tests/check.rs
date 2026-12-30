@@ -969,6 +969,19 @@ fn fix_keeps_a_word_glued_to_a_string() {
     }
 }
 
+#[test]
+fn signal_patch_filter_alone_is_allowed_at_the_attribute() {
+    let name = "signal_patch_filter_alone";
+    let source = |comment: &str| {
+        function(&format!(
+            "div\n{comment}\ndata-on-signal-patch-filter=js!{{ include = [$q] }} {{}}"
+        ))
+    };
+    assert_eq!(lints(&source("")), [name]);
+    let allow = format!("// locksley: allow({name}) a script adds the handler");
+    assert_eq!(lints(&source(&allow)), [""; 0]);
+}
+
 /// The fix of each fixable lint's example leaves a file that is formatted, clean of the lint
 /// and without a new error.
 #[test]

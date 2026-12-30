@@ -232,6 +232,18 @@ script { "let x = \"" (json(name)) "\";" }
 script { "let x = " (json(name)) ";" }
 ```
 
+### `signal_patch_filter_alone`
+
+`warn` by default: `data-on-signal-patch-filter` on an element without `data-on-signal-patch`.
+
+```text
+// wrong
+div data-on-signal-patch-filter=js!{ include = [$query] } {}
+
+// right
+div data-on-signal-patch=js!{ $page = 1 } data-on-signal-patch-filter=js!{ include = [$query] } {}
+```
+
 ### `spaced_dot_in_name`
 
 `warn` by default: a space before a `.` that is part of a `data-` name (without the feature `datastar`).
