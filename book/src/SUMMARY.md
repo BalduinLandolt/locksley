@@ -27,6 +27,7 @@
 - [js! reference](reference/js.md)
 - [The `strict-values` feature](reference/strict-values.md)
 - [Formatting](reference/formatting.md)
+- [Checking](reference/checking.md)
 - [Crates and features](reference/crates-and-features.md)
 - [Coming from Maud](reference/coming-from-maud.md)
 

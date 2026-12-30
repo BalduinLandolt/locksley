@@ -1,6 +1,7 @@
 # 0003. Literal classes and ids compile to app constants
 
-Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created)
+Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created;
+revised 2026-12-30 by [0021](0021-cli-check.md))
 
 ## Context
 
@@ -21,8 +22,9 @@ proc macro that reads files is fragile (rebuild tracking, paths).
 - Dynamic values keep the splice forms `.(expr)` and `#(expr)`. A quoted name (`."x"`,
   `# "x"`) is the unchecked escape hatch; the space after `#` is needed because Rust
   2024 reserves `#"`.
-- Splicing a constant (`.(class::X)`, `#(id::X)`) and `id="x"`, `class="x"` are errors
-  whose help shows the literal form.
+- `id="x"` and `class="x"` are errors whose help shows the literal form. Splicing a constant
+  (`.(class::X)`, `#(id::X)`) compiles and renders the same; the lint `constant_splice`
+  (`deny` by default) reports it.
 
 ## Consequences
 

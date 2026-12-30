@@ -23,7 +23,8 @@ checks ends up with test-time tables and noisy constant splices
   recovery (rust-analyzer keeps working inside a template with a syntax error), the
   lossless printer and the check pass. The macro, the formatter and the CLI all use it.
 - Agent friendliness is a design goal. Habits from Maud that would pass unchecked
-  (`.(class::X)`, string-literal Datastar values) are errors with the fix. Every error
+  (string-literal ids and Datastar values) are errors with the fix; a habit that renders
+  correctly (`.(class::X)`) is a lint ([0021](0021-cli-check.md)). Every error
   names the problem, the valid options and an example. Checks surface in `cargo check`
   and rust-analyzer, not only in tests. One form per thing; a new check that enforces only
   the preferred form is a lint ([0019](0019-complexity.md), question 2).

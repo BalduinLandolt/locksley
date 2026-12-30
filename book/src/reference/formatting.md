@@ -1,7 +1,7 @@
 # Formatting
 
 ```text
-locksley fmt [--check] [--max-width N] [PATH...]
+locksley fmt [--check] [--max-width N] [--config FILE] [PATH...]
 ```
 
 Formats the body of every brace-delimited `html! { .. }` and `html_lazy! { .. }` (also
@@ -11,9 +11,10 @@ default is `.`). Everything outside those braces stays byte for byte as it is, s
 works alongside rustfmt, which leaves brace macro bodies alone.
 
 - `--check` writes nothing and lists the files that would change.
-- `--max-width N` sets the line width (default 100, as rustfmt).
+- `--max-width N` sets the line width (default: `max_width` in
+  [`locksley.toml`](checking.md#levels), or 100, as rustfmt). `--config FILE` names the file.
 - Exit status: 0 on success, 1 if `--check` found a file that would change, 2 on errors
-  (bad arguments, unreadable files, files with CRLF line endings, templates with syntax
+  (bad arguments or configuration, unreadable files, files with CRLF line endings, templates with syntax
   errors). Problems are printed as `path:line:column: message`.
 - A read-only file is reported, not written; a rewritten file is a new file (hard links
   to it keep the old content).
@@ -26,8 +27,8 @@ The file is lexed with `proc-macro2` (not parsed with `syn`), and every brace-de
 invocation of `html!` or `html_lazy!` is formatted, wherever it is (also inside other
 macro calls such as `vec![html! { .. }]`). The macro path is empty, `locksley::` or
 `::locksley::`; other paths (`maud::html!`) are someone else's macro and are skipped.
-So is a bare `html!` where a `use maud::html` or `use maud::*` in its module or block
-brings in Maud's.
+So is a bare `html!` or `html_lazy!` that a `use` binds to Maud's
+([which macros](checking.md#which-macros)).
 
 Not formatted:
 

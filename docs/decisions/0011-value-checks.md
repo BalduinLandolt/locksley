@@ -91,4 +91,4 @@ and a typical Datastar CSP allows `'unsafe-eval'`.
 - The list of harmless properties is maintained by hand too, but a name it misses is an error
   with a way out. The book lists the properties as well, and a test compares the two.
 - The lints this design leans on (`inline_handler`, `url_from_string`,
-  `quoted_datastar_name`) come with `locksley check`.
+  `quoted_datastar_name`) are lints of `locksley check`.

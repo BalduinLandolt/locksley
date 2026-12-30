@@ -1,6 +1,7 @@
 # CLI: `locksley check`, lints, `list` and `--strict-html`
 
-Status: part a done (2026-12-29); parts b, c and d answered
+Status: part a done (2026-12-29); part b done (2026-12-30), decisions in
+[0021](../decisions/0021-cli-check.md); parts c and d answered
 
 Issues: #3 (part a: compile-time checks and formatter changes), #4 (part b: `locksley
 check` with lint levels), #5 (part c: `locksley list`, `--strict-html`), #6 (part d: the
@@ -213,7 +214,7 @@ needs rustc, which the CLI does not have.
 | `class_alias` | a class or id splice of a local bound in the same function to `class::X`/`id::X` (`let`, or a tuple from `match` arms); a class passed in as a parameter (`table.tbl.(kind)`) is the normal component pattern and is not reported | item syntax | allow | no |
 | `constant_id_new` | `Id::new("literal")` in an id position, id-reference value or `js!` `#(..)`; must not report the same site as `id_from_string` | syntax | warn | no (help: declare it in `ids!`) |
 | `id_from_loop_index` | an id splice inside `@for (idx, ..) in <iter>` where the iterator chain contains `.enumerate()` (any adapters after it) and the pattern is a tuple: its first element's binding, whatever its name, appearing as an identifier token (not a substring) in the splice; an inner loop that rebinds the name shadows it | syntax (heuristic: an alias through `@let` or a helper's own variable hides it) | warn | no |
-| `polling` | `data-on-interval*` whose `js!` calls `@get` (a spliced `(value)` is not looked into) | syntax, `js!` AST | warn | no |
+| `polling` | `data-on-interval*` whose `js!` calls `@get` or `@query` (a spliced `(value)` is not looked into) | syntax, `js!` AST | warn | no |
 | `client_routing` | `href="#"` together with a `data-on:click` on the same element; reads the attribute the way the value checks' URL rules do | syntax | warn | no |
 | `spaced_dot_in_name` | **only without `datastar`**: a `.` inside a `data-` attribute name with whitespace before it (`data-ignore__self .card`): with the feature off it is silently part of the name. With `datastar` it is not linted: the misplaced class on a modifier is already a compile error, and on a signal key (`data-indicator:busy .card` is the signal `busy.card`) or after `__event` it is valid. The formatter keeps the space (4.1), so the evidence survives formatting | syntax with trivia (tools mode only) | warn | no (two readings; help shows both) |
 | `local_signal_deserialized` | a struct deriving `Signals` and `Deserialize` (also `serde::Deserialize`, a second `#[derive]`, or `cfg_attr(.., derive(Deserialize))`) with a field starting with `_` that is not `#[serde(skip)]` or `skip_deserializing` (the server never receives a local signal). A hand-written `impl Deserialize` is out of reach | item syntax | warn | no |
@@ -354,7 +355,7 @@ head order), **drop**.
 | 6 | Ids from loop indexes | keep: `id_from_loop_index`, heuristic | syntax |
 | 7 | `data-show` without an initial hidden style | keep as **allow** (opt-in): `data_show_without_hidden` (Q12). Whether the first render hides it is runtime state the CLI cannot see; elements visible on first render (a dialog patched in already open) are legitimate | syntax (cannot be decided in general) |
 | 8 | `data-nonce` off `<html>` | **compile error** with `datastar` (Q1; Datastar reads only `documentElement`, so there is no valid other place) | syntax |
-| 9 | Polling (`data-on-interval` with `@get`) | keep: `polling`, warn; legitimate polls carry a suppression comment with the reason | syntax, `js!` AST |
+| 9 | Polling (`data-on-interval` with `@get` or `@query`) | keep: `polling`, warn; legitimate polls carry a suppression comment with the reason | syntax, `js!` AST |
 | 10 | Signal count | **drop** (Q12). Per page it needs types (which signal structs a page renders); per struct any threshold is arbitrary. Every signal is a typed field and an unused one is `dead_code` | types |
 | 11 | Long expressions | **drop (moot since `js!`)** (Q12). `js!` has no arithmetic, loops, functions or globals; measured `js!` blocks are short (median under 30 characters, none over 120) | syntax |
 | 12 | Local signals deserialised | keep: `local_signal_deserialized` (the derive cannot see `Deserialize`, so it cannot be a compile error) | item syntax |
@@ -690,6 +691,110 @@ From the complexity sweep (#48) and the discussion of #41.
 
 Formatter change 4.1, which the sweep questioned, was implemented in part a as planned.
 
+## 13. Part b in detail
+
+What the code asks for beyond sections 2 and 9, read against `3792a9c`.
+
+### 13.1 Where things live
+
+- `locksley_syntax::find` (moved from `fmt/src/find.rs`): `find(source)` returns the
+  `Invocation`s of a file (`Template`, `Js`, `Ids`; any delimiter), `nested(&Template)`
+  those inside the Rust fragments of a parsed template. `find` does not look into templates,
+  but into `js!` and `ids!`, because `fmt` formats an `html!` inside a `js!`. The formatter
+  takes the braced templates of `find` only, as today. `Invocation::oversized` holds the
+  size limits (`MAX_DEPTH`, `MAX_TOKENS`), which the formatter re-exports.
+- `Diagnostic` gets `fix: Option<Fix>` (a new public field, so breaking). Fixes are cut from
+  the source, never from the abbreviated help texts. A fix never drops a comment: one that
+  would is left out and the finding keeps its help. A replacement that ends in a name gets a
+  space before a directly following `#`, quote or letter (`div."panel"#(x)` would become the
+  reserved prefix `panel#`), and a moved item always has a space in front of it.
+- `locksley_syntax::lint`: `REGISTRY` (name, default level, summary, wrong and right form),
+  `Level`, `Finding { lint, diagnostic, anchors }`, `Scope`, `Suppressions`, and the entry
+  points `lint` (template), `lint_js` (standalone `js!`), `lint_ids` (`id_family_overlap`).
+- `Scope` is what the function around a template says about names: a string (`&str` or
+  `String` parameter or local), a float, a `class`/`id` constant, or something else, which
+  shadows. The CLI fills it with a `syn` visitor; `@let`, `@for`, `@match` and `@if let`
+  extend it in the template. `id_from_string`, `url_from_string`, `class_alias` and the
+  float case of `script_style_splice` read it. A template nested in another one gets an
+  empty scope: a miss, never a false report.
+- `locksley-cli`: `config.rs` (`locksley.toml`), `check.rs` (one file: find, parse, check,
+  lint, levels, suppressions), `items.rs` (`syn`: scopes and `local_signal_deserialized`),
+  `report.rs` (text and JSON), `fix.rs`, `files.rs` (collecting and atomic writes, from
+  `main.rs`), `fmt.rs`.
+
+### 13.2 Commits
+
+Each builds and passes `just check-all`.
+
+1. `refactor(syntax): move the template finder from fmt to syntax`. Done when: the
+   finder's tests cover `js!`, `ids!`, the delimiters and nested invocations; the formatter
+   corpus is unchanged.
+2. `feat(syntax): lints with a registry and suppression comments`: the module with every
+   lint but the canonical-form ones. Done when: `syntax/tests/lint.rs` has a firing and a
+   non-firing case per lint and per suppression rule, and a test runs each registry entry's
+   wrong form (fires) and right form (does not).
+3. `feat(syntax)!: make the canonical-form errors lints` (closes #41): the four lints, the
+   `check` rules and their five trybuild cases removed, render tests for the spellings that
+   now compile, the book rows (as "convention" naming the lint: `sync.rs` knows no third
+   mark before part d), and the forgotten-bracket help without the rebuilt list (Q18).
+   `family_text` and `hole_text` stay in `check`, which uses them for the errors on families.
+   Done when: the spellings render what their literal form renders, and each fix yields the
+   literal form.
+4. `feat(syntax)!: a fix for misplaced ids and classes`: the head-order `Fix`. Done when:
+   `macros` tests show the expansion of the fixed element is the one of the original without
+   its error; a comment moves with the item after it, one at the end of an item's line with
+   that item.
+5. `feat(cli): locksley check with locksley.toml and lint levels`: text and JSON output, item
+   lints, levels, suppressions, `max_width` for `fmt`. Done when: `cli/tests/check.rs`
+   covers what section 9b lists except `--fix`.
+6. `feat(cli): locksley check --fix`. Done when: a fixed file is `fmt --check` clean,
+   re-parses and has no new `check` error; a run that reports no waiting fix is followed by
+   one that changes nothing; the output says that a fixed name needs its constant and that
+   overlapping fixes wait. `fmt` leaves nested templates, `html!(..)` and tab-indented
+   templates alone, so a fix there keeps its plain spacing; a file it refuses (`\r`, a byte
+   order mark) is not fixed, and the output says so. `locksley check -D warnings` is run
+   on an existing app and each finding explained in the log.
+
+A file that lexes but that `syn` cannot parse is checked without scopes and item lints.
+
+Cleanup: decision records (0003, 0004, 0005, 0009 and a new one for the CLI), book (`reference/coming-from-maud.md`, `classes-and-ids.md`,
+`crates-and-features.md`, `formatting.md`; a short section on `locksley check`, the lint
+reference being part d), ARCHITECTURE.md, AGENTS.md, READMEs, ROADMAP.md.
+
+### 13.3 Calls
+
+- **Q26. A quoted Datastar name with a string value** (`"data-on:click"="save()"`): not
+  reported. Q22 is the later decision and the unquoted form with a string is a compile
+  error, so 2.6's "help only" for string values does not apply.
+- **Q27. What a suppression covers**: findings of the thing that starts right after the
+  comment: an element's whole head (also when it wraps), one attribute, a splice in a
+  `script`, a struct or its field, an `ids!` entry, a statement in a `js!`, or the Rust
+  statement with a standalone `js!`. Not the
+  element's children, also when they stand on the same line: a new finding inside must not
+  be hidden, and formatting must not change what is covered. One mechanism, by source
+  position, for templates and items (2.4 had two).
+- **Q28. An `allow` without a reason does not suppress**: the reason is required (Q4), and a
+  deny-level finding must not become one warning.
+- **Q29. `-D warnings` is applied last**: a lint at `allow` stays off, one at `warn`
+  becomes a denial wherever the flag stands, as in rustc.
+- **Q30. Nested templates** (`(html! { .. })` in a template) are checked, since the macro
+  checks them, although `fmt` leaves them alone.
+- **Q31. Without `datastar`, standalone `js!` is not looked at**: the macro does not exist
+  then, and another crate's `js!` is likely.
+- **Q32. `constant_splice` has a fix only where it is certain**: for a bare `id::X` or
+  `class::X` (`crate::admin::id::X` may be another module than the one in scope), and for
+  `id=(..)` and `class=(..)` only without a named attribute before it and without another id
+  or class, where the literal form would be misplaced or render something else. Otherwise the
+  help shows the literal.
+- **Q33. `Trusted(format!(..))` is reported** by `script_style_splice` although it is a
+  macro call: the book names it as the mistake.
+- **Q34. `strict_html`** is an unknown key until part c adds it: accepting a key that does
+  nothing would be worse than the error, and part c comes before a release documents it.
+- **Q35. A renamed lint's successor** (2.2) has no mechanism yet: no lint was renamed. An
+  unknown name gets "did you mean".
+- **Q36. `id!` in Rust code** is not checked by the CLI: 2.1 names templates, `js!` and
+  `ids!`.
+
 ## Decision log
 
 Decisions made during implementation, one line each with the reason. **(visible)** marks
@@ -751,3 +856,153 @@ The overflow (4.2):
 Not done, and left to part d as planned: the mark **lint** in the book. `spaced_dot_in_name`
 does not exist yet, so the "Formatting" chapter gives the reason for the kept space without
 naming a lint.
+
+### Part b (#4, #41)
+
+Status: done; the user accepted the log on 2026-12-30.
+
+Complexity ([0019](../decisions/0019-complexity.md)), the questions answered with "yes":
+
+- **B1.** **(visible)** 1, a second spelling: `.(class::X)`, `#(id::book__(x))`, `for=(#a)` and
+  `for=#(x)` compile (#41), since rejecting them is a matter of style (0002, question 2 of
+  0019). The lints keep one form.
+- **B2.** **(visible)** 3, settings of Locksley's own: `locksley.toml` and lint levels. Projects differ
+  on which findings they accept (Q16, Q24), and flags alone would have to be repeated in the
+  editor, in CI and by hand. No additional test, doctest or clippy run.
+- **B3.** **(visible)** 4, a fact in two places: `datastar` in `locksley.toml` repeats the cargo
+  feature. The CLI reads files, not the crate graph (features can come from any crate in a
+  workspace). Only the output shows a difference: Datastar names go unchecked, or plain
+  `data-*` names are errors.
+- **B4.** **(visible)** 6, heuristics and an escape hatch: `class_alias`, `id_from_string`,
+  `id_from_loop_index`, `url_from_string` and `id_family_overlap` guess from the source, so
+  they are lints at `allow` or `warn`, and a comment with a reason suppresses one.
+- **B5.** **(visible)** 7, something new to know: the canonical spellings of #41 are enforced only by
+  `locksley check`, which a project has to run in CI.
+
+On the merged branch `check.rs` has 1817 lines (2105 on `main`) and `compile_fail/` 56
+cases (61).
+
+Commit 2 (lints):
+
+- **B6.** `Finding` is a type of its own with byte ranges, not a `Diagnostic`: suppressions, output
+  and fixes work on source positions, which tokens in the macro do not have.
+- **B7.** `id_family_overlap` lives in `syntax` with the other lints, not in the CLI.
+- **B8.** **(visible)** A name bound by a pattern in a match arm or `if let` hides the outer one, so
+  parse-and-shadow code (`Ok(id) => id`) is never reported as a string.
+- **B9.** **(visible)** `id_from_loop_index` looks at element ids only. It accepts only adapters
+  after `.enumerate()` that keep the items (`skip`, `rev`, ..), not any adapter (2.5): after
+  `map` or `zip` the first element is something else. Expressions that bind names of their
+  own (closures, `match`) are not looked at, nor is `ids[i]`, which can be the key.
+- **B10.** **(visible)** `id_from_string` also covers `id=(..)`.
+- **B11.** **(visible)** `url_from_string` reports what *starts* with a string: a route with
+  `"#reviews"` or `"?page="` after it is typed. Fragments, queries, `http(s):`, `mailto:` and
+  `tel:` are not pages of the app and are not reported.
+- **B12.** **(visible)** `script_style_splice` reports `Trusted` around `format!`, a field, or
+  something made of them; a local or a function call may hold the app's own code.
+- **B13.** **(visible)** In `script type="text/template"` only `Trusted`, nested scripts and
+  split tags are reported: the content is HTML, and the book recommends `html!` there.
+- **B14.** **(visible)** A comment before an `if` in `js!` covers its condition, not its blocks, like
+  an element and its children.
+- **B15.** Accepted nits: `quoted_datastar_name` re-parses the head per quoted name (300 of them on
+  one element take half a second); a suppression after a block comment on the same line has
+  no effect.
+- **B16.** Accepted nit: a comment before `@if` or before the pattern of a match arm covers nothing
+  (Q27), without a hint. The book section says where the comment goes.
+
+Commit 3 (canonical forms):
+
+- **B17.** **(visible)** Splices of constants and families, lists of one and `attr=#(x)` compile.
+- **B18.** **(visible)** The forgotten bracket's help shows `attr=(#first #second)`, also where the same
+  id is written twice (it used to be left out there, since the rebuilt list was invalid).
+- **B19.** **(visible)** A constant whose literal rustc does not lex (`class::X_2E`) is not reported.
+- **B20.** `constant_splice` and `family_splice` do not look into `js!`: the check never did, and
+  2.5 does not name it.
+- **B21.** `id=(id::book__(x))` is reported like `id=(id::X)`: 2.5 names only the constant.
+- **B22.** **(visible)** `(#a #(id::A))` compiles: the check does not read constants back. The lint
+  says that the list names `#a` twice and offers no fix.
+- **B23.** Q32 narrowed: a class does not stand in the way of an `id=(id::X)` fix, nor an id in that
+  of a class.
+- **B24.** On one value there is one finding: the literal's lint comes before `id_list_of_one` and
+  `spliced_id_reference`, whose fix would only lead to it.
+- **B25.** The renders of these spellings are pinned in `locksley/tests/id_lists.rs`.
+
+Commit 4 (head order):
+
+- **B26.** `check` gets the source text for the fix from the lossless printer instead of a new
+  parameter: only the CLI needs it, and only where there is an error to fix.
+- **B27.** **(visible)** A comment at the end of an item's line moves with that item, any other with
+  the item after it; comments before the body stay there.
+
+Commit 5 (`locksley check`):
+
+- **B28.** **(visible)** `fmt` reads `locksley.toml` and takes `--config FILE` too, so a broken file
+  stops both commands.
+- **B29.** **(visible)** Wrong arguments print the message and a pointer to `--help`, not the whole
+  usage, which buried the message.
+- **B30.** **(visible)** Without findings `check` prints nothing, as `fmt` does.
+- **B31.** **(visible)** `check --help` lists every lint with its default level.
+- **B32.** **(visible)** `local_signal_deserialized` is silent where serde reads the request anyway:
+  an `Option` field, `#[serde(default)]` on the field or the struct, and `from` or `try_from`
+  on the struct (2.5 names only `skip` and `skip_deserializing`).
+- **B33.** **(visible)** A comment before a Rust statement covers a `js!` in it, but not a template in
+  it (Q27): a template is many things.
+- **B34.** **(visible)** A macro body too large to parse is an error, so that nothing passes unseen.
+- **B35.** Names in scope are only known for macro calls that `syn` sees. A template inside another
+  macro (`vec![html! { .. }]`) or another template is linted without them, since the outer
+  macro can bind names.
+- **B36.** `cli/src/main.rs` is split into modules; the finder's stack size and the lexer's error text
+  have one home each (`find::STACK_SIZE`, `FileError::lex`).
+- **B37.** Accepted: a comment before a statement does not reach a `js!` inside another macro
+  (`vec![js!{ .. }]`) or a `@let`; there it stands in the `js!`.
+- **B38.** Accepted: about 100,000 prefix operators in a row (`!!!..`) overflow the stack in `syn` and
+  end the run.
+
+Commit 6 (`--fix`):
+
+- **B39.** **(visible)** Overlapping fixes do not wait for the next run (2.6): `--fix` goes on in
+  rounds until none is left, compile errors first. A round that would add a compile error
+  is not applied, and the findings that stay say so.
+- **B40.** **(visible)** Only findings that are reported are fixed: neither a lint at `allow` nor a
+  suppressed finding.
+- **B41.** **(visible)** What was fixed goes to stderr, so that stdout stays the findings that remain
+  (and JSON).
+- **B42.** **(visible)** A file with `\r` or a byte order mark that has something to fix ends with exit
+  status 2, as in `fmt`.
+- **B43.** **(visible)** Accepted: the fix of `id=(id::X) class=(class::C)` changes the order of the
+  rendered attributes (`class` before `id`), which a snapshot test of an app can show.
+- **B44.** Only the templates that a fix changed are formatted (`locksley_fmt::format_changed`).
+
+Final review:
+
+- **B45.** **(visible)** A bare `html!` or `html_lazy!` that a `use` binds to Maud's
+  (`use maud::html`, `maud::*`) is not Locksley's, for `check` and for `fmt`: an app that
+  converts step by step got false errors, and `--fix` would have edited Maud templates. Each
+  of the two names is looked up on its own. Scopes follow Rust: a macro imported by name goes
+  before `*`, and a module sees the code around it only through `super`. Where a `#[cfg(..)]`
+  decides which macro it is, the template counts as Locksley's.
+- **B46.** Accepted: Maud's macro is not recognised when its `use` is in another file or
+  does not name `maud` (a re-export, `#[macro_use]`, a renamed crate, `use crate::html`),
+  when the `use` that brings it in is behind a `#[cfg(..)]` or written in a rare way
+  (`r#maud`, `self::super`), when `super` stands in a function or goes over two modules,
+  next to another import of the same name, or nested in a template of Locksley's; `check`
+  then reports it and `--fix` edits it. The other way round, `use locksley as maud` hides
+  Locksley's templates.
+- **B47.** Accepted: a suppression comment in a place where nothing starts after it (behind an
+  element, or as `/* .. */`), or before one option of a backend action, has no effect and no message; the finding stays visible.
+- **B48.** Accepted: the search for suppression comments takes quadratic time on a single
+  extremely long comment line.
+- **B49.** **(visible)** A constant or family of another module (`#(crate::admin::id::PANEL)`,
+  `.(theme::class::X)`) is not reported: `#panel` always means the `id` module in scope, so
+  there is no literal to write (orchestrator's call; it replaces the part of Q32 about longer
+  paths). Only `id::X` and `class::X` are, by `constant_splice`, `family_splice`,
+  `constant_in_class_splice` and `class_alias`.
+
+Acceptance: `locksley check --datastar -D warnings` on an existing app (more than 200
+templates) takes half a second in a debug build, reports no compile error and two findings,
+both right, and `--fix` changes nothing:
+
+- `id_family_overlap`: a family with a `&'static str` part can render the ids of a family
+  that has a word in its place (`row-(&'static str)-(i64)` and `row-link-(i64)`). It is true
+  only if the app passes that word; another word or a suppression ends it.
+- `script_style_splice`: already escaped `Html` as the content of a `script`. `Trusted(..)`
+  says the same and is what the element takes.

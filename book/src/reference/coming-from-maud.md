@@ -56,9 +56,9 @@ feature `datastar`.
 | `p title="Note" .lead` | `p.lead title="Note"` | **enforced**: "`.lead` comes after the attribute `title`" (`compile_fail/order-class-after-attribute.rs`) |
 | `br /` | `br;` | **enforced**: "void elements must use `;`, not `/`" (`compile_fail/void-element-slash.rs`) |
 | `if late { .. }` | `@if late { p { "Delayed" } }` | **enforced**: "found keyword `if`" (`compile_fail/keyword-without-at.rs`) |
-| `div.(if open { class::OPEN } else { class::CLOSED })` | `div.open[open].closed[!open]` | convention (only a bare constant path is caught) |
-| `p #(Id::new("legacy"))` | `p #legacy` | convention (a constant id belongs in `ids!`) |
-| `p #(format!("book-{id}"))` | `p #book-(id)` | convention (a planned lint); an error under `strict-values` |
+| `div.(if open { class::OPEN } else { class::CLOSED })` | `div.open[open].closed[!open]` | convention (lint `constant_in_class_splice`) |
+| `p #(Id::new("legacy"))` | `p #legacy` | convention (a constant id belongs in `ids!`; lint `constant_id_new`) |
+| `p #(format!("book-{id}"))` | `p #book-(id)` | convention (lint `id_from_string`); an error under `strict-values` |
 | `p #(id::book__(id))` | `p #book-(id)` | convention (compiles and renders the same; `locksley check` denies it: `family_splice`) |
 
 ## Attribute values
@@ -68,9 +68,9 @@ feature `datastar`.
 | `p title=(markup)` with an `Html` or another markup value | `p title=(text)` | **enforced**: "attribute values are text" (`compile_fail/attr-markup-value.rs`) |
 | `p #(markup)` with an `Html` or another markup value | `p #(row_id)` | **enforced**: "attribute values are text" (`compile_fail_permissive/attr-markup-element-id.rs`) |
 | `button onclick=(handler)` | `button data-on:click=(save)` | **enforced**: "event handler attributes take only a literal" (`compile_fail/attr-event-handler-splice.rs`) |
-| `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; a planned lint `inline_handler`) |
+| `button onclick="history.back()"` | `button data-on:click=(save)` | convention (compiles; lint `inline_handler`) |
 | `a href="javascript:void(0)"` | `a href="/books"` | **enforced**: "takes a URL with the scheme" (`compile_fail/url-literal-scheme.rs`) |
-| `a href=(user_string)` | `a href=(page)` with a typed route | convention (checked when rendered: a rejected scheme renders `about:invalid#locksley`; a planned lint `url_from_string`); an error under `strict-values` |
+| `a href=(user_string)` | `a href=(page)` with a typed route | convention (checked when rendered: a rejected scheme renders `about:invalid#locksley`; lint `url_from_string`); an error under `strict-values` |
 | `animate attributeName="href" values=(url)` | `animate attributeName="href" values="/a;/b"` | **enforced**: "would animate `href` to an unchecked URL" (`compile_fail/attr-animated-url-splice.rs`) |
 | `iframe srcdoc="<p>Hi</p>"` | `iframe srcdoc=(html! { p { "Hi" } })` | convention (compiles; unlike Maud, `srcdoc` renders like an element body, so a string or literal is text and the frame shows `<p>Hi</p>`) |
 | `p "x onclick"="y"` | `p "data-theme"=(theme)` | **enforced**: "is not an attribute name" (`compile_fail/attr-name-quoted-invalid.rs`) |
@@ -84,7 +84,7 @@ feature `datastar`.
 | `style { (css_string) }` | `style { (Trusted(CSS)) }` | **enforced**: "JavaScript or CSS you vouch for" (`compile_fail/raw-text-values.rs`) |
 | `script { "let x = '</script>';" }` | `script { r"let x = '<\/script>';" }` | **enforced**: "`</script` can end the element" (`compile_fail/raw-text-literals.rs`) |
 | `script src="/app.js";` | `script src="/app.js" {}` | **enforced**: "has no end tag" (`compile_fail/raw-text-unclosed.rs`) |
-| `script { "let x = \"" (json(name)) "\";" }` | `script { "let x = " (json(name)) ";" }` | convention (compiles, and the value runs as code: `json` brings its own quotes; a planned lint) |
+| `script { "let x = \"" (json(name)) "\";" }` | `script { "let x = " (json(name)) ";" }` | convention (compiles, and the value runs as code: `json` brings its own quotes; lint `script_style_splice`) |
 
 ## Id references
 

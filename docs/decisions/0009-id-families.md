@@ -1,7 +1,8 @@
 # 0009. Id families
 
 Status: accepted (2026-12-20; recorded 2026-12-20, when the repository was created;
-revised 2026-12-20 by [0011](0011-value-checks.md))
+revised 2026-12-20 by [0011](0011-value-checks.md) and 2026-12-30 by
+[0021](0021-cli-check.md))
 
 ## Context
 
@@ -26,7 +27,8 @@ and id references target them.
 - `#(expr)` stays permissive (strings compile, escaped; markup does not, 0011), per 0002. The `strict-values`
   feature makes it, the block form `#{ .. }` and `js!`'s `#(expr)` take only an `Id`.
 - No compile-time overlap error between families: overlap is a lint
-  (`id_family_overlap`), and so is a string id (`id_from_string`).
+  (`id_family_overlap`), and so are a string id (`id_from_string`) and a splice of a family's
+  function (`#(id::book__(x))`, `family_splice`).
 
 ## Consequences
 

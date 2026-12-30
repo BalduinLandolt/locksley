@@ -281,7 +281,8 @@ let markup = html! { script { "greet(\"" (name) "\");" } };
 
 ### What the compiler does not catch
 
-These compile and are probably mistakes:
+These compile and are probably mistakes. The lint `script_style_splice` of
+[`locksley check`](checking.md) reports most of them:
 
 - **Quotes around `json`:** `"let x = \"" (json(name)) "\";"` ends the string at once, and
   the value runs as code. In a template literal (backticks) a `${..}` in the value runs.

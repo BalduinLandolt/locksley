@@ -1,7 +1,8 @@
 # 0004. Id-reference attributes take ids
 
 Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created;
-revised 2026-12-20 by [0011](0011-value-checks.md))
+revised 2026-12-20 by [0011](0011-value-checks.md) and 2026-12-30 by
+[0021](0021-cli-check.md))
 
 ## Context
 
@@ -20,12 +21,13 @@ silently.
   parentheses, `(#a #b # "c" #(x))`, or an `IdRefList` value (`[Id; N]`, `&[Id]`,
   `Vec<Id>`; an empty one omits the attribute).
 - `attr=#x` is always exactly one id. A `(..)` whose first token is `#` is a list, any
-  other is a splice. A list of one is an error.
+  other is a splice. A list of one and `attr=#(x)` render like `attr=#a` and `attr=(x)`;
+  the lints `id_list_of_one` and `spliced_id_reference` (`deny` by default) report them.
 - Both attribute tables live only in `locksley_syntax::names`.
 
 ## Consequences
 
 - A forgotten list bracket (`aria-labelledby=#a #b`) cannot silently turn `#b` into the
-  element's id; with 0005 it is an ordering error whose help shows the list.
+  element's id; with 0005 it is an ordering error whose help shows the list form.
 - The parser accepts the list form on any attribute; `check` rejects it where it does
   not belong, so the formatter handles both.
