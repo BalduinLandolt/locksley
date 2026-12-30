@@ -382,7 +382,7 @@ impl Collector {
             Macro::Template => match parse_str(body) {
                 Ok(parsed) => {
                     self.template(&parsed.template, base);
-                    for nested in find::nested(&parsed.template) {
+                    for nested in find::nested(&parsed.template, invocation) {
                         self.invocation(body, base, &nested);
                     }
                     !parsed.diagnostics.is_empty()

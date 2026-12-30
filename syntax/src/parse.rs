@@ -115,6 +115,8 @@ thread_local! {
     /// Whether [`rust_code`] looks for leftover tokens: only in the second parse of
     /// [`parse_recovering`].
     static FIND_LEFTOVERS: Cell<bool> = const { Cell::new(false) };
+    /// Whether [`as_maud`] is running.
+    static AS_MAUD: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Parses all of `tokens` as a `T` that recovers from errors.
@@ -150,6 +152,20 @@ pub(crate) fn parse_recovering<T: DiagnosticParse>(
     FIND_LEFTOVERS.set(true);
     let _reset = Reset;
     parse(tokens)
+}
+
+/// Runs `parse` with names read as Maud does: a `.` never continues a `data-` name.
+pub(crate) fn as_maud<T>(parse: impl FnOnce() -> T) -> T {
+    /// Clears the flag also when the parse panics.
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            AS_MAUD.set(false);
+        }
+    }
+    AS_MAUD.set(true);
+    let _reset = Reset;
+    parse()
 }
 
 /// Parses Rust code with a parser of `syn`. In the second parse of [`parse_recovering`],
@@ -846,6 +862,8 @@ fn id_hole(input: ParseStream) -> syn::Result<IdHole> {
 /// containing `__`: a modifier's first tag, `data-bind:tags__prop."selected-tags"`. Later it is
 /// a (misplaced) quoted class; glued to an integer tag, `25."x"` would lex as a float. The
 /// fragment may be an integer with a suffix: the `2__prop` of `data-bind:item-2__prop."x"`.
+///
+/// Maud has no such rule: under [`as_maud`] a `.` always ends the name.
 fn html_name(
     input: ParseStream,
     diagnostics: &mut Vec<Diagnostic>,
@@ -854,6 +872,7 @@ fn html_name(
     let mut name = Punctuated::new();
     // Whether a `.` continues the name (a `data-` name after a `:` or a `__`).
     let mut modifiers = false;
+    let attribute = attribute && !AS_MAUD.get();
 
     loop {
         let fragment: HtmlNameFragment = input.diagnostic_parse(diagnostics)?;

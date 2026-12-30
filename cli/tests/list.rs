@@ -528,6 +528,14 @@ fn positions_after_a_byte_order_mark() {
     assert_eq!(columns, [27, 39]);
 }
 
+/// The bare `html!` inside is Maud's, by the `use` of the file.
+#[test]
+fn a_nested_template_of_maud_is_left_out() {
+    let inside = "locksley::html! { p.a { (html! { p.b {} }) (locksley::html! { p.c {} }) } }";
+    let source = format!("use maud::html;\nfn f() {{ {inside} }}\n");
+    assert_eq!(uses("classes", &source), owned(&[("a", 1), ("c", 1)]));
+}
+
 #[test]
 fn templates_of_maud_are_left_out() {
     let source = "use maud::html; fn f() -> Markup { html! { p.a {} } }";

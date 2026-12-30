@@ -143,3 +143,13 @@ pub fn parse_str(source: &str) -> Result<Parsed, LexError> {
 
     Ok(parsed)
 }
+
+/// Like [`parse_str`], for a template written for Maud: a `.` always ends an attribute name, so
+/// in `data-indicator:busy .card` the `.card` is a class, not a part of the name.
+///
+/// # Errors
+///
+/// `source` does not lex as Rust.
+pub fn parse_maud(source: &str) -> Result<Parsed, LexError> {
+    parse::as_maud(|| parse_str(source))
+}
