@@ -707,23 +707,21 @@ fn fix_keeps_a_word_glued_to_a_string() {
     }
 }
 
-/// Every fix of the registry's examples leaves a file that is formatted, clean of the lint
+/// The fix of each fixable lint's example leaves a file that is formatted, clean of the lint
 /// and without a new error.
 #[test]
 fn fix_of_every_lint() {
-    let mut fixed_lints = 0;
-    for lint in locksley_syntax::lint::REGISTRY {
+    let fixable = locksley_syntax::lint::REGISTRY
+        .iter()
+        .filter(|lint| lint.fixable);
+    for lint in fixable {
         let wrong = lint.example.wrong;
         let source = function(wrong);
         let allow_level = ["--datastar", "-W", lint.name];
         let before = records(&project(&source), &allow_level);
-        let Some(record) = before.iter().find(|record| record["lint"] == lint.name) else {
-            continue;
-        };
-        if record.get("fix").is_none() {
-            continue;
-        }
-        fixed_lints += 1;
+        let record = before.iter().find(|record| record["lint"] == lint.name);
+        let record = record.unwrap_or_else(|| panic!("{} is silent", lint.name));
+        assert!(record.get("fix").is_some(), "{}", lint.name);
         let (_, fixed, _, _) = fix(&source, &allow_level);
         let dir = project(&fixed);
         let after = records(&dir, &allow_level);
@@ -738,5 +736,4 @@ fn fix_of_every_lint() {
         let formatted = locksley(dir.path(), &["fmt", "--check"]);
         assert_eq!(formatted.status.code(), Some(0), "{fixed}");
     }
-    assert!(fixed_lints >= 5, "{fixed_lints}");
 }
