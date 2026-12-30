@@ -33,8 +33,8 @@ use crate::{
     datastar::{
         AttributeSpec, AttributeTable, KeyCase, KeyKind, KeyRule, Lookup, ModifierParts,
         ModifierRole, ModifierSpec, NameParts, Part, PropertyNames, TagRule, ValueKind, ValueRule,
-        did_you_mean, find, has_unsafe_key, is_time, lookup, property_name, sets_attribute,
-        split_name, unsafe_key,
+        convert_kebab, did_you_mean, find, has_unsafe_key, is_time, lookup, property_name,
+        sets_attribute, split_name, unsafe_key,
     },
     diagnostic::Diagnostic,
     names::{self, has_quoted_fragment},
@@ -1236,28 +1236,6 @@ pub(super) fn id_ref_help(table: &AttributeTable, name: &HtmlName) -> String {
     }
 }
 
-/// `my-key` -> `myKey` (camel) or `MyKey` (pascal), as the bundle's conversions do.
-/// Like the bundle's `/-[a-z]/` replacement, only a `-` followed by a lowercase letter
-/// is converted; other `-` stay.
-fn convert(kebab: &str, pascal: bool) -> String {
-    let mut out = String::new();
-    let mut chars = kebab.chars().peekable();
-    let mut first = true;
-    while let Some(c) = chars.next() {
-        if c == '-' && chars.peek().is_some_and(char::is_ascii_lowercase) {
-            if let Some(next) = chars.next() {
-                out.push(next.to_ascii_uppercase());
-            }
-        } else if first && pascal {
-            out.push(c.to_ascii_uppercase());
-        } else {
-            out.push(c);
-        }
-        first = false;
-    }
-    out
-}
-
 /// The help for an uppercase name `text` (`lower` is it in lower case). Modifier names
 /// and tags are lowercased, except that a `__prop` tag is written in kebab-case (the
 /// bundle converts it to camelCase: `__prop.value-as-number`). An uppercase key depends
@@ -1412,7 +1390,7 @@ fn uppercase_help(table: &AttributeTable, name_text: &NameText, lower: &str) -> 
         };
         return gate(table, helps, fallback);
     }
-    let converted = convert(&kebab, pascal);
+    let converted = convert_kebab(&kebab, pascal);
     let case_name = if pascal { "PascalCase" } else { "camelCase" };
     let with_case = case.map(|(case_spec, case_tags)| {
         let tag = if pascal {

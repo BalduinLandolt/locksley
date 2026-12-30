@@ -7,6 +7,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use locksley_fmt::FileError;
+
 /// The Rust files under `paths`, each once (a file can be named twice, or reached through a
 /// symlink), and whether something could not be read (reported on stderr).
 pub(crate) fn rust_files(paths: &[PathBuf]) -> (Vec<PathBuf>, bool) {
@@ -81,6 +83,17 @@ fn collect(path: &Path, explicit: bool, files: &mut Vec<PathBuf>, errors: &mut b
 fn report_io(path: &Path, error: &io::Error, errors: &mut bool) {
     eprintln!("{}: {error}", path.display());
     *errors = true;
+}
+
+pub(crate) fn print_file_error(path: &Path, error: &FileError) {
+    match error {
+        FileError::Lex {
+            line: Some(line),
+            column: Some(column),
+            ..
+        } => eprintln!("{}:{line}:{column}: {error}", path.display()),
+        _ => eprintln!("{}: {error}", path.display()),
+    }
 }
 
 /// Writes `contents` to a new temporary file (unpredictable name, created exclusively)

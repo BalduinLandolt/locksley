@@ -19,7 +19,7 @@ use crate::{
     args::{Arg, Args, or_current_directory},
     argument_error,
     config::{Config, lint_name},
-    files::{rust_files, write_atomically},
+    files::{print_file_error, rust_files, write_atomically},
     fix::{Fixed, fix},
     print_help,
     report::{Format, Reporter},
@@ -124,13 +124,7 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<CheckArgs>, String> {
             "--fix" => fix = true,
             "--datastar" => datastar = Some(true),
             "--no-datastar" => datastar = Some(false),
-            "--format" => {
-                format = match args.text(&name)?.as_str() {
-                    "text" => Format::Text,
-                    "json" => Format::Json,
-                    other => return Err(format!("--format is text or json, not `{other}`")),
-                }
-            }
+            "--format" => format = Format::parse(&args.text(&name)?)?,
             "-W" | "-A" | "-D" => {
                 let level = match name.as_str() {
                     "-W" => Level::Warn,
@@ -200,14 +194,7 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
             Ok(found) => found,
             Err(error) => {
                 failed = true;
-                match &error {
-                    FileError::Lex {
-                        line: Some(line),
-                        column: Some(column),
-                        ..
-                    } => eprintln!("{}:{line}:{column}: {error}", path.display()),
-                    _ => eprintln!("{}: {error}", path.display()),
-                }
+                print_file_error(&path, &error);
                 continue;
             }
         };

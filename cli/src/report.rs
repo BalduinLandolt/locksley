@@ -20,6 +20,16 @@ pub(crate) enum Format {
     Json,
 }
 
+impl Format {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "text" => Ok(Self::Text),
+            "json" => Ok(Self::Json),
+            other => Err(format!("--format is text or json, not `{other}`")),
+        }
+    }
+}
+
 /// Writes findings to stdout and counts them.
 pub(crate) struct Reporter {
     format: Format,
@@ -171,13 +181,13 @@ impl Reporter {
     }
 }
 
-struct Lines<'s> {
+pub(crate) struct Lines<'s> {
     source: &'s str,
     starts: Vec<usize>,
 }
 
 impl<'s> Lines<'s> {
-    fn new(source: &'s str) -> Self {
+    pub(crate) fn new(source: &'s str) -> Self {
         let newlines = source.match_indices('\n').map(|(index, _)| index + 1);
         Self {
             source,
@@ -186,7 +196,7 @@ impl<'s> Lines<'s> {
     }
 
     /// The 1-based line and column (in chars) of a byte offset.
-    fn position(&self, offset: usize) -> (usize, usize) {
+    pub(crate) fn position(&self, offset: usize) -> (usize, usize) {
         let line = self.starts.partition_point(|start| *start <= offset);
         let start = self.starts[line - 1];
         let before = self.source.get(start..offset).unwrap_or_default();

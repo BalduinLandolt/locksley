@@ -27,38 +27,70 @@ pub(crate) struct Found {
     pub(crate) fix: Option<Fix>,
 }
 
-/// Analyses the text of a file, in source order.
-///
-/// The work runs on its own thread with a large stack, which also drops `proc-macro2`'s
-/// source map when it ends.
-pub(crate) fn analyze(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileError> {
+/// Runs `work` on a file's text on a thread of its own with a large stack, which also drops
+/// `proc-macro2`'s source map when it ends.
+pub(crate) fn on_large_stack<T: Send>(
+    work: impl FnOnce() -> Result<T, FileError> + Send,
+) -> Result<T, FileError> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
-            .name("locksley-check".into())
+            .name("locksley-file".into())
             .stack_size(STACK_SIZE)
-            .spawn_scoped(scope, || analyze_here(source, options))
+            .spawn_scoped(scope, work)
             .map_err(|error| FileError::Internal(format!("cannot start a thread: {error}")))?
             .join()
-            .map_err(|_| FileError::Internal("the check panicked".into()))?
+            .map_err(|_| FileError::Internal("reading the file panicked".into()))?
     })
 }
 
+pub(crate) struct Lexed<'s> {
+    /// The source without a byte order mark, which the lexer leaves out of its offsets.
+    pub(crate) text: &'s str,
+    /// The length of the byte order mark.
+    pub(crate) mark: usize,
+    pub(crate) tokens: TokenStream,
+    pub(crate) invocations: Vec<Invocation>,
+    /// `None` for a file that `syn` cannot parse, or that is too deep for it.
+    pub(crate) items: Option<Items>,
+}
+
+impl<'s> Lexed<'s> {
+    /// Call it [`on_large_stack`].
+    pub(crate) fn new(source: &'s str) -> Result<Self, FileError> {
+        let text = source.strip_prefix('\u{feff}').unwrap_or(source);
+        let tokens: TokenStream = text.parse().map_err(|error| FileError::lex(&error, text))?;
+        let invocations = find::find(text).map_err(|error| FileError::lex(&error, text))?;
+        let items = if find::depth(tokens.clone()) > MAX_DEPTH {
+            None
+        } else {
+            syn::parse2(tokens.clone())
+                .ok()
+                .map(|file| Items::read(&file))
+        };
+        Ok(Self {
+            text,
+            mark: source.len() - text.len(),
+            tokens,
+            invocations,
+            items,
+        })
+    }
+}
+
+/// Analyses the text of a file, in source order.
+pub(crate) fn analyze(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileError> {
+    on_large_stack(|| analyze_here(source, options))
+}
+
 fn analyze_here(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileError> {
-    // The lexer leaves a byte order mark out of its offsets.
-    let text = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let lex = |text: &str| -> Result<TokenStream, FileError> {
-        text.parse().map_err(|error| FileError::lex(&error, text))
-    };
-    let tokens = lex(text)?;
-    let invocations = find::find(text).map_err(|error| FileError::lex(&error, text))?;
-    // A file that `syn` cannot parse (or that is too deep for it) is checked without scopes.
-    let items = if find::depth(tokens.clone()) > MAX_DEPTH {
-        Items::default()
-    } else {
-        syn::parse2(tokens.clone())
-            .map(|file| Items::read(&file))
-            .unwrap_or_default()
-    };
+    let Lexed {
+        text,
+        mark,
+        tokens,
+        invocations,
+        items,
+    } = Lexed::new(source)?;
+    let items = items.unwrap_or_default();
 
     let mut analysis = Analysis {
         options,
@@ -81,7 +113,6 @@ fn analyze_here(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileE
         );
     }
 
-    let mark = source.len() - text.len();
     let mut found = analysis.found;
     for found in &mut found {
         shift(&mut found.range, mark);

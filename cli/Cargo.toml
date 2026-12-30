@@ -1,6 +1,6 @@
 [package]
 name = "locksley-cli"
-description = "The locksley command line tool (formatter and lints; list and migrate planned)."
+description = "The locksley command line tool (formatter, lints and lists of names)."
 version = "0.0.4"
 edition.workspace = true
 rust-version.workspace = true

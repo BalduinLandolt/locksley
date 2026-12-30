@@ -15,8 +15,8 @@ use std::{fs, path::PathBuf};
 
 use locksley_syntax::datastar::{
     DATASTAR, HARMLESS_PROPERTIES, KeyCase, KeyKind, KeyRule, ModifierParts, ModifierRole, Part,
-    TagRule, ValueKind, ValueRule, find, is_aria_state, lookup, property_name, split_name,
-    value_kind,
+    TagRule, ValueKind, ValueRule, converted_key, find, is_aria_state, lookup, property_name,
+    split_name, value_kind,
 };
 use locksley_syntax::js::{BACKEND_ACTIONS, DATASTAR_HEADERS};
 
@@ -728,5 +728,25 @@ fn the_checker_holds_no_datastar_names() {
             !code.contains(&needle),
             "src/check/table.rs contains {needle}"
         );
+    }
+}
+
+#[test]
+fn keys_are_converted_as_the_bundle_does() {
+    for (name, expected) in [
+        ("data-signals:my-key", Some("myKey")),
+        ("data-signals:my_key", Some("my_key")),
+        ("data-signals:my-key-2__ifmissing", Some("myKey-2")),
+        ("data-bind:my-key__case.kebab", Some("my-key")),
+        ("data-ref:my-key__case.snake", Some("my_key")),
+        ("data-computed:my-key__case.pascal", Some("MyKey")),
+        ("data-class:is-open", Some("is-open")),
+        ("data-class:is-open__case.camel", Some("isOpen")),
+        ("data-style:font-size", Some("font-size")),
+        ("data-signals", None),
+        ("data-custom:my-key", None),
+    ] {
+        let found = lookup(&DATASTAR, name).expect("a data- name");
+        assert_eq!(converted_key(&found).as_deref(), expected, "{name}");
     }
 }
