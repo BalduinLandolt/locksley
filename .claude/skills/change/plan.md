@@ -5,8 +5,7 @@ every open question decided or escalated.
 
 ## Content
 
-Library-centric; examples are generic (a bookshop, "an existing app"). Shape, as in
-`docs/changes/cli-check.md`:
+Library-centric; examples are generic (a bookshop, "an existing app"). Shape:
 
 1. Header: `Status: plan`, the issue, the decision records it builds on.
 2. Summary: what changes for a template author, in a few bullets.
