@@ -27,7 +27,8 @@ json = ["dep:serde_core", "dep:serde_json"]
 # `js!`, `js_stubs!` and `derive(Signals)` (`locksley::js`).
 datastar = ["locksley-macros/datastar", "json"]
 # A bridge to Maud 0.28 for an app that converts its views one at a time: either kind of
-# template splices the other with `(x)`, and `From` converts both ways.
+# template splices the other with `(x)`, and `From` converts both ways. A value in an
+# element body or in `srcdoc` renders through Maud's `ToHtml` before `Display`.
 maud = ["dep:maud"]
 # Value checks that need types, for applications only: an element's `#(expr)` and
 # `js!`'s `#(expr)` accept only an `Id` (a declared id, a family member or `Id::new`),
