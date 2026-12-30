@@ -22,8 +22,9 @@ Locksley 0.1 is the first release meant for use:
    render time, `srcdoc` as a body.
    Decision: [docs/decisions/0011-value-checks.md](docs/decisions/0011-value-checks.md).
 2. **CLI and lints**: `locksley check` with lint levels, `locksley.toml`, suppressions and
-   `--fix` (done, [docs/decisions/0021-cli-check.md](docs/decisions/0021-cli-check.md));
-   `locksley list`; `--strict-html`; the book's lint reference.
+   `--fix`, and the book's lint reference (done,
+   [docs/decisions/0021-cli-check.md](docs/decisions/0021-cli-check.md)); `locksley list`;
+   `--strict-html`.
    Plan: [docs/changes/cli-check.md](docs/changes/cli-check.md).
 3. **`script` and `style`** (done): a value there is a number, a `bool`, `json(..)`,
    `Trusted(..)` or HTML, never a string.

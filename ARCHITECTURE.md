@@ -57,9 +57,10 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   (naming, ordering, id references, Datastar names, keys and modifiers).
 - `syntax/src/check/reorder.rs`: the fix of a misplaced id or class. `diagnostic.rs`:
   `Diagnostic` and `Fix`, whose constructor refuses a fix that would lose a comment.
-- `syntax/src/lint.rs`, `lint/`: the lints. `registry.rs`: names, default levels, examples;
-  `template.rs`, `canonical.rs`, `ids.rs`: the rules; `scope.rs` and `expr.rs`: what a name or
-  an expression is, as far as the syntax shows; `suppress.rs`: suppression comments.
+- `syntax/src/lint.rs`, `lint/`: the lints. `registry.rs`: names, default levels, examples,
+  which ones have a fix; `template.rs`, `canonical.rs`, `ids.rs`: the rules; `scope.rs` and
+  `expr.rs`: what a name or an expression is, as far as the syntax shows; `suppress.rs`:
+  suppression comments.
 - `syntax/src/find.rs`: the macro calls in a Rust file, for the formatter and the CLI, and
   the size limits.
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
@@ -120,7 +121,10 @@ Where to change X:
   `locksley/tests/compile_fail*/`, a case in `syntax/tests/check.rs`.
 - **A lint:** a row in `syntax/src/lint/registry.rs` (its examples are tested), the rule in
   `template.rs`, `canonical.rs` or `ids.rs` (in `cli/src/items.rs` for a Rust item), cases in
-  `syntax/tests/lint.rs`. With a fix: `cli/tests/check.rs` fixes every example.
+  `syntax/tests/lint.rs`. With a fix: `.fixable()` in the row; `cli/tests/check.rs` fixes the
+  example. Then `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-book-tests lint_reference`
+  writes the book's chapter "Lints". If "Coming from Maud" has a row for the rule, mark it
+  **lint**.
 - **An id-reference, event handler or URL attribute:** the tables in `syntax/src/names.rs`.
 
 ## Invariants
@@ -262,7 +266,8 @@ Where to change X:
   stubs of the JS files in `locksley/tests/js_actions/` called through `js!`.
 - **Book** (`book-tests/`): the README and each chapter are doctests (the
   `strict-values` chapter with that feature); sync tests check that enforced
-  rules quote their trybuild output; `tests/js.rs` checks the `js` blocks against the
+  rules quote their trybuild output, that the lints report the forms of the rules marked
+  **lint**, and that the chapter "Lints" is the registry; `tests/js.rs` checks the `js` blocks against the
   JS files the `js_stubs!` doctests read (`book/src/static/js/actions/`).
 - `locksley` has a self dev-dependency with `axum`, `datastar` and `maud`, so
   its tests always build with them; the library without features is checked by clippy

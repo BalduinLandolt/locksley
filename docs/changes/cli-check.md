@@ -1,7 +1,8 @@
 # CLI: `locksley check`, lints, `list` and `--strict-html`
 
 Status: part a done (2026-12-29); part b done (2026-12-30), decisions in
-[0021](../decisions/0021-cli-check.md); parts c and d answered
+[0021](../decisions/0021-cli-check.md); part c answered; part d done
+(2026-12-30, section 15), decisions in 0021
 
 Issues: #3 (part a: compile-time checks and formatter changes), #4 (part b: `locksley
 check` with lint levels), #5 (part c: `locksley list`, `--strict-html`), #6 (part d: the
@@ -588,7 +589,7 @@ elements, `aria-*`, SVG, MathML (skipped) and quoted names; it reports nothing o
 existing app's views (or each finding is explained); the tables' attribution is in
 `NOTICE`.
 
-### d: the book's lint reference
+### d: the book's lint reference (done, 2026-12-30)
 
 Done when: 7.1 is written and the sync tests of 7.2 pass.
 
@@ -794,6 +795,140 @@ reference being part d), ARCHITECTURE.md, AGENTS.md, READMEs, ROADMAP.md.
   unknown name gets "did you mean".
 - **Q36. `id!` in Rust code** is not checked by the CLI: 2.1 names templates, `js!` and
   `ids!`.
+
+## 15. Part d in detail
+
+Section 7 read against `42b8243` (part b).
+
+### 15.1 What exists
+
+- `locksley_syntax::lint::REGISTRY`: `name`, `default`, `summary`, `example` (`input`,
+  `wrong`, `right`). `syntax/tests/lint.rs`, `registry_examples`, runs every wrong and right
+  form; `cli/tests/check.rs` does so for `local_signal_deserialized`.
+- `book/src/reference/checking.md`: how to set levels, suppress and fix. It names no list of
+  lints.
+- `book-tests/tests/sync.rs`, `rule_tables_agree_with_the_code`: reads the rule tables of
+  "Coming from Maud". A row is **enforced** or a "convention"; 15 conventions name a lint, or
+  one exists for them. All wrong forms of conventions and all right forms compile in the file.
+- `book/src/llms-preamble.md` names "Coming from Maud" only. The rows of 4.3 are already
+  **enforced** with their cases (part a), and part b removed the rows' trybuild cases of 2.7.
+- `book-tests` does not depend on `locksley-syntax`.
+
+### 15.2 The chapter "Lints"
+
+`book/src/reference/lints.md`, after "Checking" in `SUMMARY.md`, with three parts:
+
+1. An introduction by hand: what a lint is, that "Checking" says how to set a level, allow one
+   finding and fix.
+2. The generated list, between `<!-- lints:begin .. -->` and `<!-- lints:end -->`. One
+   `###` heading per lint, so that `lints.md#polling` is a link target:
+
+   ````text
+   ### `polling`
+
+   `warn` by default: `data-on-interval` that calls `@get` or `@query`.
+
+   ```text
+   // wrong
+   div data-on-interval__duration.60s=js!{ @get(Stock, signals = none) } {}
+
+   // right
+   div data-init=js!{ @get(StockStream, signals = none) } {}
+   ```
+   ````
+
+   An example with `Input::Ids` is shown as `ids! { .. }`.
+3. "Not lints", by hand: the dropped candidates 10, 11, 16 and 18 with their reasons, one
+   line each.
+
+The test `lint_reference_is_the_registry` (in `sync.rs`) renders the list from `REGISTRY` and
+compares. With `LOCKSLEY_BLESS=1` it writes the file. It fails with:
+
+```text
+the lints in book/src/reference/lints.md are not those of the registry (syntax/src/lint/registry.rs).
+Run `LOCKSLEY_BLESS=1 cargo nextest run -p locksley-book-tests lint_reference` and review the diff.
+```
+
+So a new registry entry fails until that command has run, and needs nothing by hand. A new
+variant of `Input` does not compile in the renderer until it is handled. `just bless` runs the
+command too, before the runs over the whole workspace, which contain the test.
+
+### 15.3 The mark **lint**
+
+A row that a lint reports starts its third cell with
+
+```text
+**lint** [`polling`](lints.md#polling), `warn` by default
+```
+
+and may go on after it. `rule_tables_agree_with_the_code` checks for each such row:
+
+- the cell starts with exactly this text for a lint of the registry, so name, link and
+  level are right;
+- the lint reports each wrong form (`locksley_syntax::lint::lint`, feature `datastar`);
+- no lint reports a right form;
+- the wrong form compiles in `sync.rs`, as for a convention.
+
+A form in a table may have no body: the test parses it as it is, then with ` {}` after it, and
+fails if neither parses. The forms are the rows' own: there is no second list of cases (comment
+on #6). `user_string` is a `&str` parameter, as in the function that compiles the row
+(`Scope::of_function`, so `book-tests` gets `syn` as a dev-dependency). Only the right forms of
+these rows are linted: `data_show_without_hidden` reports some of other rows.
+
+A "convention" is what is left, and the test asserts that no lint reports its wrong form: a
+lint that starts to do so asks for the mark. Only `iframe srcdoc="<p>Hi</p>"` stays one.
+
+"Datastar with Locksley" has no tables; its rules on loop indexes, polling and client routing
+get the link to their lint, and "Formatting" names `spaced_dot_in_name` (left to part d by part
+a). A test checks that every link to `lints.md#name` in the book names a lint. Both chapters'
+introductions say what the mark means.
+
+### 15.4 The sample `locksley.toml`
+
+`cli/tests/check.rs` runs `locksley check --config` with each `toml` block of
+`checking.md` (at least one): the parser is in the binary crate, which `book-tests` cannot reach.
+
+### 15.5 Commits
+
+1. `feat(syntax)!: the lint registry says which lints have a fix` (QD4). Before the book, whose
+   test reads the field.
+2. `docs(book): a lint reference generated from the registry`: 15.2, 15.4, `SUMMARY.md`,
+   `book-tests/src/lib.rs`, the preamble of `llms.txt`, `just bless`. Done when: removing or
+   changing a registry entry fails the test with the message above, blessing repairs it, and
+   `just book` lists the chapter in `llms.txt`.
+3. `docs(book): mark the rules that a lint reports`: 15.3. Done when: a wrong lint name, a
+   wrong level, a wrong form that the lint does not report and a right form that a lint
+   reports each fail the test (tried by hand).
+
+Cleanup: 0021 (the decisions), ARCHITECTURE.md ("A lint"), AGENTS.md (`just bless`, the
+chapters), ROADMAP.md. The plan stays unless part c is done.
+
+### 15.6 Complexity
+
+Question 4, a fact in two places: `fixable` in the registry repeats that a lint's code gives a
+fix. The list of lints needs it without running them. `registry_examples` fails when a fixable
+lint's example has no fix, and `Finding::fix` asserts in debug builds that a lint that gives a
+fix is marked.
+
+Not counted: the marks repeat a lint's name and level, but in the book, which question 4 of 0019
+leaves out, and the test compares them.
+
+### 15.7 Calls
+
+- **QD1. A chapter of its own**, not a section of "Checking": the list has 23 entries and
+  grows with part c, and "Checking" stays readable.
+- **QD2. Sections, not a table**: some examples have several lines or a `|`, and a heading is a
+  link target.
+- **QD3. The row `button "data-on:click"="save()"` becomes `"data-on:click"=(save)`**: the lint
+  does not report the string value (Q26), so the row could not carry the mark. The cell says so.
+- **QD4. The list says which lints are fixable** (revised by the user, 2026-12-30): from the
+  registry's new field `fixable`. Tests and an assertion compare it with the
+  fixes that the lints give (15.6).
+- **QD5. In "Datastar with Locksley" only the link is checked**: its rules are prose without
+  forms, and `registry_examples` runs the forms of the lints they link to.
+- **QD6. The test sees only the branch it runs on**: if parts c and d are both green before
+  either merges, `main` can have a lint without its section. Whoever merges second rebases and
+  runs the tests first.
 
 ## Decision log
 
@@ -1006,3 +1141,34 @@ both right, and `--fix` changes nothing:
   only if the app passes that word; another word or a suppression ends it.
 - `script_style_splice`: already escaped `Html` as the content of a `script`. `Trusted(..)`
   says the same and is what the element takes.
+
+### Part d (#6)
+
+Status: done; the user accepted the log on 2026-12-30, with a change to D3.
+
+Complexity ([0019](../decisions/0019-complexity.md)): question 4, `fixable` in the registry repeats
+what a lint's code does; the list needs it, and a test compares the two.
+
+- **D1.** **(visible)** "Lints" is a chapter of its own, with one heading per lint, so that each can
+  be linked (QD1, QD2).
+- **D2.** The list between the two marks is generated; only the introduction and "Not lints" are
+  written by hand. A new registry entry fails the test until the `LOCKSLEY_BLESS=1` command that
+  the message names has run. The test sees only its own branch (QD6).
+- **D3.** **(visible)** The list marks the lints that `--fix` can fix (vetoed, 2026-12-30; it was
+  left out before). The example of `quoted_datastar_name` has a `js!` value, since the fix does
+  not apply to a splice.
+- **D4.** **(visible)** The mark in a table is the lint's link and its default level, in exactly one
+  wording, so the test holds both.
+- **D5.** **(visible)** The row `"data-on:click"="save()"` became `"data-on:click"=(save)`: the lint
+  does not report the string value, and the row says so (QD3).
+- **D6.** **(visible)** The rows of `id_from_string` and `url_from_string` say that the lints report
+  only where the syntax shows a string. The test gives `user_string` the type `&str`.
+- **D7.** **(visible)** `iframe srcdoc="<p>Hi</p>"` is the one "convention" left. The test fails when
+  a lint starts to report it.
+- **D8.** "Datastar with Locksley" is prose without forms: its three rules with a lint link it, and
+  only the link is checked (QD5). Elsewhere the book links a lint instead of only naming it, so a
+  renamed lint fails a test.
+- **D9.** **(visible)** The preamble of `llms.txt` names `locksley check`, "Checking" and "Lints", and
+  says that it does not replace `cargo check`.
+- **D10.** Accepted nit: a link to another heading of "Lints" (`lints.md#not-lints`) would fail the
+  link test, which takes every such link for a lint.
