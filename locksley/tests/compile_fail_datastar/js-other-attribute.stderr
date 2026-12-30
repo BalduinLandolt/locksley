@@ -18,3 +18,11 @@ error: a signal is a value of Datastar attributes, not of `onclick`
    |
 17 |     let _ = html! { button onclick=$url {} };
    |                            ^^^^^^^^^^^^
+
+error: a signal is a value of Datastar attributes, not of `values`
+       help: write the URL as a literal, or set `href=(url)` on the animated element, where its scheme is checked
+       help: a value you trust: quote the name, `"values"=(value)` (unchecked)
+  --> tests/compile_fail_datastar/js-other-attribute.rs:18:60
+   |
+18 |     let _ = html! { svg { a { animate attributeName="href" values=$url {} } } };
+   |                                                            ^^^^^^^^^^^

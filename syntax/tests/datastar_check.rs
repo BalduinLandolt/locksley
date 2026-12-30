@@ -1889,3 +1889,51 @@ fn js_values_on_other_attributes() {
         "a Datastar name cannot have quoted parts"
     );
 }
+
+/// On an animation element whose values take only literals, the help on a `js!` or signal
+/// value is that of the animation rule, not the splice that the rule rejects.
+#[test]
+fn js_values_on_restricted_animation_values() {
+    let url = [
+        "write the URL as a literal, or set `href=(url)` on the animated element, where its \
+         scheme is checked",
+        "a value you trust: quote the name, `\"values\"=(value)` (unchecked)",
+    ];
+    let unknown = "write `attributeName` as a literal, such as `attributeName=\"opacity\"`; use \
+                   `@match` to choose between elements";
+    for value in ["$url", "js!{ $url }"] {
+        let source = format!(r#"animate attributeName="href" values={value} {{ }}"#);
+        let diagnostics = checked(&source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].help, url, "{source}");
+    }
+    for source in [
+        "set attributeName=(name) values=$url { }",
+        // A `js!` or signal `attributeName` is not a literal either: its own error suggests
+        // a splice, after which the value may not be one.
+        "set attributeName=$name values=$url { }",
+        "set attributeName=js!{ $name } values=$url { }",
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        let help = &diagnostics.last().expect("an error").help;
+        assert_eq!(help[0], unknown, "{source}: {diagnostics:?}");
+    }
+    // Such an `attributeName` restricts a splice too.
+    let diagnostics = checked("set attributeName=$name values=(x) { }", &DATASTAR);
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+    assert_eq!(diagnostics[1].help[0], unknown);
+    // The rule ends with the element's attributes.
+    for source in [
+        r#"animate attributeName="opacity" values=$url { }"#,
+        "animate values=$url { }",
+        r#"animate attributeName="href" dur=$url { }"#,
+        r#"animate attributeName="href" { p values=$url { } }"#,
+    ] {
+        let diagnostics = checked(source, &DATASTAR);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+        assert!(
+            diagnostics[0].help[0].starts_with("build the value in Rust"),
+            "{source}: {diagnostics:?}"
+        );
+    }
+}

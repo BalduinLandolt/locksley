@@ -49,6 +49,7 @@ pub fn check(template: &Template, options: &CheckOptions) -> Vec<Diagnostic> {
         diagnostics: Vec::new(),
         options: *options,
         context: TextContext::default(),
+        animated: None,
     };
     checker.markups(&template.markups);
     checker.diagnostics
@@ -82,6 +83,8 @@ struct Checker {
     options: CheckOptions,
     /// Where the markup being checked is.
     context: TextContext,
+    /// The restricted target of the animation element whose attributes are being checked.
+    animated: Option<AnimationTarget>,
 }
 
 /// What a literal directly inside `script` or `style` must not contain: the text, whether
@@ -437,6 +440,27 @@ enum AnimationTarget {
     Unknown(&'static str),
 }
 
+impl AnimationTarget {
+    /// What to write instead of a computed value.
+    fn help(&self) -> String {
+        match self {
+            Self::Url(url) => format!(
+                "write the URL as a literal, or set `{url}=(url)` on the animated element, \
+                 where its scheme is checked"
+            ),
+            Self::Unknown(_) => "write `attributeName` as a literal, such as \
+                                 `attributeName=\"opacity\"`; use `@match` to choose between \
+                                 elements"
+                .to_owned(),
+        }
+    }
+}
+
+/// The help that names the unchecked form of an animation value attribute.
+fn trusted_value_help(written: &str, form: &str) -> String {
+    format!("a value you trust: quote the name, `\"{written}\"={form}` (unchecked)")
+}
+
 /// The restricted target that the value of `attributeName` names, if any. ASCII whitespace
 /// around the name does not hide a URL attribute.
 fn animation_target(attr_type: &AttributeType) -> Option<AnimationTarget> {
@@ -445,8 +469,12 @@ fn animation_target(attr_type: &AttributeType) -> Option<AnimationTarget> {
             let name = value.trim_ascii();
             names::is_url_attribute(name).then(|| AnimationTarget::Url(name.to_owned()))
         }
-        None => value_form(attr_type)
-            .map(|_| AnimationTarget::Unknown("`attributeName` is not a literal")),
+        None => (value_form(attr_type).is_some()
+            || matches!(
+                attr_type,
+                AttributeType::Js { .. } | AttributeType::Signal { .. }
+            ))
+        .then_some(AnimationTarget::Unknown("`attributeName` is not a literal")),
     }
 }
 
@@ -699,6 +727,7 @@ pub fn check_id_macro(name: &IdName) -> Vec<Diagnostic> {
         diagnostics: Vec::new(),
         options: CheckOptions::default(),
         context: TextContext::default(),
+        animated: None,
     };
     match name.plain() {
         Some(plain) => {
@@ -963,14 +992,18 @@ impl Checker {
         if let Some(name) = &element.name {
             self.push(name_suffix(name, word(None)));
         }
+        self.animated = self.restricted_animation(element);
         for (index, attr) in element.attrs.iter().enumerate() {
             self.attr(attr, word(Some(index)));
         }
+        let target = self.animated.take();
         self.order(element);
         if self.options.datastar {
             self.table_nonce(&DATASTAR, element);
         }
-        self.animation(element);
+        if let Some(target) = target {
+            self.animation(element, &target);
+        }
         self.unclosed_raw_text(element);
         if let ElementBody::Block(block) = &element.body {
             let name = element.name.as_ref().map(HtmlName::to_string);
@@ -1311,17 +1344,23 @@ impl Checker {
         let problem = if !self.options.datastar {
             Some((
                 format!("{what} values need Locksley's `datastar` feature"),
-                "enable the feature `datastar` of `locksley`".to_owned(),
+                vec!["enable the feature `datastar` of `locksley`".to_owned()],
             ))
         } else if !datastar {
             // With its quotes: without them the name can be another error.
             let written = name_text(name);
-            let help = if !names::is_unchecked_attribute(name)
+            // A splice is an error where the animation rule applies.
+            let animated = self.animated.as_ref().filter(|_| {
+                !names::is_unchecked_attribute(name) && names::is_animation_value_attribute(&text)
+            });
+            let help = if let Some(target) = animated {
+                vec![target.help(), trusted_value_help(&text, "(value)")]
+            } else if !names::is_unchecked_attribute(name)
                 && names::value_rule(&text) == ValueRule::EventHandler
             {
-                event_handler_help(&text)
+                vec![event_handler_help(&text)]
             } else {
-                format!("build the value in Rust: `{written}=(value)`")
+                vec![format!("build the value in Rust: `{written}=(value)`")]
             };
             Some((
                 format!("{what} is a value of Datastar attributes, not of `{written}`"),
@@ -1339,7 +1378,7 @@ impl Checker {
                     let placeholder = kind.placeholder();
                     Some((
                         format!("`{written}` takes `{placeholder}`, not `js!{{ .. }}`"),
-                        format!("write `{written}={placeholder}`"),
+                        vec![format!("write `{written}={placeholder}`")],
                     ))
                 }
                 (AttributeType::Signal { .. }, Some(kind)) if kind != ValueKind::SignalName => {
@@ -1353,14 +1392,15 @@ impl Checker {
                             "`{text}={form}`: only `data-bind`, `data-indicator` and `data-ref` \
                              take a signal name"
                         ),
-                        help,
+                        vec![help],
                     ))
                 }
                 _ => None,
             }
         };
-        if let Some((message, help)) = problem {
-            let diagnostic = on(attr, message).map(|diagnostic| diagnostic.help(help));
+        if let Some((message, helps)) = problem {
+            let diagnostic = on(attr, message)
+                .map(|diagnostic| helps.into_iter().fold(diagnostic, Diagnostic::help));
             self.push(diagnostic);
             return;
         }
@@ -1531,26 +1571,22 @@ impl Checker {
         true
     }
 
-    /// An animation element writes its value attributes (the tables in [`names`]) into the
-    /// attribute named by `attributeName`. Where that is a URL attribute, or is not known at
-    /// compile time, they take only literals, and no `data-attr:` key sets them.
-    fn animation(&mut self, element: &Element) {
+    /// The target of an animation element whose value attributes are restricted.
+    fn restricted_animation(&self, element: &Element) -> Option<AnimationTarget> {
         if !element
             .name
             .as_ref()
             .is_some_and(|name| names::is_animation_element(&name.to_string()))
         {
-            return;
+            return None;
         }
-        let named = || {
-            element.attrs.iter().filter_map(|attr| match attr {
-                Attribute::Named {
-                    name, attr_type, ..
-                } => Some((attr, name, attr_type)),
-                _ => None,
-            })
-        };
-        let Some(target) = named().find_map(|(_, name, attr_type)| {
+        element.attrs.iter().find_map(|attr| {
+            let Attribute::Named {
+                name, attr_type, ..
+            } = attr
+            else {
+                return None;
+            };
             if name.to_string().eq_ignore_ascii_case("attributeName") {
                 animation_target(attr_type)
             } else {
@@ -1562,10 +1598,19 @@ impl Checker {
                         )
                     })
             }
-        }) else {
-            return;
-        };
-        for (attr, name, attr_type) in named() {
+        })
+    }
+
+    /// An animation element writes its value attributes (the tables in [`names`]) into the
+    /// attribute named by `attributeName`. Where that is a URL attribute, or is not known at
+    /// compile time, they take only literals, and no `data-attr:` key sets them.
+    fn animation(&mut self, element: &Element, target: &AnimationTarget) {
+        for (attr, name, attr_type) in element.attrs.iter().filter_map(|attr| match attr {
+            Attribute::Named {
+                name, attr_type, ..
+            } => Some((attr, name, attr_type)),
+            _ => None,
+        }) {
             let text = name.to_string();
             let (written, limit, form) = if self
                 .client_set_attribute(name)
@@ -1583,31 +1628,21 @@ impl Checker {
             } else {
                 continue;
             };
-            let (message, help) = match &target {
-                AnimationTarget::Url(url) => (
-                    format!(
-                        "`{written}` would animate `{url}` to an unchecked URL: with \
-                         `attributeName=\"{url}\"`, {limit}"
-                    ),
-                    format!(
-                        "write the URL as a literal, or set `{url}=(url)` on the animated \
-                         element, where its scheme is checked"
-                    ),
+            let message = match target {
+                AnimationTarget::Url(url) => format!(
+                    "`{written}` would animate `{url}` to an unchecked URL: with \
+                     `attributeName=\"{url}\"`, {limit}"
                 ),
-                AnimationTarget::Unknown(reason) => (
+                AnimationTarget::Unknown(reason) => {
                     format!(
-                        "`{written}` could animate a URL attribute to an unchecked URL: \
-                         {reason}"
-                    ),
-                    "write `attributeName` as a literal, such as `attributeName=\"opacity\"`; \
-                     use `@match` to choose between elements"
-                        .to_owned(),
-                ),
+                        "`{written}` could animate a URL attribute to an unchecked URL: {reason}"
+                    )
+                }
             };
             let diagnostic = on(attr, message).map(|diagnostic| {
-                diagnostic.help(help).help(format!(
-                    "a value you trust: quote the name, `\"{text}\"={form}` (unchecked)"
-                ))
+                diagnostic
+                    .help(target.help())
+                    .help(trusted_value_help(&text, form))
             });
             self.push(diagnostic);
         }

@@ -15,4 +15,5 @@ fn main() {
     let _ = html! { input "data-bind__prop.href"=$url; };
     let _ = html! { input "data-bind__prop.href"=js!{ $url }; };
     let _ = html! { button onclick=$url {} };
+    let _ = html! { svg { a { animate attributeName="href" values=$url {} } } };
 }
