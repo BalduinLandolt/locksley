@@ -1053,10 +1053,23 @@ fn suppression_before_an_element_covers_its_head() {
 }
 
 #[test]
+fn suppression_moves_with_a_misplaced_item() {
+    let source = "p\n  title=\"x\"\n  // locksley: allow(quoted_checkable_name) from the legacy sheet\n  .\"a\" {}";
+    assert!(after_suppression(source).is_empty());
+    let parsed = parse_str(source).expect("lexes");
+    let fix = check(&parsed.template, &PLAIN)[0]
+        .fix
+        .clone()
+        .expect("a fix");
+    let mut fixed = source.to_owned();
+    fixed.replace_range(fix.range, &fix.replacement);
+    assert!(after_suppression(&fixed).is_empty(), "{fixed}");
+}
+
+#[test]
 fn suppression_covers_nothing_else() {
     let one = ["quoted_checkable_name"];
     let allow = "// locksley: allow(quoted_checkable_name) from the legacy sheet\n";
-    // The children, also on the same line, and the next element.
     assert_eq!(
         after_suppression(&format!("{allow}p {{ p.\"a\" {{}} }}")),
         one
@@ -1065,24 +1078,20 @@ fn suppression_covers_nothing_else() {
         after_suppression(&format!("{allow}p {{}}\np.\"a\" {{}}")),
         one
     );
-    // Another attribute.
     assert_eq!(
         after_suppression(&format!("p\n    {allow}    .b\n    .\"a\" {{}}")),
         one
     );
-    // Another lint, and a comment that ends a line of code.
     assert_eq!(
         after_suppression("// locksley: allow(polling) no stream\np.\"a\" {}"),
         one
     );
     assert_eq!(after_suppression(&format!("br; {allow}p.\"a\" {{}}")), one);
-    // The blocks of an `if` in `js!`.
     let js = format!("p data-on:click=js!{{\n    {allow}    if $a {{ @focus(# \"x\") }}\n}} {{}}");
     assert_eq!(after_suppression(&js), one);
     // Block comments nest.
     let nested = format!("/* a /* b */\n{allow}*/ p.\"a\" {{}}");
     assert_eq!(after_suppression(&nested), one);
-    // Text that only looks like a comment.
     assert_eq!(
         after_suppression(&format!("/*\n{allow}*/ p.\"a\" {{}}")),
         one

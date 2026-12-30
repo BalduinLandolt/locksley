@@ -327,6 +327,66 @@ fn id_list_on_a_single_id_attribute_is_an_error() {
     );
 }
 
+/// The source with the fix of its only error that has one.
+fn fixed(source: &str) -> Option<String> {
+    let parsed = parse_str(source).expect("test input lexes");
+    let fix = check(&parsed.template, &CheckOptions::default())
+        .into_iter()
+        .find_map(|diagnostic| diagnostic.fix)?;
+    let mut text = source.to_owned();
+    text.replace_range(fix.range, &fix.replacement);
+    assert_ok(&text);
+    Some(text)
+}
+
+#[test]
+fn misplaced_items_have_a_fix() {
+    for (source, expected) in [
+        (r#"p title="x" .lead {}"#, r#"p .lead title="x" {}"#),
+        (r#"p title="x".lead{}"#, r#"p .lead title="x"{}"#),
+        (
+            r#"p.a title=(f( 1 )) .b[c] hidden #d."md:e" lang="ü" { "text" }"#,
+            r#"p.a .b[c] #d ."md:e" title=(f( 1 )) hidden lang="ü" { "text" }"#,
+        ),
+        (r#"input type="text" .wide;"#, r#"input .wide type="text";"#),
+        ("label for=#a #b {}", "label #b for=#a {}"),
+        // A comment moves with the item after it, or before it at the end of its line.
+        (
+            "p title=\"x\" /* b */ .b /* body */ {}",
+            "p /* b */ .b title=\"x\" /* body */ {}",
+        ),
+        (
+            "p.a // a\n  title=\"x\" // x\n  // b\n  .b // b2\n  {}",
+            "p.a // a\n// b\n.b // b2\ntitle=\"x\" // x\n  {}",
+        ),
+        (
+            "p\n  // x\n  title=\"x\"\n  .b {}",
+            "p .b\n// x\ntitle=\"x\" {}",
+        ),
+        // The line comment comes last: the body starts on a new line.
+        ("p title=\"x\" // x\n  .b {}", "p .b title=\"x\" // x\n {}"),
+        ("p title=\"x\" /* x */\n.b;", "p .b title=\"x\" /* x */;"),
+    ] {
+        assert_eq!(fixed(source).as_deref(), Some(expected), "{source:?}");
+    }
+    // Only where the error shows a reordered element, and not a list too.
+    for source in [
+        "p aria-labelledby=#a #b {}",
+        "p title=\"x\" #a #b {}",
+        "p #a title=\"x\" #b {}",
+    ] {
+        let parsed = parse_str(source).expect("test input lexes");
+        let diagnostics = check(&parsed.template, &CheckOptions::default());
+        assert!(!diagnostics.is_empty(), "{source}");
+        assert!(
+            diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.fix.is_none()),
+            "{source}"
+        );
+    }
+}
+
 #[test]
 fn spellings_with_a_literal_form_are_lints() {
     // `locksley_syntax::lint`: they render the same.
@@ -699,7 +759,6 @@ fn an_id_after_a_single_id_list_value_suggests_the_list() {
         ]
     );
 
-    // A repeated name gets the same help.
     let diagnostics = checked("p aria-labelledby=#a #a { }");
     let [diagnostic] = diagnostics.as_slice() else {
         panic!("expected one diagnostic: {diagnostics:?}");
@@ -795,8 +854,8 @@ fn an_id_after_other_attributes_gets_only_the_reordered_element() {
             r#"if `#b` is the element's id, write it first: `p #b title="x" aria-labelledby=#a {}`"#,
         ]
     );
-    // A single spliced id value is printed in its preferred
-    // form `attr=(x)` in the reordered element.
+    // A single spliced id value is printed in its preferred form `attr=(x)` in
+    // the reordered element.
     let diagnostics = checked("p aria-describedby=#(x) #(y) { }");
     let order = diagnostics
         .iter()
@@ -962,7 +1021,6 @@ fn other_attributes_are_not_checked() {
 
 #[test]
 fn indirect_splices_are_not_reported() {
-    // Only a splice that is just a constant path is reported.
     assert_ok("div.(if c { class::A } else { class::B }) { }");
     assert_ok("div.(styles::LIST_PANE) { }");
     assert_ok("div.(class::List_Pane) { }");
