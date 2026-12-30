@@ -554,6 +554,12 @@ fn discovery() {
 }
 
 #[test]
+fn the_macros_of_maud_stay_verbatim() {
+    let input = "use maud::{html, html_lazy};\na(html!{p{}}); b(html_lazy!{p{}});\n";
+    assert_eq!(fmt(input), input);
+}
+
+#[test]
 fn nested_templates_stay_verbatim() {
     assert_fmt(
         "html! {\n    div { (f(html!{b{\"x\"}})) }\n}\n",

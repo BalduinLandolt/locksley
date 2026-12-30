@@ -26,6 +26,8 @@ The file is lexed with `proc-macro2` (not parsed with `syn`), and every brace-de
 invocation of `html!` or `html_lazy!` is formatted, wherever it is (also inside other
 macro calls such as `vec![html! { .. }]`). The macro path is empty, `locksley::` or
 `::locksley::`; other paths (`maud::html!`) are someone else's macro and are skipped.
+So is a bare `html!` where a `use maud::html` or `use maud::*` in its module or block
+brings in Maud's.
 
 Not formatted:
 
