@@ -29,7 +29,7 @@ region's root element a declared id, so a Datastar patch finds it.
 
 ## Typed routes in `js!`
 
-`@get`, `@post`, `@put`, `@patch` and `@delete` take a route: a type that implements
+`@get`, `@post`, `@put`, `@patch`, `@query` and `@delete` take a route: a type that implements
 `locksley::js::Route` (`Display` gives the path), or `&R` or `&&R` of such a type `R`.
 [Use routes from any router](routes.md) shows how to write one by hand.
 With the features `axum` and `datastar`, every axum-extra `TypedPath` is a `Route`, so the
@@ -74,8 +74,8 @@ pub fn app() -> Router {
 # );
 ```
 
-`@get` states what it sends: `@get(route, signals = none)`, `@get(route, signals = all)`
-or `@get(route, form)`. The other actions send all signals unless told otherwise,
+`@get` states what it sends: `@get(route, signals = none)`, `@get(route, signals = [$q])`,
+`@get(route, signals = all)`, `@get(route, form)` or a `payload`. The other actions send all signals unless told otherwise,
 Datastar's default. `@post(route, form)` sends a form's fields, for a handler that takes
 axum's `Form`; see [Backend actions](../reference/js.md#backend-actions) for the options
 and for a form with several submit buttons.

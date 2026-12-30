@@ -7,7 +7,7 @@ writes them in a few lines.
 
 ## Implement `Route`
 
-`js!`'s `@get`, `@post`, `@put`, `@patch` and `@delete` take a `locksley::js::Route`
+`js!`'s `@get`, `@post`, `@put`, `@patch`, `@query` and `@delete` take a `locksley::js::Route`
 (feature `datastar`), and so do URL attributes like `href`, which accept nothing but
 literals and routes under [`strict-values`](../reference/strict-values.md). A route is a
 type whose `Display` writes the path, plus an empty `impl`:
