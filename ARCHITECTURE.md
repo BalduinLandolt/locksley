@@ -67,7 +67,8 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   suppression comments.
 - `syntax/src/find.rs`: the macro calls in a Rust file, for the formatter and the CLI, and
   the size limits.
-- `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`), the id-family
+- `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`, `card__title` ->
+  `CARD··TITLE`), the id-family
   function names, the id-reference, event handler and URL attribute tables, the SVG
   animation elements and their value attributes, `value_rule` (how an attribute's value is
   checked), `TextContext` (how the text of an element's body is written: HTML, or raw text

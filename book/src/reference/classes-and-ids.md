@@ -26,13 +26,20 @@
   is a compile error too; a constant no template uses gets the `dead_code` warning. The
   rendered text is the literal, so a template without splices is still a constant.
   rustc's "a constant with a similar name exists" help shows the constant's spelling
-  (`.BOOK_LIST`); write the kebab-case name (`.book-list`). Without a `class` or `id`
+  (`.BOOK_LIST`); write the name as it is in the CSS (`.book-list`). Without a `class` or `id`
   module in scope the error is rustc's generic "use of unresolved module or unlinked
   crate `class`" (with a `cargo add` hint that does not apply).
-- **The naming rule.** A checked name matches `[a-z][a-z0-9-]*`. Its constant is the
-  name in upper case with `-` replaced by `_` (`book-list` -> `BOOK_LIST`, `h2` -> `H2`,
-  `a--b` -> `A__B`). Other names (upper case, `_`, `:`, a leading digit) are errors with
-  help.
+- **The naming rule.** A checked name matches `[a-z][a-z0-9_-]*`. Its constant is the
+  name in upper case with `-` replaced by `_` and `_` by a middle dot, U+00B7
+  (`book-list` -> `BOOK_LIST`, `h2` -> `H2`, `card--active` -> `CARD__ACTIVE`,
+  `card__title` -> `CARD··TITLE`, `#main_nav` -> `id::MAIN·NAV`), so two names never share
+  a constant ([when to write one](../how-to/classes-from-css.md#name-a-class-in-rust-code)).
+  Other names (upper case, `:`, a leading digit or `_`) are errors with help. The parts of
+  an id family have no `_`.
+- **Names that Rust does not lex.** In `.col-2__element` Rust reads `2__e` as the start of a
+  number with an exponent: "expected at least one digit in exponent". The same holds for
+  `.m-2e`. Write `.(class::COL_2··ELEMENT)`, which is checked, or `."col-2__element"`,
+  which is not (after a name that ends in a digit with a space before the `.`). An id like that cannot be declared; write `# "col-2__element"`.
 - **The `class` module is the app's.** Locksley reads no CSS. The contract: a module
   named `class` in scope with one `pub(crate) const NAME: &str = "name";` per class,
   named by the rule ([Generate the `class` module from CSS](../how-to/classes-from-css.md)).

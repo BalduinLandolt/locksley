@@ -1,7 +1,8 @@
 # 0003. Literal classes and ids compile to app constants
 
 Status: accepted (2026-12-19; recorded 2026-12-20, when the repository was created;
-revised 2026-12-30 by [0021](0021-cli-check.md))
+revised 2026-12-30 by [0021](0021-cli-check.md) and
+[0027](0027-names-with-underscores.md))
 
 ## Context
 
@@ -15,8 +16,10 @@ proc macro that reads files is fragile (rebuild tracking, paths).
 - `.book-list` compiles to a reference to `class::BOOK_LIST`, `#page-title` to
   `id::PAGE_TITLE`, resolved where the template is written (any `class` or `id` module
   in scope). The rendered text stays the literal.
-- The naming rule: a checked name matches `[a-z][a-z0-9-]*`; its constant is the name
-  upper-cased with `-` as `_`. It lives in one place, `locksley_syntax::names`.
+- The naming rule: a checked name matches `[a-z][a-z0-9_-]*`; its constant is the name
+  upper-cased with `-` as `_` and `_` as a middle dot, U+00B7 (`card__title` is
+  `CARD··TITLE`). It lives in one place, `locksley_syntax::names`.
+  Names with `_`: [0027](0027-names-with-underscores.md).
 - The macro reads no files. The app generates `class` (for example from its CSS in
   `build.rs`) and declares ids with `locksley::ids!` in a module named `id`.
 - Dynamic values keep the splice forms `.(expr)` and `#(expr)`. A quoted name (`."x"`,
@@ -31,6 +34,6 @@ proc macro that reads files is fragile (rebuild tracking, paths).
 - A misspelling is rustc's "cannot find value" error at the name. An unused constant is
   a `dead_code` warning, so dead CSS classes stay detectable.
 - rustc's "similar name" help shows the constant's spelling (`.BOOK_LIST`); the docs say
-  to write the kebab-case name.
+  to write the name as in the CSS.
 - Each literal adds one `const _: () = check_class(..)` item, so a constant whose value
   differs from its name is an error too. Static templates stay constants.

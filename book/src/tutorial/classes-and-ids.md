@@ -7,9 +7,9 @@ to a constant, so a name that does not exist is a compile error.
 
 `.book-list` refers to `class::BOOK_LIST` in a module named `class` that is in scope
 where the template is written. The constant's name is the class name in upper case with
-`-` replaced by `_`. An app generates this module from its CSS (see
-[Generate the `class` module from CSS](../how-to/classes-from-css.md)); for now, write it
-by hand:
+`-` replaced by `_`. An app generates this module from its CSS
+([Generate the `class` module from CSS](../how-to/classes-from-css.md) also covers names with
+`_`, such as `.card__title`); for now, write it by hand:
 
 ```rust
 mod class {
