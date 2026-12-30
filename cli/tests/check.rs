@@ -220,7 +220,6 @@ fn levels() {
     );
     assert_eq!(level(&["-D", "warnings", "-A", name]), None);
 
-    // The file is between the defaults and the flags.
     write(
         &dir,
         "locksley.toml",
@@ -254,7 +253,6 @@ fn configuration_file() {
     assert_eq!(check(&dir, &[]).0, 1);
     assert_eq!(check(&dir, &["--no-datastar"]).0, 0);
 
-    // The nearest one from the current directory upwards, or the one named.
     let nested = dir.path().join("src/views");
     fs::create_dir_all(&nested).expect("mkdir");
     fs::write(nested.join("b.rs"), source).expect("write");
@@ -322,7 +320,6 @@ fn suppressions() {
         ]
     );
 
-    // An item, a `js!` as a whole and an entry of `ids!`.
     assert!(
         lints(
             "// locksley: allow(local_signal_deserialized) filled in by hand\n\
@@ -444,7 +441,6 @@ fn names_in_scope() {
         function("name: &str", "{ let name = 1; } html! { p #(name) {} }"),
         id
     );
-    // Methods too.
     assert_eq!(
         lints("impl X { fn f(&self, name: &str) { html! { p #(name) {} } } }"),
         id
@@ -460,7 +456,6 @@ fn every_macro_is_checked() {
         "const A: Html = html! { p.\"a\" {} };",
         "fn f() { html! { p { (row(html! { p.\"a\" {} })) } } }",
         "fn f() { html! { @let a = js!{ @focus(# \"x\") }; p data-on:click=(a) {} } }",
-        // `syn` cannot parse the file.
         "fn f( { html! { p.\"a\" {} } }".trim_end_matches('}'),
     ] {
         if source.parse::<proc_macro2::TokenStream>().is_ok() {
@@ -468,13 +463,18 @@ fn every_macro_is_checked() {
         }
     }
     assert_eq!(lints("nonsense here html! { p.\"a\" {} }"), quoted);
-    // `js!` and `ids!` errors; without the feature `js!` is not Locksley's.
     assert_eq!(lints("fn f() { js!{} }"), ["error"]);
     assert_eq!(lints("fn f() { js!{ $a === 1 } }"), ["error"]);
     assert_eq!(lints("mod id { ids! { A } }"), ["error"]);
+    // Without the feature `js!` is another crate's macro.
     let dir = project("fn f() { js!{ a === 1 } }");
     assert_eq!(check(&dir, &[]).0, 0);
-    // Not ours, and a macro's definition.
+    for name in ["html", "html_lazy"] {
+        let maud =
+            format!("use maud::{name};\nfn f() {{ {name}! {{ p title=\"x\" .\"b\" {{}} }} }}");
+        assert!(lints(&maud).is_empty());
+        assert_eq!(fix(&maud, &[]).1, maud);
+    }
     assert!(lints("fn f() { maud::html! { p.\"a\" {} } }").is_empty());
     assert!(lints("macro_rules! m { () => { html! { p.\"a\" {} } } }").is_empty());
 }
@@ -571,7 +571,6 @@ fn fix_leaves_the_rest_of_the_file_alone() {
         format!("{untouched}{}{untouched}", function("p.a {}"))
     );
 
-    // Neither what is allowed, nor what a comment suppresses.
     let (_, fixed, _, stderr) = fix(&source, &["-A", "quoted_checkable_name"]);
     assert_eq!((fixed.as_str(), stderr.as_str()), (source.as_str(), ""));
     let source = function(

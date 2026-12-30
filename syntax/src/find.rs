@@ -89,6 +89,10 @@ impl Invocation {
 /// delimiter. Not matched: other paths (`maud::html!`), the bodies of `macro_rules!`
 /// definitions, and anything inside a matched template ([`nested`] finds that).
 ///
+/// A bare `html!` or `html_lazy!` is not Locksley's where a `use` in its module or block, or
+/// in a block around it, brings in Maud's (`use maud::html`, or `use super::*` in a module):
+/// apps convert from Maud step by step. A `use` behind `#[cfg(..)]` does not count.
+///
 /// # Errors
 ///
 /// `source` does not lex as Rust.
@@ -113,8 +117,13 @@ fn find_in(tokens: TokenStream) -> Vec<Invocation> {
     // Iterative (a stack of token lists), so a file with very deep nesting outside any
     // template cannot overflow the stack here. `proc-macro2` lexes and drops token
     // streams iteratively too.
-    let mut pending: Vec<Vec<TokenTree>> = vec![tokens.into_iter().collect()];
-    while let Some(trees) = pending.pop() {
+    // Each with the bare names that are Locksley's there, and in the module around it.
+    let mut pending: Vec<(Vec<TokenTree>, BareNames, BareNames)> = vec![{
+        let trees: Vec<TokenTree> = tokens.into_iter().collect();
+        let bare = bare_names(&trees, [true; 2], true);
+        (trees, bare, bare)
+    }];
+    while let Some((trees, bare, in_module)) = pending.pop() {
         for (index, tree) in trees.iter().enumerate() {
             let TokenTree::Group(group) = tree else {
                 continue;
@@ -127,7 +136,7 @@ fn find_in(tokens: TokenStream) -> Vec<Invocation> {
             if is_macro_rules_body(before) {
                 continue;
             }
-            let kind = macro_call(before);
+            let kind = macro_call(before, bare);
             if let Some(kind) = kind {
                 found.push(Invocation {
                     kind,
@@ -137,7 +146,16 @@ fn find_in(tokens: TokenStream) -> Vec<Invocation> {
                 });
             }
             if kind != Some(Kind::Template) {
-                pending.push(group.stream().into_iter().collect());
+                let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+                let module = matches!(before, [.., TokenTree::Ident(keyword), TokenTree::Ident(_)]
+                    if keyword == "mod");
+                pending.push(if module {
+                    let bare = bare_names(&inner, in_module, true);
+                    (inner, bare, bare)
+                } else {
+                    let bare = bare_names(&inner, bare, false);
+                    (inner, bare, in_module)
+                });
             }
         }
     }
@@ -178,9 +196,157 @@ fn size(tokens: TokenStream) -> Size {
     size
 }
 
+/// The macro names that Locksley and Maud share.
+const SHARED_NAMES: [&str; 2] = ["html", "html_lazy"];
+
+/// For each of [`SHARED_NAMES`], whether a call without a path is Locksley's.
+type BareNames = [bool; 2];
+
+/// The [`BareNames`] directly in `trees`, the content of a `module` or a block; `outer` are
+/// those of the code around.
+fn bare_names(trees: &[TokenTree], outer: BareNames, module: bool) -> BareNames {
+    std::array::from_fn(|index| is_bare_name(SHARED_NAMES[index], trees, outer[index], module))
+}
+
+/// Whether a bare `macro_name!` directly in `trees` is Locksley's. As in Rust, a name
+/// imported on its own goes before one from `*`, and a module sees the code around it only
+/// through `super`. Where it depends on a `#[cfg(..)]`, it is: a finding too many is seen, a
+/// missing one is not.
+fn is_bare_name(macro_name: &str, trees: &[TokenTree], outer: bool, module: bool) -> bool {
+    let mut imports = Vec::new();
+    for (index, tree) in trees.iter().enumerate() {
+        if matches!(tree, TokenTree::Ident(word) if word == "use") {
+            let path = &trees[index + 1..];
+            let mut found = Vec::new();
+            let path = path_after(path).unwrap_or(path);
+            macro_imports(macro_name, path, &[], &mut found);
+            let conditional = has_cfg(&trees[..index]);
+            found.retain(|import| {
+                let maud = match import.from.as_str() {
+                    "maud" => true,
+                    "super" => module && !outer,
+                    _ => false,
+                };
+                !(conditional && maud)
+            });
+            imports.append(&mut found);
+        }
+    }
+    let glob = |krate: &str| {
+        imports
+            .iter()
+            .any(|import| !import.named && import.from == krate)
+    };
+    let mut named = imports.iter().filter(|import| import.named).peekable();
+    if named.peek().is_some() {
+        // An import from elsewhere can be a re-export of Locksley's.
+        named.any(|import| match import.from.as_str() {
+            "maud" => false,
+            "super" if module => outer,
+            _ => true,
+        })
+    } else if glob("locksley") {
+        true
+    } else if glob("maud") {
+        false
+    } else {
+        outer || (module && !glob("super"))
+    }
+}
+
+/// Whether the item after `before` has an attribute `#[cfg(..)]`.
+fn has_cfg(before: &[TokenTree]) -> bool {
+    let mut before = before;
+    loop {
+        before = match before {
+            [
+                rest @ ..,
+                TokenTree::Punct(pound),
+                TokenTree::Group(attribute),
+            ] if pound.as_char() == '#' => {
+                let name = attribute.stream().into_iter().next();
+                if matches!(name, Some(TokenTree::Ident(name)) if name == "cfg") {
+                    return true;
+                }
+                rest
+            }
+            // `pub`, `pub(crate)`
+            [rest @ .., TokenTree::Ident(word)] if word == "pub" => rest,
+            [rest @ .., TokenTree::Ident(word), TokenTree::Group(_)] if word == "pub" => rest,
+            _ => return false,
+        };
+    }
+}
+
+/// A `use` that can bring a macro into scope.
+struct MacroImport {
+    /// The path before the macro's name or `*`.
+    from: String,
+    /// The macro itself, not `*`.
+    named: bool,
+}
+
+/// Collects the imports of `macro_name` in the `use` tree `path`, which continues the
+/// segments `from`.
+fn macro_imports(
+    macro_name: &str,
+    path: &[TokenTree],
+    from: &[String],
+    imports: &mut Vec<MacroImport>,
+) {
+    let mut import = |named| {
+        imports.push(MacroImport {
+            from: from.join("::"),
+            named,
+        });
+    };
+    match path {
+        [TokenTree::Group(list), ..] => {
+            let items: Vec<TokenTree> = list.stream().into_iter().collect();
+            for item in items
+                .split(|tree| matches!(tree, TokenTree::Punct(comma) if comma.as_char() == ','))
+            {
+                macro_imports(macro_name, path_after(item).unwrap_or(item), from, imports);
+            }
+        }
+        [TokenTree::Punct(star), ..] if star.as_char() == '*' => import(false),
+        [
+            TokenTree::Ident(_),
+            TokenTree::Ident(word),
+            TokenTree::Ident(name),
+            ..,
+        ] if word == "as" => {
+            if name == macro_name {
+                import(true);
+            }
+        }
+        [TokenTree::Ident(name), rest @ ..] => match path_after(rest) {
+            Some(rest) => {
+                let from = [from, &[name.to_string()]].concat();
+                macro_imports(macro_name, rest, &from, imports);
+            }
+            None if name == macro_name => import(true),
+            None => {}
+        },
+        _ => {}
+    }
+}
+
+/// If `trees` starts with `::`, returns the trees after it.
+fn path_after(trees: &[TokenTree]) -> Option<&[TokenTree]> {
+    match trees {
+        [TokenTree::Punct(first), TokenTree::Punct(second), rest @ ..]
+            if first.as_char() == ':' && second.as_char() == ':' =>
+        {
+            Some(rest)
+        }
+        _ => None,
+    }
+}
+
 /// The macro that the trees before a group call (`html!`, `locksley::html!`,
 /// `::locksley::html!`).
-fn macro_call(before: &[TokenTree]) -> Option<Kind> {
+fn macro_call(before: &[TokenTree], bare: BareNames) -> Option<Kind> {
     let [rest @ .., TokenTree::Ident(name), TokenTree::Punct(bang)] = before else {
         return None;
     };
@@ -189,7 +355,8 @@ fn macro_call(before: &[TokenTree]) -> Option<Kind> {
     }
     let kind = Kind::of(&name.to_string())?;
     let Some(rest) = path_before(rest) else {
-        return Some(kind);
+        let shared = SHARED_NAMES.iter().position(|shared| name == shared);
+        return shared.is_none_or(|index| bare[index]).then_some(kind);
     };
     let [rest @ .., TokenTree::Ident(krate)] = rest else {
         return None;
@@ -303,6 +470,68 @@ mod tests {
         assert_eq!(bodies(source), [" e "]);
         let source = "crate::locksley::html! { a } self::locksley::html! { b }";
         assert!(bodies(source).is_empty());
+    }
+
+    #[test]
+    fn skips_the_html_of_maud() {
+        for source in [
+            "use maud::html; html! { a }",
+            "use ::maud::{Markup, html}; fn f() { html! { a } }",
+            "use crate::prelude::*; mod views { use maud::*; fn f() { vec![html! { a }] } }",
+            "use locksley::html; fn f() { use maud::html; html! { a } }",
+            "use maud::html; mod tests { use super::*; fn f() { html! { a } } }",
+            "use maud::html; mod tests { use super::html; fn f() { html! { a } } }",
+            "use maud::html; use locksley::*; html! { a }",
+            "mod tests { use super::*; use maud::*; html! { a } }",
+            "use maud::html; fn f() { use super::*; html! { a } }",
+            "use {maud::html as html}; html! { a }",
+            "use {maud::html, maud::Markup}; html! { a }",
+            "use {std::fmt, ::maud::{Markup, html_lazy}}; html_lazy! { a }",
+            "use maud::html_lazy; html_lazy! { a }",
+            "use maud::*; fn f() { html_lazy! { a } }",
+            "use locksley::html; use maud::html_lazy; html_lazy! { a }",
+            "use maud::html_lazy as html; html! { a }",
+            "#![cfg(a)] #[allow(unused)] pub use maud::html; html! { a }",
+            "use maud::html; #[cfg(a)] use maud::Markup; #[cfg(test)] mod t {} html! { a }",
+        ] {
+            assert!(bodies(source).is_empty(), "{source}");
+        }
+        for source in [
+            "use maud::html; js! { a }",
+            "use maud::*; js! { a }",
+            "use maud::html; html_lazy! { a }",
+            "use maud::html_lazy; html! { a }",
+            "use maud::html_lazy as lazy; html_lazy! { a }",
+            "use maud::*; use locksley::html_lazy; html_lazy! { a }",
+            "#[cfg(a)] use maud::html_lazy; html_lazy! { a }",
+            "use locksley::html; mod v { use maud::*; #[cfg(a)] use super::html; html! { a } }",
+            "mod v { use maud::html; fn f() { #[cfg(a)] use super::html; html! { a } } }",
+            "use maud::html; mod v { #[cfg(a)] use super::*; html! { a } }",
+            "use maud::html; locksley::html! { a }",
+            "use maud::Markup; html! { a }",
+            "use maud::html as maud_html; html! { a }",
+            "use maud::{html as maud_html, Markup}; html! { a }",
+            "use maud::macro_private::*; html! { a }",
+            "use other::html; html! { a }",
+            "#[cfg(a)] use maud::html; #[cfg(not(a))] use locksley::html; html! { a }",
+            "#[cfg(a)] use maud::html; #[cfg(not(a))] use locksley::*; html! { a }",
+            "#[cfg(a)] #[doc(hidden)] pub(crate) use maud::*; use crate::ui::*; html! { a }",
+            "use locksley::html; fn f() { #[cfg(a)] use maud::html; html! { a } }",
+            "use maud::html; mod v { #[cfg(a)] use super::html; use crate::ui::*; html! { a } }",
+            "fn f() { use maud::html; mod x { use super::*; html! { a } } }",
+            "use maud::*; use crate::ui::html; fn f() { html! { a } }",
+            "use maud::html; fn f() { use crate::ui::html; html! { a } }",
+            "use maud::html; mod n { use super::*; use crate::ui::html; html! { a } }",
+            "use {locksley::html}; mod old { use maud::html; } html! { a }",
+            "use maud::*; fn f() -> impl use<> Sized { use locksley::*; html! { a } }",
+            "use maud::html; mod new { use crate::prelude::*; html! { a } }",
+            "use maud::html; fn f() { use locksley::html; html! { a } }",
+            "use crate::prelude::*; html! { a } mod tests { use maud::html; }",
+            "macro_rules! m { () => { use maud::html; } } html! { a }",
+        ] {
+            let found: Vec<_> = all(source).into_iter().map(|(_, body)| body).collect();
+            assert_eq!(found, [" a "], "{source}");
+        }
     }
 
     #[test]
