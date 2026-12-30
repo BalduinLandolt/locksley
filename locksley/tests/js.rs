@@ -10,6 +10,7 @@ use axum_extra::routing::TypedPath;
 use locksley::{
     Id, Signals, html, id, js,
     js::{Js, Route},
+    json,
 };
 use serde::{Deserialize, Serialize};
 
@@ -603,6 +604,109 @@ fn backend_action_retry_tuning() {
     assert_eq!(
         text(js! { @post(r, retryMaxCount = $open ? 3 : f64::INFINITY) }),
         r#"@post("/r", {retryMaxCount: $open ? 3 : Infinity})"#
+    );
+}
+
+#[test]
+fn backend_action_payload() {
+    let r = Plain("/r");
+    let title = "a;b\"c";
+    assert_eq!(
+        text(js! {
+            @post(r, payload = { title: $title, "a;b": title, draft: true, r#type: { n: 1, id: #notif-bell } })
+        }),
+        concat!(
+            r#"@post("/r", {payload: {"title": $title, "a\u003bb": "a\u003bb\"c", "draft": true, "#,
+            r#""type": {"n": 1, "id": "notif-bell"}}})"#,
+        )
+    );
+    assert_eq!(
+        text(js! { @get(r, payload = $title) }),
+        r#"@get("/r", {payload: $title})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, payload = {}) }),
+        r#"@post("/r", {payload: {}})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, payload = null) }),
+        r#"@post("/r", {payload: null})"#
+    );
+}
+
+/// `undefined` as the payload would send every signal.
+#[test]
+fn a_call_in_a_payload_is_never_undefined() {
+    let r = Plain("/r");
+    assert_eq!(
+        text(js! { @get(r, payload = @anchorLeft()) }),
+        r#"@get("/r", {payload: @anchorLeft() ?? null})"#
+    );
+    let either = js! { $open ? "x" : @anchorLeft() };
+    assert_eq!(
+        text(js! { @get(r, payload = { a: either }) }),
+        r#"@get("/r", {payload: {"a": ($open ? "x" : @anchorLeft()) ?? null}})"#
+    );
+    assert_eq!(
+        text(js! { @get(r, payload = $open && @anchorLeft()) }),
+        r#"@get("/r", {payload: ($open && @anchorLeft()) ?? null})"#
+    );
+    assert_eq!(
+        text(js! { @get(r, payload = { a: $open || evt.repeat }) }),
+        r#"@get("/r", {payload: {"a": ($open || evt.repeat) ?? null}})"#
+    );
+    assert_eq!(
+        text(js! { @get(r, payload = $count > 1) }),
+        r#"@get("/r", {payload: $count > 1})"#
+    );
+}
+
+#[test]
+fn backend_action_payload_takes_json() {
+    #[derive(serde::Serialize)]
+    struct Filter {
+        tags: Vec<&'static str>,
+        page: usize,
+    }
+    let r = Plain("/r");
+    let filter = Filter {
+        tags: vec!["a;b", "</script>"],
+        page: 2,
+    };
+    assert_eq!(
+        text(js! { @post(r, payload = json(&filter)) }),
+        r#"@post("/r", {payload: {"tags":["a\u003bb","\u003c\/script\u003e"],"page":2}})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, payload = $open ? json([1]) : json([2])) }),
+        r#"@post("/r", {payload: ($open ? [1] : [2]) ?? null})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, payload = $open ? json([1]) : null) }),
+        r#"@post("/r", {payload: ($open ? [1] : null) ?? null})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, payload = { q: $title, filter: (json(&filter.tags)) }) }),
+        r#"@post("/r", {payload: {"q": $title, "filter": ["a\u003bb","\u003c\/script\u003e"]}})"#
+    );
+}
+
+#[test]
+fn backend_action_headers() {
+    let r = Plain("/r");
+    let token = String::from("t;1");
+    assert_eq!(
+        text(js! {
+            @delete(r, retry = never, headers = { "X-CSRF-Token": token, "X-N": 1, Authorization: $title, "X-Open": $open })
+        }),
+        concat!(
+            r#"@delete("/r", {headers: {"X-CSRF-Token": "t\u003b1", "X-N": 1, "#,
+            r#""Authorization": $title, "X-Open": $open}, retry: "never"})"#,
+        )
+    );
+    assert_eq!(
+        text(js! { @post(r, headers = { "X-A": $open ? "a" : "b" }, form) }),
+        r#"@post("/r", {contentType: "form", headers: {"X-A": $open ? "a" : "b"}})"#
     );
 }
 

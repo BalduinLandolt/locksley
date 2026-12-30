@@ -1,26 +1,26 @@
 error: `@post` has no option `contentType`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:19:31
    |
 19 |     let _ = js! { @post(Save, contentType = "form") };
    |                               ^^^^^^^^^^^
 
 error: `@post` has no option `from`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:20:31
    |
 20 |     let _ = js! { @post(Save, from) };
    |                               ^^^^
 
 error: expected an option of `@post` after `,`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:22:31
    |
 22 |     let _ = js! { @post(Save, { retry: "never" }) };
    |                               ^^^^^^^^^^^^^^^^^^
 
 error: expected an option of `@post` after `,`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:24:24
    |
 24 |     let _ = js! { @post(Save,) };
@@ -68,8 +68,8 @@ error: unexpected end of input, expected a value
 31 |     let _ = js! { @post(Save, form =) };
    |                                     ^
 
-error: `@post` sends a form or signals, not both
-       help: leave out `signals`: with `form`, Datastar sends the form's fields and no signals
+error: `@post` sends signals, a form or a payload, only one of them
+       help: with `form`, Datastar sends the form's fields and no signals; `payload` takes the place of the signals
   --> tests/compile_fail_datastar/js-action-options.rs:33:37
    |
 33 |     let _ = js! { @post(Save, form, signals = none) };
@@ -82,7 +82,7 @@ error: `retry` is given twice
    |                                              ^^^^^
 
 error: unexpected token in `@post(..)`
-       help: the options are `signals = all|none`, `form`, `form = #id`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
+       help: the options are `signals = all|none`, `form`, `form = #id`, `payload = value`, `headers = { "X-Name": value }`, `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount`
   --> tests/compile_fail_datastar/js-action-options.rs:36:36
    |
 36 |     let _ = js! { @post(Save, form retry = never) };
@@ -91,6 +91,7 @@ error: unexpected token in `@post(..)`
 error: `@get` states which signals it sends
        help: write `@get(Route, signals = none)` or `@get(Route, signals = all)`
        help: or send a form's fields and no signals: `@get(Route, form)`
+       help: or send only some values: `@get(Route, payload = { q: $q })`
        help: Datastar puts a GET's signals into the query string, which ends up in server and proxy access logs
   --> tests/compile_fail_datastar/js-action-options.rs:38:20
    |
@@ -163,6 +164,7 @@ error: `retryMaxCount` does nothing with `retry = never`
    |                                                    ^^^^^^^^^^^^^
 
 error: write the number without a suffix
+       help: the time is in milliseconds: `2_000` is two seconds
   --> tests/compile_fail_datastar/js-action-options.rs:53:46
    |
 53 |     let _ = js! { @post(Save, retryMaxWait = 2s) };

@@ -1,7 +1,7 @@
 //! Strings in `js!` values and signals: JSON that gives the string back, through the HTML
 //! parser too.
 
-use locksley::{Id, Signals, html, js, js::Route};
+use locksley::{Id, Signals, html, js, js::Route, json};
 use proptest::{prelude::*, test_runner::TestCaseResult};
 
 use crate::{
@@ -93,6 +93,17 @@ proptest! {
         holds_string(&js! { v }.to_string(), "", v, "")?;
         holds_string(&js! { $title = v }.to_string(), "$title = ", v, "")?;
         holds_string(&js! { @post(Path(v)) }.to_string(), "@post(", v, ")")?;
+    }
+
+    #[test]
+    fn strings_in_objects_survive(value in strings::text()) {
+        let v = value.as_str();
+        let code = js! { @post(Path("/"), payload = { a: v }) }.to_string();
+        holds_string(&code, r#"@post("/", {payload: {"a": "#, v, "}})")?;
+        let code = js! { @post(Path("/"), payload = json(v)) }.to_string();
+        holds_string(&code, r#"@post("/", {payload: "#, v, "})")?;
+        let code = js! { @post(Path("/"), headers = { "X-A": v }) }.to_string();
+        holds_string(&code, r#"@post("/", {headers: {"X-A": "#, v, "}})")?;
     }
 
     #[test]

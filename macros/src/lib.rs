@@ -909,6 +909,10 @@ mod test {
                 ":: locksley :: js :: Send :: All) . open_when_hidden (:: locksley :: js :: signal (& signal :: a)) . request_cancellation (:: locksley :: js :: Cancellation :: Cleanup) . retry_interval (:: locksley :: js :: lit_int (5)))".to_owned(),
             ),
             (
+                "@post(Panel, payload = { a: $a, \"b\": { c: 1 } }, headers = { \"X-A\": x })",
+                r#":: locksley :: js :: Send :: Payload (:: locksley :: js :: object ([("a" , :: locksley :: js :: payload (:: locksley :: js :: signal (& signal :: a))) , ("b" , :: locksley :: js :: object ([("c" , :: locksley :: js :: payload (:: locksley :: js :: lit_int (1)))]))]))) . headers (:: locksley :: js :: object ([("X-A" , :: locksley :: js :: header (:: locksley :: js :: rust (& (x))))])))"#.to_owned(),
+            ),
+            (
                 "@post(Panel, form = #(x))",
                 ":: locksley :: js :: Send :: Form (:: core :: option :: Option :: Some (:: locksley :: js :: form_id (& (x))))".to_owned(),
             ),

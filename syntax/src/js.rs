@@ -23,7 +23,10 @@
 //!            | "@" action "(" expr ("," option)* ")"         -- a backend action, its route
 //!            | "(" expr ")"                     -- any Rust expression
 //!            | rust-chain                       -- `person.id.0`, `POP`, `x.to_string()`
-//! option     = name ["=" value]                -- `form`, `retry = never`
+//! option     = name ["=" data]                 -- `form`, `retry = never`
+//! data       = object | value                  -- an object only for `payload`, `headers`
+//! object     = "{" [field ("," field)* [","]] "}"
+//! field      = (name | string) ":" data
 //! id-name    = name ("-" (name | "(" expr ")"))*  -- `page-title`; with a hole `(expr)`
 //!                                                 -- an id family, `user-(id)-access`;
 //!                                                 -- a `:` ends the name
@@ -337,7 +340,76 @@ pub struct JsBackendOption {
     /// The option's name.
     pub key: Tok<Ident>,
     /// The `=` and the value.
-    pub value: Option<(Tok<Eq>, JsExpr)>,
+    pub value: Option<(Tok<Eq>, JsData)>,
+}
+
+/// The value of an option or of an object's field.
+///
+/// An object is no [`JsExpr`], so it cannot stand in a comparison, an assignment or an app
+/// function's arguments.
+#[derive(Debug, Clone)]
+pub enum JsData {
+    /// A value of `js!`.
+    Value(JsExpr),
+    /// `{ name: value }`.
+    Object(JsObject),
+}
+
+impl JsData {
+    /// The value, or `None` for an object.
+    pub fn as_value(&self) -> Option<&JsExpr> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Object(_) => None,
+        }
+    }
+}
+
+/// `{ title: $title, "X-Name": 1 }`.
+#[derive(Debug, Clone)]
+pub struct JsObject {
+    /// The braces.
+    pub brace: Delim<Brace>,
+    /// The fields.
+    pub fields: Punctuated<JsField, Tok<Comma>>,
+}
+
+/// `name: value` in an object.
+#[derive(Debug, Clone)]
+pub struct JsField {
+    /// The name.
+    pub name: JsFieldName,
+    /// The `:`.
+    pub colon: Tok<Colon>,
+    /// The value.
+    pub value: JsData,
+}
+
+/// The name of an object's field.
+#[derive(Debug, Clone)]
+pub enum JsFieldName {
+    /// `title`.
+    Ident(Tok<Ident>),
+    /// `"X-Name"`.
+    Str(Tok<LitStr>),
+}
+
+impl JsFieldName {
+    /// The name without quotes or `r#`.
+    pub fn text(&self) -> String {
+        match self {
+            Self::Ident(name) => name.token.unraw().to_string(),
+            Self::Str(name) => name.token.value(),
+        }
+    }
+
+    /// The span of the name.
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Ident(name) => name.token.span(),
+            Self::Str(name) => name.token.span(),
+        }
+    }
 }
 
 /// Datastar's backend actions: `@get(route)` and the like.
@@ -345,9 +417,47 @@ pub const BACKEND_ACTIONS: &[&str] = &["get", "post", "put", "patch", "delete"];
 
 /// The help that lists what [`backend_options`] accepts.
 const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none`, `form`, `form = #id`, \
+     `payload = value`, `headers = { \"X-Name\": value }`, \
      `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, \
      with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, \
      `retryMaxWait` and `retryMaxCount`";
+
+/// The headers Datastar sets, which describe what it sends and can read. Compared without
+/// regard to case: the browser joins two spellings of a name into one value.
+pub const DATASTAR_HEADERS: &[&str] = &[
+    "Accept",
+    "Content-Type",
+    "Datastar-Request",
+    "Last-Event-ID",
+];
+
+/// The headers a browser drops from a page's request without an error, with every name that
+/// starts with `Proxy-` or `Sec-`: <https://fetch.spec.whatwg.org/#forbidden-request-header>.
+/// `User-Agent` is allowed there, but Chromium drops it.
+const FORBIDDEN_HEADERS: &[&str] = &[
+    "Accept-Charset",
+    "Accept-Encoding",
+    "Access-Control-Request-Headers",
+    "Access-Control-Request-Method",
+    "Connection",
+    "Content-Length",
+    "Cookie",
+    "Cookie2",
+    "Date",
+    "DNT",
+    "Expect",
+    "Host",
+    "Keep-Alive",
+    "Origin",
+    "Referer",
+    "Set-Cookie",
+    "TE",
+    "Trailer",
+    "Transfer-Encoding",
+    "Upgrade",
+    "User-Agent",
+    "Via",
+];
 
 /// Datastar's other built-in actions, which `js!` does not support yet.
 pub const OTHER_DATASTAR_ACTIONS: &[&str] = &["peek", "setAll", "toggleAll"];
@@ -1104,14 +1214,21 @@ fn primary(input: ParseStream) -> syn::Result<JsExpr> {
         return Err(error(
             next_span(input),
             "arrays are not part of `js!`",
-            &[FUNCTION_HELP],
+            &[
+                "in a `payload`, write a Rust value as `locksley::json(&value)`",
+                FUNCTION_HELP,
+            ],
         ));
     }
     if input.peek(Brace) {
         return Err(error(
             next_span(input),
             "objects are not part of `js!`",
-            &[FUNCTION_HELP],
+            &[
+                "an object is the whole value of the option `payload` or `headers`, or of a field \
+                 in it: choose inside it, `{ a: $x ? 1 : 2 }`",
+                FUNCTION_HELP,
+            ],
         ));
     }
     if input.peek(syn::Lifetime) {
@@ -1394,26 +1511,108 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
         }
         let key = Tok::new(input.call(Ident::parse_any)?);
         let value = if input.peek(Token![=]) && !input.peek(Token![==]) {
-            Some((tok(input)?, value(input)?))
+            let eq = tok(input)?;
+            if (key.token == "retryInterval" || key.token == "retryMaxWait")
+                && let Ok(lit) = input.fork().parse::<Lit>()
+                && matches!(lit.suffix(), "s" | "ms")
+            {
+                return Err(error(
+                    lit.span(),
+                    "write the number without a suffix",
+                    &["the time is in milliseconds: `2_000` is two seconds"],
+                ));
+            }
+            Some((eq, data(input)?))
         } else {
             None
         };
         options.push(JsBackendOption { comma, key, value });
     }
     if !input.is_empty() {
-        let last = options.last().and_then(|option| option.value.as_ref());
+        let last = options
+            .last()
+            .and_then(|option| option.value.as_ref()?.1.as_value());
         return Err(last
-            .and_then(|(_, value)| colon_after_id(input, value))
+            .and_then(|value| colon_after_id(input, value))
             .or_else(|| forbidden_operator(input))
             .unwrap_or_else(|| {
+                let help = if input.peek(Token![:]) {
+                    "an option is written `name = value`"
+                } else {
+                    BACKEND_OPTIONS_HELP
+                };
                 error(
                     next_span(input),
                     format!("unexpected token in `@{action}(..)`"),
-                    &[BACKEND_OPTIONS_HELP],
+                    &[help],
                 )
             }));
     }
     Ok(JsCallArgs::Backend { route, options })
+}
+
+/// An object or a value.
+fn data(input: ParseStream) -> syn::Result<JsData> {
+    if input.peek(Brace) {
+        object(input).map(JsData::Object)
+    } else {
+        value(input).map(JsData::Value)
+    }
+}
+
+/// `{ name: value, .. }`.
+fn object(input: ParseStream) -> syn::Result<JsObject> {
+    let content;
+    let brace = syn::braced!(content in input);
+    let mut fields = Punctuated::new();
+    while !content.is_empty() {
+        let name = if content.peek(LitStr) {
+            JsFieldName::Str(tok(&content)?)
+        } else if content.peek(Ident::peek_any) {
+            JsFieldName::Ident(Tok::new(content.call(Ident::parse_any)?))
+        } else {
+            return Err(error(
+                next_span(&content),
+                "expected a name in the object",
+                &["write `{ name: value }` or `{ \"any name\": value }`"],
+            ));
+        };
+        if !content.peek(Token![:]) || content.peek(Token![::]) {
+            let help = if content.peek(Token![-]) {
+                "a name with a `-` is written in quotes: `{ \"X-Name\": value }`"
+            } else {
+                "write `{ name: value }`"
+            };
+            return Err(error(
+                if content.is_empty() {
+                    name.span()
+                } else {
+                    next_span(&content)
+                },
+                format!("expected `:` after the name `{}`", name.text()),
+                &[help],
+            ));
+        }
+        let colon = tok(&content)?;
+        let value = data(&content)?;
+        if !content.is_empty() && !content.peek(Token![,]) {
+            return Err(value
+                .as_value()
+                .and_then(|value| colon_after_id(&content, value))
+                .or_else(|| forbidden_operator(&content))
+                .unwrap_or_else(|| {
+                    error(next_span(&content), "expected `,` or `}`", &[GRAMMAR_NOTE])
+                }));
+        }
+        fields.push_value(JsField { name, colon, value });
+        if !content.is_empty() {
+            fields.push_punct(tok(&content)?);
+        }
+    }
+    Ok(JsObject {
+        brace: Delim::new(brace),
+        fields,
+    })
 }
 
 /// A Rust value written as a chain: a path, then `.field`, `.0`, `.method(..)` and
@@ -1610,6 +1809,34 @@ impl Walk for JsCall {
     }
 }
 
+impl Walk for JsData {
+    fn walk(&mut self, visit: &mut Visit<'_>) {
+        match self {
+            Self::Value(value) => value.walk(visit),
+            Self::Object(object) => object.walk(visit),
+        }
+    }
+}
+
+impl Walk for JsObject {
+    fn walk(&mut self, visit: &mut Visit<'_>) {
+        crate::walk::open(&mut self.brace, visit);
+        for mut pair in self.fields.pairs_mut() {
+            let field = pair.value_mut();
+            match &mut field.name {
+                JsFieldName::Ident(name) => name.walk(visit),
+                JsFieldName::Str(name) => name.walk(visit),
+            }
+            field.colon.walk(visit);
+            field.value.walk(visit);
+            if let Some(comma) = pair.punct_mut() {
+                comma.walk(visit);
+            }
+        }
+        crate::walk::close(&mut self.brace, visit);
+    }
+}
+
 /// Where a `js!` block is used, which decides what it may hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsMode {
@@ -1682,6 +1909,8 @@ pub fn check(block: &JsBlock, mode: JsMode, attribute: &str) -> Vec<Diagnostic> 
 pub struct BackendOptions<'a> {
     /// What the request sends.
     pub send: BackendSend<'a>,
+    /// `headers`: the headers added to Datastar's own.
+    pub headers: Option<&'a JsObject>,
     /// `openWhenHidden`: whether the request goes on in a hidden tab.
     pub open_when_hidden: Option<&'a JsExpr>,
     /// Which running requests Datastar aborts.
@@ -1707,6 +1936,8 @@ pub enum BackendSend<'a> {
     NoSignals,
     /// `form` (the form around the element) or `form = #id`.
     Form(Option<&'a IdRefItem>),
+    /// `payload = value`, in place of the signals.
+    Payload(&'a JsData),
 }
 
 /// Which running requests Datastar aborts for a backend action.
@@ -1739,9 +1970,9 @@ pub enum BackendRetry {
 ///
 /// # Errors
 ///
-/// An unknown or repeated option, a wrong value, `form` with `signals`, `@get` without
-/// either, and an option that tunes the repeats with `retry = never`. What is inside a value
-/// is not checked here.
+/// An unknown or repeated option, a wrong value, two of `signals`, `form` and `payload`, `@get`
+/// without one of them, an option that tunes the repeats with `retry = never`, and a name in
+/// an object that is repeated or cannot be sent. What is inside a value is not checked here.
 pub fn backend_options<'a>(
     action: &Ident,
     options: &'a [JsBackendOption],
@@ -1751,6 +1982,7 @@ pub fn backend_options<'a>(
     let mut send = None;
     let mut found = BackendOptions {
         send: BackendSend::AllSignals,
+        headers: None,
         open_when_hidden: None,
         cancellation: BackendCancellation::Auto,
         retry: BackendRetry::Auto,
@@ -1764,6 +1996,7 @@ pub fn backend_options<'a>(
     for option in options {
         let key = option.key.token.to_string();
         let value = option.value.as_ref().map(|(_, value)| value);
+        let single = value.and_then(JsData::as_value);
         let wrong = |message: String, help: &str| {
             let start = option.key.token.span();
             let end = value
@@ -1779,7 +2012,7 @@ pub fn backend_options<'a>(
             continue;
         }
         let sends = match key.as_str() {
-            "signals" => match value.and_then(word).as_deref() {
+            "signals" => match single.and_then(word).as_deref() {
                 Some("all") => Some(BackendSend::AllSignals),
                 Some("none") => Some(BackendSend::NoSignals),
                 _ => {
@@ -1792,7 +2025,7 @@ pub fn backend_options<'a>(
             },
             "form" => match value {
                 None => Some(BackendSend::Form(None)),
-                Some(JsExpr::Id(item)) => Some(BackendSend::Form(Some(item))),
+                Some(JsData::Value(JsExpr::Id(item))) => Some(BackendSend::Form(Some(item))),
                 Some(_) => {
                     diagnostics.push(wrong(
                         format!("`@{action}` takes `form` or `form = #id`"),
@@ -1802,8 +2035,35 @@ pub fn backend_options<'a>(
                     None
                 }
             },
+            "payload" => {
+                if let Some(value) = value {
+                    if let JsData::Object(object) = value {
+                        payload_names(object, &mut diagnostics);
+                    }
+                    Some(BackendSend::Payload(value))
+                } else {
+                    diagnostics.push(wrong(
+                        "`payload` needs a value".to_owned(),
+                        "write `payload = { name: value }`, or `payload = json(&value)` for a \
+                         Rust value (`locksley::json`)",
+                    ));
+                    None
+                }
+            }
+            "headers" => {
+                if let Some(JsData::Object(object)) = value {
+                    header_names(object, &mut diagnostics);
+                    found.headers = Some(object);
+                } else {
+                    diagnostics.push(wrong(
+                        "`headers` takes an object".to_owned(),
+                        "write `headers = { \"X-Name\": value }`",
+                    ));
+                }
+                None
+            }
             "retry" => {
-                match value.and_then(word).as_deref() {
+                match single.and_then(word).as_deref() {
                     Some("auto") => found.retry = BackendRetry::Auto,
                     Some("error") => found.retry = BackendRetry::Error,
                     Some("always") => found.retry = BackendRetry::Always,
@@ -1819,7 +2079,7 @@ pub fn backend_options<'a>(
                 None
             }
             "requestCancellation" => {
-                match value.and_then(word).as_deref() {
+                match single.and_then(word).as_deref() {
                     Some("auto") => found.cancellation = BackendCancellation::Auto,
                     Some("cleanup") => found.cancellation = BackendCancellation::Cleanup,
                     Some("disabled") => found.cancellation = BackendCancellation::Disabled,
@@ -1856,12 +2116,16 @@ pub fn backend_options<'a>(
                         format!("`{key}` needs a value"),
                         &format!("write `{key} = {example}`"),
                     )),
+                    Some(JsData::Object(_)) => errors.push(wrong(
+                        format!("`{key}` takes {kind}, not an object"),
+                        &format!("write `{key} = {example}`"),
+                    )),
                     // Only `undefined` gives Datastar's default: `null` counts as 0 or false.
-                    Some(value) if can_be_null(value) => errors.push(wrong(
+                    Some(JsData::Value(value)) if can_be_null(value) => errors.push(wrong(
                         format!("`{key}` takes {kind}, not `null`"),
                         "leave the option out for Datastar's default",
                     )),
-                    value => *slot = value,
+                    Some(JsData::Value(value)) => *slot = Some(value),
                 }
                 None
             }
@@ -1879,9 +2143,9 @@ pub fn backend_options<'a>(
         if sends.is_some() {
             if send.is_some() {
                 diagnostics.push(wrong(
-                    format!("`@{action}` sends a form or signals, not both"),
-                    "leave out `signals`: with `form`, Datastar sends the form's fields and no \
-                     signals",
+                    format!("`@{action}` sends signals, a form or a payload, only one of them"),
+                    "with `form`, Datastar sends the form's fields and no signals; `payload` \
+                     takes the place of the signals",
                 ));
             }
             send = sends;
@@ -1906,6 +2170,7 @@ pub fn backend_options<'a>(
             Diagnostic::new(action.span(), "`@get` states which signals it sends")
                 .help("write `@get(Route, signals = none)` or `@get(Route, signals = all)`")
                 .help("or send a form's fields and no signals: `@get(Route, form)`")
+                .help("or send only some values: `@get(Route, payload = { q: $q })`")
                 .help(
                     "Datastar puts a GET's signals into the query string, which ends up in \
                      server and proxy access logs",
@@ -1920,11 +2185,118 @@ pub fn backend_options<'a>(
     }
 }
 
-/// Whether a value is the literal `null`, or a conditional with one as a branch.
+/// Reports the names of `object` that are given twice, compared through `key`.
+fn repeated_names(
+    object: &JsObject,
+    key: impl Fn(String) -> String,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut seen = Vec::new();
+    for field in &object.fields {
+        let name = field.name.text();
+        if name == "__proto__" {
+            diagnostics.push(
+                Diagnostic::new(
+                    field.name.span(),
+                    "`__proto__` cannot be a name in an object",
+                )
+                .help("JavaScript takes its value as the object's prototype and sends no field"),
+            );
+        }
+        let compared = key(name.clone());
+        if seen.contains(&compared) {
+            diagnostics.push(Diagnostic::new(
+                field.name.span(),
+                format!("`{name}` is given twice"),
+            ));
+        }
+        seen.push(compared);
+    }
+}
+
+/// Checks the names of a payload, in nested objects too.
+fn payload_names(object: &JsObject, diagnostics: &mut Vec<Diagnostic>) {
+    repeated_names(object, |name| name, diagnostics);
+    for field in &object.fields {
+        if let JsData::Object(object) = &field.value {
+            payload_names(object, diagnostics);
+        }
+    }
+}
+
+/// Checks the fields of `headers`: names that can be sent, and one value each.
+fn header_names(object: &JsObject, diagnostics: &mut Vec<Diagnostic>) {
+    repeated_names(object, |name| name.to_ascii_lowercase(), diagnostics);
+    let is_in = |names: &[&str], name: &str| names.iter().any(|n| n.eq_ignore_ascii_case(name));
+    for field in &object.fields {
+        let name = field.name.text();
+        let lower = name.to_ascii_lowercase();
+        // A token: https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2
+        let is_token = !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b));
+        let problem = if !is_token {
+            Some((
+                format!("`{name}` is not a header name"),
+                "a header name has ASCII letters, digits and `-`, and no spaces".to_owned(),
+            ))
+        } else if is_in(DATASTAR_HEADERS, &name) {
+            Some((
+                format!("the header `{name}` is Datastar's own"),
+                format!(
+                    "Datastar sets `{}` to what it sends and can read",
+                    DATASTAR_HEADERS.join("`, `")
+                ),
+            ))
+        } else if is_in(FORBIDDEN_HEADERS, &name)
+            || lower.starts_with("proxy-")
+            || lower.starts_with("sec-")
+        {
+            Some((
+                format!("a page cannot set the header `{name}`"),
+                "the browser drops it from the request without an error; use a name of your \
+                 own, such as `X-Name`"
+                    .to_owned(),
+            ))
+        } else {
+            None
+        };
+        if let Some((message, help)) = problem {
+            diagnostics.push(Diagnostic::new(field.name.span(), message).help(help));
+            continue;
+        }
+        let problem = match &field.value {
+            JsData::Object(_) => Some(("an object", "send an object with `payload`")),
+            JsData::Value(value) if can_be_null(value) => Some((
+                "`null`",
+                "the browser sends the text `null`; write the text the server expects, such as \
+                 `\"\"`",
+            )),
+            JsData::Value(_) => None,
+        };
+        if let Some((what, help)) = problem {
+            diagnostics.push(
+                Diagnostic::new(
+                    field.name.span(),
+                    format!("the header `{name}` takes one value, not {what}"),
+                )
+                .help(help),
+            );
+        }
+    }
+}
+
+/// Whether a value is the literal `null`, or gives one that is an operand of `? :`, `&&` or `||`.
 fn can_be_null(value: &JsExpr) -> bool {
     match value {
         JsExpr::Null(_) => true,
         JsExpr::Ternary(ternary) => can_be_null(&ternary.then) || can_be_null(&ternary.otherwise),
+        JsExpr::Binary(binary) => match binary.op {
+            JsBinOp::And(_) => can_be_null(&binary.left) || can_be_null(&binary.right),
+            JsBinOp::Or(_) => can_be_null(&binary.right),
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -2089,6 +2461,21 @@ impl JsChecker {
         }
     }
 
+    fn data(&mut self, data: &JsData) {
+        match data {
+            JsData::Value(value) => self.expr(value),
+            JsData::Object(object) => {
+                for field in &object.fields {
+                    if let JsFieldName::Str(name) = &field.name {
+                        self.diagnostics
+                            .extend(string_suffix(&name.token, SuffixWord::Nothing));
+                    }
+                    self.data(&field.value);
+                }
+            }
+        }
+    }
+
     fn member(&mut self, member: &JsMember) {
         // The receiver: `evt` and `el` are only receivers.
         if !matches!(member.receiver, JsExpr::Object(_)) {
@@ -2173,7 +2560,7 @@ impl JsChecker {
                 // `backend_options` judges the shape of a value, not what is inside it.
                 for option in options {
                     if let Some((_, value)) = &option.value {
-                        self.expr(value);
+                        self.data(value);
                     }
                 }
             }
@@ -2271,6 +2658,12 @@ mod tests {
             "@post(X, requestCancellation = auto)",
             "@post(X, requestCancellation = disabled, openWhenHidden = false)",
             "@get(X, form, retry = always, retryInterval = 500, retryScaler = 1.5)",
+            "@post(X, payload = $title)",
+            "@get(X, payload = json(&filter))",
+            "@post(X, payload = {})",
+            "@post(X, payload = { title: $title, \"a b\": { type: 1, r#fn: #row-(id), }, id: a::B })",
+            "@post(X, payload = { a: $open ? #x : #y, A: @f(1) })",
+            "@post(X, headers = { \"X-CSRF-Token\": token, Authorization: (bearer) }, form)",
             "@post(X, retryMaxWait = LIMIT, retryMaxCount = (f64::INFINITY))",
         ] {
             assert_eq!(messages(source), Vec::<String>::new(), "{source}");
@@ -2324,7 +2717,7 @@ mod tests {
                 "@post(X, form = $open ? #a : #b)",
                 "`@post` takes `form` or `form = #id`",
             ),
-            ("@post(X, headers = h)", "`@post` has no option `headers`"),
+            ("@post(X, headers = h)", "`headers` takes an object"),
             (
                 "@post(X, form = \"#edit\")",
                 "`@post` takes `form` or `form = #id`",
@@ -2344,8 +2737,126 @@ mod tests {
             ),
             (
                 "@post(X, signals = none, form)",
-                "`@post` sends a form or signals, not both",
+                "`@post` sends signals, a form or a payload, only one of them",
             ),
+            (
+                "@post(X, payload = $a, form)",
+                "`@post` sends signals, a form or a payload, only one of them",
+            ),
+            (
+                "@post(X, signals = all, payload = {})",
+                "`@post` sends signals, a form or a payload, only one of them",
+            ),
+            ("@post(X, payload)", "`payload` needs a value"),
+            ("@post(X, headers)", "`headers` takes an object"),
+            (
+                "@post(X, retryInterval = {})",
+                "`retryInterval` takes a number, not an object",
+            ),
+            (
+                "@post(X, form = {})",
+                "`@post` takes `form` or `form = #id`",
+            ),
+            ("@post(X, headers = { \"\": 1 })", "`` is not a header name"),
+            (
+                "@post(X, headers = { \"X Name\": 1 })",
+                "`X Name` is not a header name",
+            ),
+            (
+                "@post(X, headers = { accept: 1 })",
+                "the header `accept` is Datastar's own",
+            ),
+            (
+                "@post(X, headers = { \"sec-x\": 1 })",
+                "a page cannot set the header `sec-x`",
+            ),
+            (
+                "@post(X, headers = { \"X-A\": 1, \"x-a\": 2 })",
+                "`x-a` is given twice",
+            ),
+            (
+                "@post(X, headers = { \"X-A\": {} })",
+                "the header `X-A` takes one value, not an object",
+            ),
+            (
+                "@post(X, headers = { X-A: 1 })",
+                "expected `:` after the name `X`",
+            ),
+            (
+                "@post(X, payload = { a: { b: 1, \"b\": 2 } })",
+                "`b` is given twice",
+            ),
+            (
+                "@post(X, payload = { r#type: 1, type: 2 })",
+                "`type` is given twice",
+            ),
+            (
+                "@post(X, payload = { a: { \"__proto__\": 1 } })",
+                "`__proto__` cannot be a name in an object",
+            ),
+            (
+                "@post(X, payload = { a: { b: evt.nope } })",
+                "`.nope` is not in `js!`'s table for evt",
+            ),
+            (
+                "@post(X, payload = { a: $a__b })",
+                "signal names cannot contain `__`: `a__b`",
+            ),
+            (
+                "@post(X, payload = { \"a\"b: 1 })",
+                "a string literal takes no suffix: Rust reads `\"a\"b` as one string literal",
+            ),
+            (
+                "@post(X, payload = { $title })",
+                "expected a name in the object",
+            ),
+            (
+                "@post(X, payload = { title })",
+                "expected `:` after the name `title`",
+            ),
+            (
+                "@post(X, payload = { a: 1 + 2 })",
+                "`+` is not part of `js!`",
+            ),
+            ("@post(X, payload = { a: 1 b: 2 })", "expected `,` or `}`"),
+            (
+                "@post(X, payload = { a: #b:c })",
+                "id name `b:c` cannot be checked",
+            ),
+            ("$a = { b: 1 }", "objects are not part of `js!`"),
+            (
+                "@post(X, payload = $a ? { b: 1 } : { b: 2 })",
+                "objects are not part of `js!`",
+            ),
+            (
+                "@post(X, payload = { a: [1, 2] })",
+                "arrays are not part of `js!`",
+            ),
+            (
+                "@post(X, payload: { a: 1 })",
+                "unexpected token in `@post(..)`",
+            ),
+            (
+                "@post(X, headers = { \"X-A\": $a ? 1 : null })",
+                "the header `X-A` takes one value, not `null`",
+            ),
+            (
+                "@post(X, headers = { \"User-Agent\": 1 })",
+                "a page cannot set the header `User-Agent`",
+            ),
+            (
+                "@post(X, headers = { A: $a || null })",
+                "the header `A` takes one value, not `null`",
+            ),
+            (
+                "@post(X, openWhenHidden = null && $a)",
+                "`openWhenHidden` takes a `Bool`, not `null`",
+            ),
+            (
+                "@post(X, headers = { A: $a && null })",
+                "the header `A` takes one value, not `null`",
+            ),
+            ("@f({ b: 1 })", "objects are not part of `js!`"),
             ("@post(X, form, form = #a)", "`form` is given twice"),
             (
                 "@post(X, requestCancellation = \"cleanup\")",
@@ -2512,6 +3023,26 @@ mod tests {
         assert_eq!(parsed.block.stmts.len(), 3);
         assert!(matches!(parsed.block.stmts[1].stmt, JsStmt::Error(_)));
         assert!(matches!(parsed.block.stmts[2].stmt, JsStmt::Assign { .. }));
+    }
+
+    #[test]
+    fn headers_that_would_be_lost_are_errors() {
+        let forbidden = FORBIDDEN_HEADERS.iter().chain(&["Proxy-X", "Sec-X"]);
+        for (names, problem) in [
+            (forbidden.copied().collect::<Vec<_>>(), "a page cannot set"),
+            (DATASTAR_HEADERS.to_vec(), "is Datastar's own"),
+        ] {
+            for name in names {
+                for name in [name.to_owned(), name.to_ascii_lowercase()] {
+                    let body = format!("@post(X, headers = {{ \"{name}\": 1 }})");
+                    let messages = messages(&body);
+                    assert!(
+                        matches!(messages.as_slice(), [message] if message.contains(problem)),
+                        "{name}: {messages:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

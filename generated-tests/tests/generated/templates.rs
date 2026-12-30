@@ -561,12 +561,27 @@ fn js_block(depth: u32) -> Part {
         after(&["$"], pick(&["title", "_open"])),
         after(&["="], value.clone()),
     ]);
+    let field_name = pick(&["title", "type", "\"a b\""]);
+    let fields = |value: Part| {
+        let field = seq([field_name.clone(), after(&[":"], value)]);
+        let fields = (vec(field, 0..3), any::<bool>()).prop_map(|(fields, trailing)| {
+            let mut fields = fields.join(&",".to_owned());
+            if trailing && !fields.is_empty() {
+                fields.push(",".to_owned());
+            }
+            fields
+        });
+        within("{", fields.boxed(), "}")
+    };
+    let object = fields(either![3 => value.clone(), 1 => fields(value.clone())]);
     let option = either![
         fixed(&["signals", "=", "none"]),
         fixed(&["signals", "=", "all"]),
         fixed(&["retry", "=", "never"]),
         fixed(&["requestCancellation", "=", "cleanup"]),
         after(&["retryMaxCount", "="], value.clone()),
+        after(&["payload", "="], either![value.clone(), object.clone()]),
+        after(&["headers", "="], object),
         pick(&["form"]),
         after(&["form", "="], id_ref()),
         after(&["form", "=", "#"], splice()),

@@ -21,8 +21,8 @@ use locksley_syntax::{
         Rust, Template, Toggler,
     },
     js::{
-        JsBinOp, JsBlock, JsBraced, JsCallArgs, JsElse, JsExpr, JsIf, JsSignal, JsSignalTarget,
-        JsStmt, JsValues,
+        JsBackendOption, JsBinOp, JsBlock, JsBraced, JsCallArgs, JsData, JsElse, JsExpr, JsField,
+        JsFieldName, JsIf, JsObject, JsSignal, JsSignalTarget, JsStmt, JsValues,
     },
 };
 use proc_macro2::{TokenStream, TokenTree};
@@ -839,6 +839,15 @@ trait Sink {
     fn tok(&mut self, trivia: &str, text: &str, sep: Sep) -> Result;
     fn rust<T: ToTokens>(&mut self, rust: &Rust<T>, sep: Sep) -> Result;
     fn id_item(&mut self, item: &IdRefItem, sep: Sep) -> Result;
+    /// The route and the options of a backend action, and the `)`.
+    fn backend_args<R: ToTokens>(
+        &mut self,
+        route: &Rust<R>,
+        options: &[JsBackendOption],
+        close_trivia: &str,
+    ) -> Result;
+    /// An object, after a space.
+    fn object(&mut self, object: &JsObject) -> Result;
     fn unsupported(&mut self, what: &'static str) -> Result;
 }
 
@@ -858,6 +867,19 @@ impl Sink for Flat {
         Ok(())
     }
 
+    fn backend_args<R: ToTokens>(
+        &mut self,
+        route: &Rust<R>,
+        options: &[JsBackendOption],
+        close_trivia: &str,
+    ) -> Result {
+        js_backend_args(self, route, options, close_trivia)
+    }
+
+    fn object(&mut self, object: &JsObject) -> Result {
+        js_object(self, object)
+    }
+
     fn unsupported(&mut self, _what: &'static str) -> Result {
         self.fail();
         Ok(())
@@ -868,6 +890,45 @@ impl Sink for Flat {
 struct PrinterSink<'p, 'a> {
     printer: &'p mut Printer<'a>,
     cont: String,
+    /// Inside [`PrinterSink::one_line`].
+    one_line: bool,
+}
+
+impl PrinterSink<'_, '_> {
+    /// Prints with `print` if that gives one line that fits, else prints nothing and returns
+    /// `false`. Inside another `one_line` it always prints: the outer one decides.
+    fn one_line(&mut self, print: impl FnOnce(&mut Self) -> Result) -> Result<bool> {
+        if self.one_line {
+            print(self)?;
+            return Ok(true);
+        }
+        let start = self.printer.out.text.len();
+        self.one_line = true;
+        let result = print(self);
+        self.one_line = false;
+        result?;
+        // One more for the `,` or `;` after it.
+        let fits = !self.printer.out[start..].contains('\n') && self.printer.fits(1);
+        if !fits {
+            self.printer.out.text.truncate(start);
+            self.printer.out.dot_after_integer = false;
+        }
+        Ok(fits)
+    }
+
+    /// Starts the line of an item or of the closing token, after the comments before it.
+    fn item_line(&mut self, trivia: &str) {
+        self.printer.gap(trivia, &self.cont, &mut false, false);
+        self.printer.newline(&self.cont, false);
+    }
+
+    /// Prints with line breaks at `cont`.
+    fn at(&mut self, cont: String, print: impl FnOnce(&mut Self) -> Result) -> Result {
+        let outer = std::mem::replace(&mut self.cont, cont);
+        let result = print(self);
+        self.cont = outer;
+        result
+    }
 }
 
 impl Sink for PrinterSink<'_, '_> {
@@ -882,6 +943,60 @@ impl Sink for PrinterSink<'_, '_> {
 
     fn id_item(&mut self, item: &IdRefItem, sep: Sep) -> Result {
         self.printer.id_ref_item(item, sep, &self.cont)
+    }
+
+    /// On one line if they fit, else each on its own line and the `)` on the line after them.
+    fn backend_args<R: ToTokens>(
+        &mut self,
+        route: &Rust<R>,
+        options: &[JsBackendOption],
+        close_trivia: &str,
+    ) -> Result {
+        if options.is_empty() {
+            return js_backend_args(self, route, options, close_trivia);
+        }
+        if self.one_line(|sink| js_backend_args(sink, route, options, close_trivia))? {
+            return Ok(());
+        }
+        self.item_line(&route.trivia);
+        self.rust(route, Sep::Lead)?;
+        for option in options {
+            self.tok(&option.comma.trivia, ",", Sep::Tight)?;
+            self.item_line(&option.key.trivia);
+            js_backend_option(self, option, Sep::Lead)?;
+        }
+        self.printer
+            .gap(close_trivia, &self.cont, &mut false, false);
+        // One level up, on the indent of the line with the `@`.
+        let outer = self.cont.strip_suffix(INDENT).unwrap_or(&self.cont);
+        self.printer.newline(outer, false);
+        self.tok("", ")", Sep::Lead)
+    }
+
+    /// On one line if it fits, else each field on its own line.
+    fn object(&mut self, object: &JsObject) -> Result {
+        if self.one_line(|sink| js_object(sink, object))? {
+            return Ok(());
+        }
+        self.tok(&object.brace.open_trivia, "{", Sep::Space)?;
+        self.at(deeper(&self.cont), |sink| {
+            for pair in object.fields.pairs() {
+                let field = pair.value();
+                sink.item_line(match &field.name {
+                    JsFieldName::Ident(name) => &name.trivia,
+                    JsFieldName::Str(name) => &name.trivia,
+                });
+                js_field(sink, field, Sep::Lead)?;
+                if let Some(comma) = pair.punct() {
+                    sink.tok(&comma.trivia, ",", Sep::Tight)?;
+                }
+            }
+            sink.printer
+                .gap(&object.brace.close_trivia, &sink.cont, &mut false, false);
+            Ok(())
+        })?;
+        self.item_line("");
+        self.tok("", "}", Sep::Lead)
     }
 
     fn unsupported(&mut self, what: &'static str) -> Result {
@@ -971,25 +1086,16 @@ fn js_expr<S: Sink>(sink: &mut S, expr: &JsExpr, sep: Sep) -> Result {
             sink.tok(&call.at.trivia, "@", sep)?;
             sink.tok(&call.name.trivia, &call.name.token.to_string(), Sep::Tight)?;
             sink.tok(&call.paren.open_trivia, "(", Sep::Tight)?;
+            let close_trivia = &call.paren.close_trivia;
             match &call.args {
                 JsCallArgs::Backend { route, options } => {
-                    sink.rust(route, Sep::Tight)?;
-                    for option in options {
-                        sink.tok(&option.comma.trivia, ",", Sep::Tight)?;
-                        sink.tok(
-                            &option.key.trivia,
-                            &option.key.token.to_string(),
-                            Sep::Space,
-                        )?;
-                        if let Some((eq, value)) = &option.value {
-                            sink.tok(&eq.trivia, "=", Sep::Space)?;
-                            js_expr(sink, value, Sep::Space)?;
-                        }
-                    }
+                    sink.backend_args(route, options, close_trivia)
                 }
-                JsCallArgs::Function(args) => js_values(sink, args)?,
+                JsCallArgs::Function(args) => {
+                    js_values(sink, args)?;
+                    sink.tok(close_trivia, ")", Sep::Tight)
+                }
             }
-            sink.tok(&call.paren.close_trivia, ")", Sep::Tight)
         }
         JsExpr::Splice { paren, expr } => {
             sink.tok(&paren.open_trivia, "(", sep)?;
@@ -998,6 +1104,65 @@ fn js_expr<S: Sink>(sink: &mut S, expr: &JsExpr, sep: Sep) -> Result {
         }
         JsExpr::Rust(rust) => sink.rust(rust, sep),
     }
+}
+
+/// An object or a value, after a space.
+fn js_data<S: Sink>(sink: &mut S, data: &JsData) -> Result {
+    match data {
+        JsData::Value(value) => js_expr(sink, value, Sep::Space),
+        JsData::Object(object) => sink.object(object),
+    }
+}
+
+/// `Route, form, retry = never)`.
+fn js_backend_args<S: Sink, R: ToTokens>(
+    sink: &mut S,
+    route: &Rust<R>,
+    options: &[JsBackendOption],
+    close_trivia: &str,
+) -> Result {
+    sink.rust(route, Sep::Tight)?;
+    for option in options {
+        sink.tok(&option.comma.trivia, ",", Sep::Tight)?;
+        js_backend_option(sink, option, Sep::Space)?;
+    }
+    sink.tok(close_trivia, ")", Sep::Tight)
+}
+
+fn js_backend_option<S: Sink>(sink: &mut S, option: &JsBackendOption, sep: Sep) -> Result {
+    sink.tok(&option.key.trivia, &option.key.token.to_string(), sep)?;
+    if let Some((eq, value)) = &option.value {
+        sink.tok(&eq.trivia, "=", Sep::Space)?;
+        js_data(sink, value)?;
+    }
+    Ok(())
+}
+
+/// `name: value`.
+fn js_field<S: Sink>(sink: &mut S, field: &JsField, sep: Sep) -> Result {
+    match &field.name {
+        JsFieldName::Ident(name) => sink.tok(&name.trivia, &name.token.to_string(), sep)?,
+        JsFieldName::Str(name) => sink.tok(&name.trivia, &token_text(&name.token), sep)?,
+    }
+    sink.tok(&field.colon.trivia, ":", Sep::Tight)?;
+    js_data(sink, &field.value)
+}
+
+/// `{ name: value, .. }`, or `{}`.
+fn js_object<S: Sink>(sink: &mut S, object: &JsObject) -> Result {
+    sink.tok(&object.brace.open_trivia, "{", Sep::Space)?;
+    for pair in object.fields.pairs() {
+        js_field(sink, pair.value(), Sep::Space)?;
+        if let Some(comma) = pair.punct() {
+            sink.tok(&comma.trivia, ",", Sep::Tight)?;
+        }
+    }
+    let close_sep = if object.fields.is_empty() {
+        Sep::Tight
+    } else {
+        Sep::Space
+    };
+    sink.tok(&object.brace.close_trivia, "}", close_sep)
 }
 
 /// Values separated by `, `.
@@ -1590,7 +1755,8 @@ impl Printer<'_> {
     }
 
     /// A statement at the start of a line indented by `indent`: flat if it fits, an `if`
-    /// with its bodies expanded, or anything else on one (overflowing) line.
+    /// with its bodies expanded, or anything else on one line, which breaks only in the
+    /// arguments of a backend action.
     fn js_stmt(&mut self, stmt: &JsStmt, indent: &str) -> Result {
         let mut flat = Flat::new();
         let _ = js_stmt(&mut flat, stmt, Sep::Lead);
@@ -1604,6 +1770,7 @@ impl Printer<'_> {
                 let mut sink = PrinterSink {
                     printer: self,
                     cont: deeper(indent),
+                    one_line: false,
                 };
                 js_stmt(&mut sink, stmt, Sep::Lead)
             }
@@ -1619,6 +1786,7 @@ impl Printer<'_> {
             let mut sink = PrinterSink {
                 printer: self,
                 cont: cont.clone(),
+                one_line: false,
             };
             js_expr(&mut sink, &js_if.cond, Sep::Space)?;
         }

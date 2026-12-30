@@ -1,0 +1,302 @@
+error: `@post` sends signals, a form or a payload, only one of them
+       help: with `form`, Datastar sends the form's fields and no signals; `payload` takes the place of the signals
+  --> tests/compile_fail_datastar/js-action-objects.rs:38:49
+   |
+38 |     let _ = js! { @post(Save, payload = $title, form) };
+   |                                                 ^^^^
+
+error: `@post` sends signals, a form or a payload, only one of them
+       help: with `form`, Datastar sends the form's fields and no signals; `payload` takes the place of the signals
+  --> tests/compile_fail_datastar/js-action-objects.rs:39:46
+   |
+39 |     let _ = js! { @post(Save, signals = all, payload = {}) };
+   |                                              ^^^^^^^^^^^^
+
+error: `payload` needs a value
+       help: write `payload = { name: value }`, or `payload = json(&value)` for a Rust value (`locksley::json`)
+  --> tests/compile_fail_datastar/js-action-objects.rs:40:31
+   |
+40 |     let _ = js! { @post(Save, payload) };
+   |                               ^^^^^^^
+
+error: `a` is given twice
+  --> tests/compile_fail_datastar/js-action-objects.rs:42:49
+   |
+42 |     let _ = js! { @post(Save, payload = { a: 1, "a": 2 }) };
+   |                                                 ^^^
+
+error: `__proto__` cannot be a name in an object
+       help: JavaScript takes its value as the object's prototype and sends no field
+  --> tests/compile_fail_datastar/js-action-objects.rs:43:48
+   |
+43 |     let _ = js! { @post(Save, payload = { a: { "__proto__": 1 } }) };
+   |                                                ^^^^^^^^^^^
+
+error: expected a name in the object
+       help: write `{ name: value }` or `{ "any name": value }`
+  --> tests/compile_fail_datastar/js-action-objects.rs:44:43
+   |
+44 |     let _ = js! { @post(Save, payload = { $title }) };
+   |                                           ^
+
+error: expected `:` after the name `title`
+       help: write `{ name: value }`
+  --> tests/compile_fail_datastar/js-action-objects.rs:45:43
+   |
+45 |     let _ = js! { @post(Save, payload = { title }) };
+   |                                           ^^^^^
+
+error: expected `:` after the name `a`
+       help: a name with a `-` is written in quotes: `{ "X-Name": value }`
+  --> tests/compile_fail_datastar/js-action-objects.rs:46:44
+   |
+46 |     let _ = js! { @post(Save, payload = { a-b: 1 }) };
+   |                                            ^
+
+error: `headers` takes an object
+       help: write `headers = { "X-Name": value }`
+  --> tests/compile_fail_datastar/js-action-objects.rs:48:31
+   |
+48 |     let _ = js! { @post(Save, headers = filter) };
+   |                               ^^^^^^^^^^^^^^^^
+
+error: `X Name` is not a header name
+       help: a header name has ASCII letters, digits and `-`, and no spaces
+  --> tests/compile_fail_datastar/js-action-objects.rs:49:43
+   |
+49 |     let _ = js! { @post(Save, headers = { "X Name": 1 }) };
+   |                                           ^^^^^^^^
+
+error: the header `accept` is Datastar's own
+       help: Datastar sets `Accept`, `Content-Type`, `Datastar-Request`, `Last-Event-ID` to what it sends and can read
+  --> tests/compile_fail_datastar/js-action-objects.rs:50:43
+   |
+50 |     let _ = js! { @post(Save, headers = { accept: "a/b" }) };
+   |                                           ^^^^^^
+
+error: a page cannot set the header `Cookie`
+       help: the browser drops it from the request without an error; use a name of your own, such as `X-Name`
+  --> tests/compile_fail_datastar/js-action-objects.rs:51:43
+   |
+51 |     let _ = js! { @post(Save, headers = { Cookie: "a" }) };
+   |                                           ^^^^^^
+
+error: `x-a` is given twice
+  --> tests/compile_fail_datastar/js-action-objects.rs:52:53
+   |
+52 |     let _ = js! { @post(Save, headers = { "X-A": 1, "x-a": 2 }) };
+   |                                                     ^^^^^
+
+error: the header `X-A` takes one value, not an object
+       help: send an object with `payload`
+  --> tests/compile_fail_datastar/js-action-objects.rs:53:43
+   |
+53 |     let _ = js! { @post(Save, headers = { "X-A": { b: 1 } }) };
+   |                                           ^^^^^
+
+error: `retryInterval` takes a number, not an object
+       help: write `retryInterval = 500`
+  --> tests/compile_fail_datastar/js-action-objects.rs:55:31
+   |
+55 |     let _ = js! { @post(Save, retryInterval = { a: 1 }) };
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: objects are not part of `js!`
+       help: an object is the whole value of the option `payload` or `headers`, or of a field in it: choose inside it, `{ a: $x ? 1 : 2 }`
+       help: compute in a JS function, registered as a Datastar action and called as `@name(..)`
+  --> tests/compile_fail_datastar/js-action-objects.rs:56:25
+   |
+56 |     let _ = js! { @show({ a: 1 }) };
+   |                         ^^^^^^^^
+
+error[E0277]: js!: `Filter` cannot be a value in `js!`
+  --> tests/compile_fail_datastar/js-action-objects.rs:58:41
+   |
+58 |     let _ = js! { @post(Save, payload = filter) };
+   |                                         ^^^^^^ not a `js!` value
+   |
+help: the trait `ToJs` is not implemented for `Filter`
+  --> tests/compile_fail_datastar/js-action-objects.rs:14:1
+   |
+14 | struct Filter {
+   | ^^^^^^^^^^^^^
+   = note: Rust values in `js!` are `bool`, integers up to 32 bits, `i64`, `f64`, `str`, `String`, `Cow<str>`, `Id` and `Js` values; `u64`, `usize` and 128-bit integers do not fit a JavaScript number
+   = note: a backend action's `payload` also takes any `Serialize` value as `locksley::json(&value)`
+   = help: the following other types implement trait `ToJs`:
+             &T
+             Cow<'_, str>
+             Id<'_>
+             Js<K>
+             Json
+             String
+             bool
+             f64
+           and $N others
+note: required by a bound in `locksley::js::rust`
+  --> src/js.rs
+   |
+   | pub fn rust<T: ToJs + ?Sized>(value: &T) -> Js<T::Kind> {
+   |                ^^^^ required by this bound in `rust`
+
+error[E0277]: js!: a `payload` holds values, not `Stmts`
+  --> tests/compile_fail_datastar/js-action-objects.rs:59:47
+   |
+59 |     let _ = js! { @post(Save, payload = { a: @post(Save) }) };
+   |                                              -^^^^ a `Stmts` here
+   |                                              |
+   |                                              required by a bound introduced by this call
+   |
+   = help: the trait `PayloadValue` is not implemented for `Stmts`
+   = help: the following other types implement trait `PayloadValue`:
+             Data
+             Num
+             locksley::js::Any
+             locksley::js::Bool
+             locksley::js::Str
+note: required by a bound in `locksley::js::payload`
+  --> src/js.rs
+   |
+   | pub fn payload<K: PayloadValue>(value: Js<K>) -> Js<Data> {
+   |                   ^^^^^^^^^^^^ required by this bound in `payload`
+
+error[E0277]: js!: a header is a `Str`, a `Num` or a `Bool`, not `Data`
+  --> tests/compile_fail_datastar/js-action-objects.rs:60:50
+   |
+60 |     let _ = js! { @post(Save, headers = { "X-A": json(&filter) }) };
+   |                                                  ^^^^ a `Data` value
+   |
+   = help: the trait `HeaderValue` is not implemented for `Data`
+help: the following other types implement trait `HeaderValue`
+  --> src/js.rs
+   |
+   | impl HeaderValue for Bool {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Bool`
+   | impl HeaderValue for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `Num`
+   | impl HeaderValue for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Str`
+   | impl HeaderValue for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::header`
+  --> src/js.rs
+   |
+   | pub fn header<K: HeaderValue>(value: Js<K>) -> Js<Data> {
+   |                  ^^^^^^^^^^^ required by this bound in `header`
+
+error[E0277]: js!: cannot assign a `Data` value to a `locksley::js::Str` signal
+  --> tests/compile_fail_datastar/js-action-objects.rs:61:28
+   |
+61 |     let _ = js! { $title = json(&filter) };
+   |                          - ^^^^ a `Data` value
+   |                          |
+   |                          required by a bound introduced by this call
+   |
+   = help: the trait `Assignable<locksley::js::Str>` is not implemented for `Data`
+   = note: a signal takes values of its field's kind (`derive(Signals)`)
+help: the following other types implement trait `Assignable<S>`
+  --> src/js.rs
+   |
+   | impl Assignable<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Str`
+...
+   | impl Assignable<Str> for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::assign`
+  --> src/js.rs
+   |
+   | pub fn assign<S: AsSignal + ?Sized, V: Assignable<S::Kind>>(signal: &S, value: Js<V>) -> Js<Stmts> {
+   |                                        ^^^^^^^^^^^^^^^^^^^ required by this bound in `assign`
+
+error[E0277]: js!: this argument is a `Data`, the function takes a `locksley::js::Str`
+  --> tests/compile_fail_datastar/js-action-objects.rs:62:25
+   |
+62 |     let _ = js! { @show(json(&filter)) };
+   |                    ---- ^^^^ a `Data` value
+   |                    |
+   |                    required by a bound introduced by this call
+   |
+   = help: the trait `ArgKind<locksley::js::Str>` is not implemented for `Data`
+help: the following other types implement trait `ArgKind<P>`
+  --> src/js.rs
+   |
+   | impl ArgKind<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Str`
+...
+   | impl ArgKind<Str> for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+   = note: required for `Js<Data>` to implement `Arg<locksley::js::Str>`
+note: required by a bound in `show`
+  --> tests/compile_fail_datastar/js-action-objects.rs:30:25
+   |
+30 |     pub fn show(x: impl Arg<Str>) -> Call<Any> {
+   |                         ^^^^^^^^ required by this bound in `show`
+
+error[E0277]: js!: cannot compare `locksley::js::Str` with `Data`
+  --> tests/compile_fail_datastar/js-action-objects.rs:63:51
+   |
+63 |     let _ = js! { @post(Save, payload = $title == json(&1)) };
+   |                                                -  ^^^^ a `Data` value
+   |                                                |
+   |                                                required by a bound introduced by this call
+   |
+   = help: the trait `Comparable<locksley::js::Str>` is not implemented for `Data`
+   = note: both sides of `==` and `!=` need the same kind: compare a number with a number (`3`) or a Rust value (`person.id.0`)
+help: the following other types implement trait `Comparable<L>`
+  --> src/js.rs
+   |
+   | impl Comparable<Str> for Str {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Str`
+...
+   | impl Comparable<Str> for Any {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `locksley::js::Any`
+note: required by a bound in `locksley::js::eq`
+  --> src/js.rs
+   |
+   | pub fn eq<A: ValueKind, B: Comparable<A>>(a: Js<A>, b: Js<B>) -> Js<Bool> {
+   |                            ^^^^^^^^^^^^^ required by this bound in `eq`
+
+error[E0277]: js!: the branches of `? :` have different kinds, `Data` and `Num`
+  --> tests/compile_fail_datastar/js-action-objects.rs:64:67
+   |
+64 |     let _ = js! { @post(Save, payload = $title == "" ? json(&1) : 2) };
+   |                                                      -            ^ a `Num` value
+   |                                                      |
+   |                                                      required by a bound introduced by this call
+   |
+   = help: the trait `Branch<Data>` is not implemented for `Num`
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`
+help: `Num` implements trait `Branch<A>`
+  --> src/js.rs
+   |
+   | impl Branch<Num> for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `Branch<Num>`
+...
+   | impl Branch<Any> for Num {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `Branch<locksley::js::Any>`
+note: required by a bound in `locksley::js::cond`
+  --> src/js.rs
+   |
+   | pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+   |                                            ^^^^^^^^^ required by this bound in `cond`
+
+error[E0277]: js!: the branches of `? :` have different kinds, `locksley::js::Any` and `Data`
+  --> tests/compile_fail_datastar/js-action-objects.rs:65:63
+   |
+65 |     let _ = js! { @post(Save, payload = $title == "" ? null : json(&1)) };
+   |                                                      -        ^^^^ a `Data` value
+   |                                                      |
+   |                                                      required by a bound introduced by this call
+   |
+   = note: both branches of `cond ? a : b` need the same kind; statements choose with `if`/`else`; `json(..)` stands before `null`
+help: the trait `Branch<locksley::js::Any>` is not implemented for `Data`
+      but trait `Branch<Data>` is implemented for it
+  --> src/js.rs
+   |
+   | impl Branch<Data> for Data {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Data`, found `locksley::js::Any`
+note: required by a bound in `locksley::js::cond`
+  --> src/js.rs
+   |
+   | pub fn cond<C: Condition, A: ValueKind, B: Branch<A>>(c: Js<C>, a: Js<A>, b: Js<B>) -> Js<A> {
+   |                                            ^^^^^^^^^ required by this bound in `cond`
