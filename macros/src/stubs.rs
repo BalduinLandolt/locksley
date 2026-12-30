@@ -1,5 +1,6 @@
 //! `js_stubs!`: one stub per line, each checked against its JS file by a `const` item
 //! that calls `::locksley::js::export_arity` on the file's text (`include_str!`).
+//! One more `include_str!` per macro call reads the file even when no line gets a check.
 //!
 //! The stub line's grammar and the kind names live here. The stub's shape must match what
 //! `js!` expands `@name(..)` to (`js_gen.rs`): `action::name(args)` returning a
@@ -88,9 +89,16 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
         }
     }
     let errors = errors.map(|errors| errors.to_compile_error());
+    // The literal keeps the path's span, so `include_str!` resolves it relative to the
+    // file of the macro call, and a missing file is one error at the path (rustc drops
+    // the identical copies of the stubs' checks).
+    let file = quote_spanned! {path.span()=>
+        const _: &::core::primitive::str = ::core::include_str!(#path);
+    };
     quote! {
         #suffix
         #errors
+        #file
         #items
     }
 }
@@ -235,9 +243,6 @@ fn stub_items(path: &LitStr, stub: &Stub) -> TokenStream {
         if count == 1 { "" } else { "s" }
     ));
     let count = Literal::usize_unsuffixed(count);
-    // The literal keeps the path's span, so `include_str!` resolves it relative to the
-    // file of the macro call, and a missing file is one error at the path (rustc drops
-    // the identical copies of the other stubs).
     let source = quote_spanned! {path.span()=> ::core::include_str!(#path) };
     let check = quote_spanned! {name.span()=>
         const _: () = {
@@ -343,6 +348,13 @@ mod test {
         assert_eq!(count(&expanded, "compile_error"), 0, "{expanded}");
         assert!(expanded.contains("fn menuLeft"), "{expanded}");
         assert!(expanded.contains(r#""menuLeft""#), "{expanded}");
+    }
+
+    #[test]
+    fn the_file_is_read_without_stubs() {
+        let expanded = expand_str(r#""menu.js":"#);
+        assert_eq!(count(&expanded, "compile_error"), 0, "{expanded}");
+        assert_eq!(count(&expanded, "include_str"), 1, "{expanded}");
     }
 
     #[test]

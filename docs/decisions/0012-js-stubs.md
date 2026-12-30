@@ -21,7 +21,9 @@ commits).
 - The file's path is resolved like `include_str!`'s, relative to the file with the
   macro call. The macro reads no files: each stub's check is a `const` item that runs
   `locksley::js::export_arity` on `include_str!` of the file, so rustc tracks the file
-  and a missing file is rustc's error.
+  and a missing file is rustc's error. The path is read once more per macro call, so
+  this holds without stub lines too; an empty `js_stubs!` of an existing file is
+  accepted, it declares nothing.
 - The scan (the only copy of the rule): a line starts with `export function name(`
   (whitespace allowed between the words and before `(`); the arguments are the
   parameters after the first (Datastar's context), split at top-level commas with
