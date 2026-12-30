@@ -565,6 +565,8 @@ fn js_block(depth: u32) -> Part {
         fixed(&["signals", "=", "none"]),
         fixed(&["signals", "=", "all"]),
         fixed(&["retry", "=", "never"]),
+        fixed(&["requestCancellation", "=", "cleanup"]),
+        after(&["retryMaxCount", "="], value.clone()),
         pick(&["form"]),
         after(&["form", "="], id_ref()),
         after(&["form", "=", "#"], splice()),

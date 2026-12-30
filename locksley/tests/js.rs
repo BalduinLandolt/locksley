@@ -555,6 +555,58 @@ fn backend_action_options() {
 }
 
 #[test]
+fn backend_action_cancellation_and_hidden_tabs() {
+    let r = Plain("/r");
+    assert_eq!(
+        text(js! { @get(r, signals = all, openWhenHidden = true) }),
+        r#"@get("/r", {openWhenHidden: true})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, openWhenHidden = $open && !$_local) }),
+        r#"@post("/r", {openWhenHidden: $open && !$_local})"#
+    );
+    // Datastar's default is not written.
+    assert_eq!(
+        text(js! { @post(r, requestCancellation = auto) }),
+        r#"@post("/r")"#
+    );
+    assert_eq!(
+        text(js! { @post(r, requestCancellation = cleanup) }),
+        r#"@post("/r", {requestCancellation: "cleanup"})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, requestCancellation = disabled) }),
+        r#"@post("/r", {requestCancellation: "disabled"})"#
+    );
+}
+
+#[test]
+fn backend_action_retry_tuning() {
+    let r = Plain("/r");
+    let wait: u32 = 10_000;
+    assert_eq!(
+        text(js! {
+            @get(r, retryMaxCount = 1_000, retryMaxWait = wait, retryScaler = 1.5,
+                retryInterval = $count, retry = always, requestCancellation = cleanup,
+                openWhenHidden = true, signals = none)
+        }),
+        concat!(
+            r#"@get("/r", {filterSignals: {include: /^$/}, openWhenHidden: true, "#,
+            r#"requestCancellation: "cleanup", retry: "always", retryInterval: $count, "#,
+            "retryScaler: 1.5, retryMaxWait: 10000, retryMaxCount: 1000})",
+        )
+    );
+    assert_eq!(
+        text(js! { @post(r, retryMaxCount = (1 + 2)) }),
+        r#"@post("/r", {retryMaxCount: 3})"#
+    );
+    assert_eq!(
+        text(js! { @post(r, retryMaxCount = $open ? 3 : f64::INFINITY) }),
+        r#"@post("/r", {retryMaxCount: $open ? 3 : Infinity})"#
+    );
+}
+
+#[test]
 fn backend_action_form_ids() {
     let r = Plain("/r");
     let selector = |id: &str| format!(r#"@post("/r", {{contentType: "form", selector: "{id}"}})"#);

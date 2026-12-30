@@ -942,12 +942,23 @@ pub enum Send {
     Form(Option<FormId>),
 }
 
-/// When Datastar repeats a backend action's request.
+/// Which running requests Datastar aborts, other than its default: one with the same action
+/// and URL.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cancellation {
+    /// Also when the element goes away or its attribute sends another request with the same
+    /// action: `{requestCancellation: "cleanup"}`.
+    Cleanup,
+    /// None: `{requestCancellation: "disabled"}`.
+    Disabled,
+}
+
+/// When Datastar repeats a backend action's request, other than its default: after a network
+/// error.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Retry {
-    /// After a network error (Datastar's default).
-    Auto,
     /// After a network error and a 4xx or 5xx answer: `{retry: "error"}`.
     Error,
     /// After a network error and every answer but 204, 3xx and a 200 with HTML, JSON or
@@ -1000,15 +1011,94 @@ pub enum Action {
     Delete,
 }
 
+/// `Bool` (or `Any`): the value of `openWhenHidden`.
+#[diagnostic::on_unimplemented(
+    message = "js!: `openWhenHidden` takes a `Bool`, not `{Self}`",
+    label = "a `{Self}` value"
+)]
+pub trait OptionBool {}
+
+/// `Num` (or `Any`): the value of `retryInterval`, `retryScaler`, `retryMaxWait` and
+/// `retryMaxCount`.
+#[diagnostic::on_unimplemented(
+    message = "js!: `retryInterval`, `retryScaler`, `retryMaxWait` and `retryMaxCount` take a number, not `{Self}`",
+    label = "a `{Self}` value",
+    note = "`retryInterval` and `retryMaxWait` are milliseconds: `retryInterval = 500`"
+)]
+pub trait OptionNum {}
+
+impl OptionBool for Bool {}
+impl OptionBool for Any {}
+impl OptionNum for Num {}
+impl OptionNum for Any {}
+
+/// The options of a backend action, in the order they are written: one method per option.
+#[doc(hidden)]
+pub struct Options(Vec<String>);
+
+impl Options {
+    pub fn new(send: Send) -> Self {
+        let mut options = Vec::new();
+        match send {
+            Send::All => {}
+            Send::None => options.push("filterSignals: {include: /^$/}".to_owned()),
+            Send::Form(form) => {
+                options.push(r#"contentType: "form""#.to_owned());
+                if let Some(FormId(selector)) = form {
+                    options.push(format!("selector: {}", json_string(&selector)));
+                }
+            }
+        }
+        Self(options)
+    }
+
+    pub fn open_when_hidden<K: OptionBool>(self, value: Js<K>) -> Self {
+        self.option("openWhenHidden", &value.operand(Prec::Assign))
+    }
+
+    pub fn request_cancellation(self, cancellation: Cancellation) -> Self {
+        let word = match cancellation {
+            Cancellation::Cleanup => r#""cleanup""#,
+            Cancellation::Disabled => r#""disabled""#,
+        };
+        self.option("requestCancellation", word)
+    }
+
+    pub fn retry(self, retry: Retry) -> Self {
+        let word = match retry {
+            Retry::Error => r#""error""#,
+            Retry::Always => r#""always""#,
+            Retry::Never => r#""never""#,
+        };
+        self.option("retry", word)
+    }
+
+    pub fn retry_interval<K: OptionNum>(self, value: Js<K>) -> Self {
+        self.option("retryInterval", &value.operand(Prec::Assign))
+    }
+
+    pub fn retry_scaler<K: OptionNum>(self, value: Js<K>) -> Self {
+        self.option("retryScaler", &value.operand(Prec::Assign))
+    }
+
+    pub fn retry_max_wait<K: OptionNum>(self, value: Js<K>) -> Self {
+        self.option("retryMaxWait", &value.operand(Prec::Assign))
+    }
+
+    pub fn retry_max_count<K: OptionNum>(self, value: Js<K>) -> Self {
+        self.option("retryMaxCount", &value.operand(Prec::Assign))
+    }
+
+    fn option(mut self, name: &str, value: &str) -> Self {
+        self.0.push(format!("{name}: {value}"));
+        self
+    }
+}
+
 /// `@action("<route>")`, or `@action("<route>", {..})` with the options that are not
 /// Datastar's defaults.
 #[doc(hidden)]
-pub fn backend<R: Route + ?Sized>(
-    action: Action,
-    route: &R,
-    send: Send,
-    retry: Retry,
-) -> Js<Stmts> {
+pub fn backend<R: Route + ?Sized>(action: Action, route: &R, options: Options) -> Js<Stmts> {
     let action = match action {
         Action::Get => "get",
         Action::Post => "post",
@@ -1017,23 +1107,7 @@ pub fn backend<R: Route + ?Sized>(
         Action::Delete => "delete",
     };
     let url = json_string(&format!("{route}"));
-    let mut options = Vec::new();
-    match send {
-        Send::All => {}
-        Send::None => options.push("filterSignals: {include: /^$/}".to_owned()),
-        Send::Form(form) => {
-            options.push(r#"contentType: "form""#.to_owned());
-            if let Some(FormId(selector)) = form {
-                options.push(format!("selector: {}", json_string(&selector)));
-            }
-        }
-    }
-    match retry {
-        Retry::Auto => {}
-        Retry::Error => options.push(r#"retry: "error""#.to_owned()),
-        Retry::Always => options.push(r#"retry: "always""#.to_owned()),
-        Retry::Never => options.push(r#"retry: "never""#.to_owned()),
-    }
+    let Options(options) = options;
     let text = if options.is_empty() {
         format!("@{action}({url})")
     } else {

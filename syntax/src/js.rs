@@ -344,8 +344,10 @@ pub struct JsBackendOption {
 pub const BACKEND_ACTIONS: &[&str] = &["get", "post", "put", "patch", "delete"];
 
 /// The help that lists what [`backend_options`] accepts.
-const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none`, `form`, `form = #id` \
-                                    and `retry = auto|error|always|never`";
+const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none`, `form`, `form = #id`, \
+     `requestCancellation = auto|cleanup|disabled`, `retry = auto|error|always|never`, \
+     with a `Bool` `openWhenHidden`, and with a number `retryInterval`, `retryScaler`, \
+     `retryMaxWait` and `retryMaxCount`";
 
 /// Datastar's other built-in actions, which `js!` does not support yet.
 pub const OTHER_DATASTAR_ACTIONS: &[&str] = &["peek", "setAll", "toggleAll"];
@@ -1402,6 +1404,7 @@ fn backend_args(input: ParseStream, action: &str, span: Span) -> syn::Result<JsC
         let last = options.last().and_then(|option| option.value.as_ref());
         return Err(last
             .and_then(|(_, value)| colon_after_id(input, value))
+            .or_else(|| forbidden_operator(input))
             .unwrap_or_else(|| {
                 error(
                     next_span(input),
@@ -1679,8 +1682,20 @@ pub fn check(block: &JsBlock, mode: JsMode, attribute: &str) -> Vec<Diagnostic> 
 pub struct BackendOptions<'a> {
     /// What the request sends.
     pub send: BackendSend<'a>,
+    /// `openWhenHidden`: whether the request goes on in a hidden tab.
+    pub open_when_hidden: Option<&'a JsExpr>,
+    /// Which running requests Datastar aborts.
+    pub cancellation: BackendCancellation,
     /// When Datastar repeats the request.
     pub retry: BackendRetry,
+    /// `retryInterval`: the wait before the first repeat, in milliseconds.
+    pub retry_interval: Option<&'a JsExpr>,
+    /// `retryScaler`: what each wait is multiplied by.
+    pub retry_scaler: Option<&'a JsExpr>,
+    /// `retryMaxWait`: the longest wait, in milliseconds.
+    pub retry_max_wait: Option<&'a JsExpr>,
+    /// `retryMaxCount`: the number of repeats.
+    pub retry_max_count: Option<&'a JsExpr>,
 }
 
 /// What a backend action sends.
@@ -1692,6 +1707,18 @@ pub enum BackendSend<'a> {
     NoSignals,
     /// `form` (the form around the element) or `form = #id`.
     Form(Option<&'a IdRefItem>),
+}
+
+/// Which running requests Datastar aborts for a backend action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendCancellation {
+    /// `requestCancellation = auto`: one with the same action and URL (Datastar's default).
+    Auto,
+    /// `requestCancellation = cleanup`: also when the element goes away or its attribute sends
+    /// another request with the same action.
+    Cleanup,
+    /// `requestCancellation = disabled`: none.
+    Disabled,
 }
 
 /// When Datastar repeats a backend action's request.
@@ -1712,8 +1739,9 @@ pub enum BackendRetry {
 ///
 /// # Errors
 ///
-/// An unknown or repeated option, a wrong value, `form` with `signals`, and `@get` without
-/// either. The id of `form = #id` is not checked here.
+/// An unknown or repeated option, a wrong value, `form` with `signals`, `@get` without
+/// either, and an option that tunes the repeats with `retry = never`. What is inside a value
+/// is not checked here.
 pub fn backend_options<'a>(
     action: &Ident,
     options: &'a [JsBackendOption],
@@ -1721,7 +1749,18 @@ pub fn backend_options<'a>(
     let mut diagnostics = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let mut send = None;
-    let mut retry = BackendRetry::Auto;
+    let mut found = BackendOptions {
+        send: BackendSend::AllSignals,
+        open_when_hidden: None,
+        cancellation: BackendCancellation::Auto,
+        retry: BackendRetry::Auto,
+        retry_interval: None,
+        retry_scaler: None,
+        retry_max_wait: None,
+        retry_max_count: None,
+    };
+    let mut tuning = Vec::new();
+    let mut tuning_errors = Vec::new();
     for option in options {
         let key = option.key.token.to_string();
         let value = option.value.as_ref().map(|(_, value)| value);
@@ -1765,10 +1804,10 @@ pub fn backend_options<'a>(
             },
             "retry" => {
                 match value.and_then(word).as_deref() {
-                    Some("auto") => retry = BackendRetry::Auto,
-                    Some("error") => retry = BackendRetry::Error,
-                    Some("always") => retry = BackendRetry::Always,
-                    Some("never") => retry = BackendRetry::Never,
+                    Some("auto") => found.retry = BackendRetry::Auto,
+                    Some("error") => found.retry = BackendRetry::Error,
+                    Some("always") => found.retry = BackendRetry::Always,
+                    Some("never") => found.retry = BackendRetry::Never,
                     _ => diagnostics.push(wrong(
                         format!("`@{action}` takes `retry = auto`, `error`, `always` or `never`"),
                         "`auto` (Datastar's default) repeats a request after a network error, \
@@ -1776,6 +1815,53 @@ pub fn backend_options<'a>(
                          but 204, 3xx and a 200 with HTML, JSON or JavaScript (so also after \
                          an empty 200)",
                     )),
+                }
+                None
+            }
+            "requestCancellation" => {
+                match value.and_then(word).as_deref() {
+                    Some("auto") => found.cancellation = BackendCancellation::Auto,
+                    Some("cleanup") => found.cancellation = BackendCancellation::Cleanup,
+                    Some("disabled") => found.cancellation = BackendCancellation::Disabled,
+                    _ => diagnostics.push(wrong(
+                        format!(
+                            "`@{action}` takes `requestCancellation = auto`, `cleanup` or \
+                             `disabled`"
+                        ),
+                        "`auto` (Datastar's default) aborts a running request with the same \
+                         action and URL, `cleanup` also aborts when the element goes away or \
+                         its attribute sends another request with the same action, `disabled` \
+                         aborts nothing",
+                    )),
+                }
+                None
+            }
+            "openWhenHidden" | "retryInterval" | "retryScaler" | "retryMaxWait"
+            | "retryMaxCount" => {
+                let (kind, example, slot) = match key.as_str() {
+                    "openWhenHidden" => ("a `Bool`", "true", &mut found.open_when_hidden),
+                    "retryInterval" => ("a number", "500", &mut found.retry_interval),
+                    "retryScaler" => ("a number", "1.5", &mut found.retry_scaler),
+                    "retryMaxWait" => ("a number", "10_000", &mut found.retry_max_wait),
+                    _ => ("a number", "100", &mut found.retry_max_count),
+                };
+                let errors = if key == "openWhenHidden" {
+                    &mut diagnostics
+                } else {
+                    tuning.push(&option.key.token);
+                    &mut tuning_errors
+                };
+                match value {
+                    None => errors.push(wrong(
+                        format!("`{key}` needs a value"),
+                        &format!("write `{key} = {example}`"),
+                    )),
+                    // Only `undefined` gives Datastar's default: `null` counts as 0 or false.
+                    Some(value) if can_be_null(value) => errors.push(wrong(
+                        format!("`{key}` takes {kind}, not `null`"),
+                        "leave the option out for Datastar's default",
+                    )),
+                    value => *slot = value,
                 }
                 None
             }
@@ -1802,6 +1888,19 @@ pub fn backend_options<'a>(
         }
         seen.push(key);
     }
+    if found.retry == BackendRetry::Never {
+        for key in tuning {
+            diagnostics.push(
+                Diagnostic::new(
+                    key.span(),
+                    format!("`{key}` does nothing with `retry = never`"),
+                )
+                .help(format!("leave out `{key}`, or `retry = never`")),
+            );
+        }
+    } else {
+        diagnostics.append(&mut tuning_errors);
+    }
     if diagnostics.is_empty() && send.is_none() && action == "get" {
         diagnostics.push(
             Diagnostic::new(action.span(), "`@get` states which signals it sends")
@@ -1814,12 +1913,19 @@ pub fn backend_options<'a>(
         );
     }
     if diagnostics.is_empty() {
-        Ok(BackendOptions {
-            send: send.unwrap_or(BackendSend::AllSignals),
-            retry,
-        })
+        found.send = send.unwrap_or(BackendSend::AllSignals);
+        Ok(found)
     } else {
         Err(diagnostics)
+    }
+}
+
+/// Whether a value is the literal `null`, or a conditional with one as a branch.
+fn can_be_null(value: &JsExpr) -> bool {
+    match value {
+        JsExpr::Null(_) => true,
+        JsExpr::Ternary(ternary) => can_be_null(&ternary.then) || can_be_null(&ternary.otherwise),
+        _ => false,
     }
 }
 
@@ -2161,6 +2267,11 @@ mod tests {
             "@post(X, retry = auto)",
             "@post(X, retry = error)",
             "@post(X, retry = always)",
+            "@post(X, openWhenHidden = $open, requestCancellation = cleanup)",
+            "@post(X, requestCancellation = auto)",
+            "@post(X, requestCancellation = disabled, openWhenHidden = false)",
+            "@get(X, form, retry = always, retryInterval = 500, retryScaler = 1.5)",
+            "@post(X, retryMaxWait = LIMIT, retryMaxCount = (f64::INFINITY))",
         ] {
             assert_eq!(messages(source), Vec::<String>::new(), "{source}");
         }
@@ -2236,6 +2347,43 @@ mod tests {
                 "`@post` sends a form or signals, not both",
             ),
             ("@post(X, form, form = #a)", "`form` is given twice"),
+            (
+                "@post(X, requestCancellation = \"cleanup\")",
+                "`@post` takes `requestCancellation = auto`, `cleanup` or `disabled`",
+            ),
+            (
+                "@post(X, requestCancellation)",
+                "`@post` takes `requestCancellation = auto`, `cleanup` or `disabled`",
+            ),
+            ("@post(X, openWhenHidden)", "`openWhenHidden` needs a value"),
+            (
+                "@post(X, openWhenHidden = null)",
+                "`openWhenHidden` takes a `Bool`, not `null`",
+            ),
+            (
+                "@post(X, retryMaxCount = null)",
+                "`retryMaxCount` takes a number, not `null`",
+            ),
+            (
+                "@post(X, retryInterval = 5, retry = never)",
+                "`retryInterval` does nothing with `retry = never`",
+            ),
+            (
+                "@post(X, openWhenHidden = $a ? true : $b ? null : false)",
+                "`openWhenHidden` takes a `Bool`, not `null`",
+            ),
+            (
+                "@post(X, retryInterval = 1000 * 2)",
+                "`*` is not part of `js!`",
+            ),
+            (
+                "@post(X, retryScaler = evt.nope)",
+                "`.nope` is not in `js!`'s table for evt",
+            ),
+            (
+                "@post(X, retry_interval = 5)",
+                "`@post` has no option `retry_interval`",
+            ),
             ("@post(X,)", "expected an option of `@post` after `,`"),
             (
                 "@post(X, { retry })",
@@ -2307,6 +2455,20 @@ mod tests {
             assert!(
                 found.iter().any(|message| message == expected),
                 "{source}: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_useless_option_has_one_error() {
+        for source in [
+            "@post(X, retryInterval, retry = never)",
+            "@post(X, retry = never, retryInterval = null)",
+        ] {
+            assert_eq!(
+                messages(source),
+                ["`retryInterval` does nothing with `retry = never`"],
+                "{source}"
             );
         }
     }
