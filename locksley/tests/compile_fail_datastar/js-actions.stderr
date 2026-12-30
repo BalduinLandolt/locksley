@@ -63,7 +63,7 @@ note: required by a bound in `menuLeft`
 24 |     pub fn menuLeft(x: impl Arg<Num>) -> Call<Str> {
    |                             ^^^^^^^^ required by this bound in `menuLeft`
 
-error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `Panel`
+error[E0277]: js!: `@get`, `@post`, `@put`, `@patch`, `@query` and `@delete` take a `Route`, not `Panel`
   --> tests/compile_fail_datastar/js-actions.rs:41:20
    |
 41 |     let _ = js! { @post(Panel) };
@@ -82,7 +82,7 @@ note: required by a bound in `locksley::js::backend`
    | pub fn backend<R: Route + ?Sized>(action: Action, route: &R, options: Options) -> Js<Stmts> {
    |                   ^^^^^ required by this bound in `backend`
 
-error[E0277]: js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `&Panel`
+error[E0277]: js!: `@get`, `@post`, `@put`, `@patch`, `@query` and `@delete` take a `Route`, not `&Panel`
   --> tests/compile_fail_datastar/js-actions.rs:43:20
    |
 43 |     let _ = js! { @post(&Panel) };

@@ -413,7 +413,7 @@ impl JsFieldName {
 }
 
 /// Datastar's backend actions: `@get(route)` and the like.
-pub const BACKEND_ACTIONS: &[&str] = &["get", "post", "put", "patch", "delete"];
+pub const BACKEND_ACTIONS: &[&str] = &["get", "post", "put", "patch", "query", "delete"];
 
 /// The help that lists what [`backend_options`] accepts.
 const BACKEND_OPTIONS_HELP: &str = "the options are `signals = all|none`, `form`, `form = #id`, \
@@ -2650,6 +2650,8 @@ mod tests {
             "@get(X, form)",
             "@put(X, retry = never, form = #edit-(id))",
             "@patch(X, form = #(id))",
+            "@query(X)",
+            "@query(X, payload = { q: $q }, retry = never)",
             "@delete(X, signals = none, retry = never)",
             "@post(X, retry = auto)",
             "@post(X, retry = error)",
@@ -2896,6 +2898,7 @@ mod tests {
                 "`@post` has no option `retry_interval`",
             ),
             ("@post(X,)", "expected an option of `@post` after `,`"),
+            ("@query()", "`@query` takes a typed route"),
             (
                 "@post(X, { retry })",
                 "expected an option of `@post` after `,`",

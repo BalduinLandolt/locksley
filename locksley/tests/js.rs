@@ -507,6 +507,10 @@ fn backend_actions() {
         r#"@patch("/x")"#
     );
     assert_eq!(
+        text(js! { @query(Plain("/x"), payload = { q: $title }) }),
+        r#"@query("/x", {payload: {"q": $title}})"#
+    );
+    assert_eq!(
         text(js! { @delete(Plain("/a;b"), signals = none) }),
         r#"@delete("/a\u003bb", {filterSignals: {include: /^$/}})"#
     );
