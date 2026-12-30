@@ -140,6 +140,28 @@ const MAX_PASSES: usize = 4;
 /// A [`FileError`] if the file does not lex, has a byte order mark or a `\r`, or the
 /// formatter fails; the file is then not formatted at all.
 pub fn format_file(source: &str, options: &Options) -> Result<Formatted, FileError> {
+    format_on_thread(source, None, options)
+}
+
+/// Formats the templates of `source` whose text differs from `before`, an earlier version
+/// of the file with the same number of templates; [`format_file`] formats all of them.
+///
+/// # Errors
+///
+/// As [`format_file`], and if the numbers of templates differ.
+pub fn format_changed(
+    source: &str,
+    before: &str,
+    options: &Options,
+) -> Result<Formatted, FileError> {
+    format_on_thread(source, Some(before), options)
+}
+
+fn format_on_thread(
+    source: &str,
+    before: Option<&str>,
+    options: &Options,
+) -> Result<Formatted, FileError> {
     if source.starts_with('\u{feff}') {
         return Err(FileError::ByteOrderMark);
     }
@@ -150,7 +172,7 @@ pub fn format_file(source: &str, options: &Options) -> Result<Formatted, FileErr
         let worker = std::thread::Builder::new()
             .name("locksley-fmt".into())
             .stack_size(STACK_SIZE)
-            .spawn_scoped(scope, || format_checked(source, options))
+            .spawn_scoped(scope, || format_checked(source, before, options))
             .map_err(|error| FileError::Internal(format!("cannot start a thread: {error}")))?;
         worker
             .join()
@@ -186,11 +208,19 @@ fn templates(source: &str) -> Result<Vec<Invocation>, FileError> {
 /// the last pass formatted the output and left it as it is. Each pass verifies every
 /// template it changes (`verify.rs`). If the passes do not settle, the file is left
 /// unchanged and the templates that kept changing are reported.
-fn format_checked(source: &str, options: &Options) -> Result<Formatted, FileError> {
+fn format_checked(
+    source: &str,
+    before: Option<&str>,
+    options: &Options,
+) -> Result<Formatted, FileError> {
     let originals = templates(source)?;
+    let selected = match before {
+        Some(before) => differing(source, &originals, before)?,
+        None => vec![true; originals.len()],
+    };
     let mut current = source.to_owned();
     for _ in 0..MAX_PASSES {
-        let pass = format_pass(&current, options)?;
+        let pass = format_pass(&current, &selected, options)?;
         // Formatting never adds or removes a template; if it seems to, give up.
         if pass.count != originals.len() {
             break;
@@ -204,7 +234,7 @@ fn format_checked(source: &str, options: &Options) -> Result<Formatted, FileErro
         current = pass.output;
     }
 
-    let first = format_pass(source, options)?;
+    let first = format_pass(source, &selected, options)?;
     let mut problems = first.problems;
     problems.extend(first.changed.into_iter().map(|index| RawProblem {
         invocation: index,
@@ -215,6 +245,25 @@ fn format_checked(source: &str, options: &Options) -> Result<Formatted, FileErro
         output: source.to_owned(),
         problems: locate(source, &originals, problems),
     })
+}
+
+/// For each of the `invocations` of `source`, whether its text differs from `before`.
+fn differing(
+    source: &str,
+    invocations: &[Invocation],
+    before: &str,
+) -> Result<Vec<bool>, FileError> {
+    let earlier = templates(before)?;
+    if earlier.len() != invocations.len() {
+        return Err(FileError::Internal(
+            "the number of templates changed".into(),
+        ));
+    }
+    Ok(invocations
+        .iter()
+        .zip(&earlier)
+        .map(|(new, old)| source[new.body()] != before[old.body()])
+        .collect())
 }
 
 /// A problem in the `invocation`-th template, `offset` bytes after its `{`.
@@ -255,15 +304,22 @@ struct Pass {
     count: usize,
 }
 
-/// Formats each template in source order. A template is laid out against the text
+/// Formats each `selected` template in source order. A template is laid out against the text
 /// formatted so far, so it sees the new position of anything before it on its line.
-fn format_pass(text: &str, options: &Options) -> Result<Pass, FileError> {
+fn format_pass(text: &str, selected: &[bool], options: &Options) -> Result<Pass, FileError> {
     let invocations = templates(text)?;
     let mut output = String::with_capacity(text.len());
     let mut problems = Vec::new();
     let mut changed = Vec::new();
     let mut last = 0;
     for (index, invocation) in invocations.iter().enumerate() {
+        // `selected` is shorter only when formatting made a new template, on which the caller
+        // gives up.
+        if !selected.get(index).is_some_and(|selected| *selected) {
+            output.push_str(&text[last..=invocation.close]);
+            last = invocation.close + 1;
+            continue;
+        }
         output.push_str(&text[last..invocation.open]);
         let original = &text[invocation.open..=invocation.close];
         let context = format!("{output}{}", &text[invocation.open..]);

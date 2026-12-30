@@ -12,7 +12,6 @@ use serde::Serialize;
 
 use crate::analyze::Found;
 
-/// How findings are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Format {
     /// Blocks in the shape of rustc's messages, and a summary.
@@ -24,13 +23,14 @@ pub(crate) enum Format {
 /// Writes findings to stdout and counts them.
 pub(crate) struct Reporter {
     format: Format,
+    /// Whether fixes were applied: one that is left could not be.
+    fixed: bool,
     /// The lints whose default level is explained already.
     explained: HashSet<&'static str>,
     pub(crate) errors: usize,
     pub(crate) warnings: usize,
 }
 
-/// A finding in the JSON output.
 #[derive(Serialize)]
 struct Record<'a> {
     file: &'a str,
@@ -56,16 +56,16 @@ struct RecordFix<'a> {
 }
 
 impl Reporter {
-    pub(crate) fn new(format: Format) -> Self {
+    pub(crate) fn new(format: Format, fixed: bool) -> Self {
         Self {
             format,
+            fixed,
             explained: HashSet::new(),
             errors: 0,
             warnings: 0,
         }
     }
 
-    /// Reports the `findings` of a file with their levels.
     pub(crate) fn file(
         &mut self,
         path: &Path,
@@ -137,7 +137,11 @@ impl Reporter {
             let _ = writeln!(text, "   = help: {}", help.join("\n           "));
         }
         if found.fix.is_some() {
-            text.push_str("   = note: fixable with `locksley check --fix`\n");
+            text.push_str(if self.fixed {
+                "   = note: its fix could not be applied\n"
+            } else {
+                "   = note: fixable with `locksley check --fix`\n"
+            });
         }
         if let Some(lint) = found.lint.and_then(lint::find)
             && self.explained.insert(lint.name)
@@ -167,7 +171,6 @@ impl Reporter {
     }
 }
 
-/// The line starts of a text.
 struct Lines<'s> {
     source: &'s str,
     starts: Vec<usize>,

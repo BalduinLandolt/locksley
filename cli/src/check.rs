@@ -1,26 +1,33 @@
 //! `locksley check`.
 
-use std::{ffi::OsString, fmt::Write as _, fs, io, path::PathBuf, process::ExitCode};
+use std::{
+    ffi::OsString,
+    fmt::Write as _,
+    fs, io,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
-use locksley_fmt::FileError;
+use locksley_fmt::{FileError, Options};
 use locksley_syntax::{
     check::CheckOptions,
     lint::{Level, REGISTRY},
 };
 
 use crate::{
-    analyze::analyze,
+    analyze::{Found, analyze},
     args::{Arg, Args, or_current_directory},
     argument_error,
     config::{Config, lint_name},
-    files::rust_files,
+    files::{rust_files, write_atomically},
+    fix::{Fixed, fix},
     print_help,
     report::{Format, Reporter},
 };
 
 const USAGE: &str = "\
 usage: locksley check [--config FILE] [--datastar | --no-datastar] [--format text|json]
-                      [-W LINT] [-A LINT] [-D LINT] [-D warnings] [PATH...]
+                      [--fix] [-W LINT] [-A LINT] [-D LINT] [-D warnings] [PATH...]
 
 Reports what the macros reject and what the lints find in the templates, js! and ids! of
 Rust files. A PATH is a file or a directory; directories are searched for .rs files
@@ -32,6 +39,8 @@ directory is checked.
   --datastar       the app enables locksley's feature `datastar`
   --no-datastar    it does not (the default)
   --format FORMAT  text (the default), or json: one object per line
+  --fix            apply the fixes of what is reported, format the changed templates as
+                   `locksley fmt` does, and report the rest
   -W LINT          report the lint as a warning
   -A LINT          allow it: do not report it
   -D LINT          deny it: report it as an error
@@ -43,7 +52,6 @@ A comment before an element, an attribute or a statement allows a lint there:
 Exit status: 0 without errors, 1 with an error or a denied lint, 2 if the check could not
 be done (bad arguments or configuration, unreadable files, files that do not lex as Rust).";
 
-/// The usage with the lints and their default levels.
 fn help() -> String {
     let width = REGISTRY.iter().map(|lint| lint.name.len()).max();
     let mut text = format!("{USAGE}\n\nLints:\n");
@@ -65,14 +73,14 @@ struct CheckArgs {
     options: CheckOptions,
     levels: Levels,
     format: Format,
+    fix: bool,
+    fmt: Options,
     paths: Vec<PathBuf>,
 }
 
-/// The level of each lint.
 struct Levels {
     /// What the configuration and the flags set; the last one counts.
     set: Vec<(&'static str, Level)>,
-    /// Whether warnings are denied.
     deny_warnings: bool,
 }
 
@@ -98,6 +106,7 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<CheckArgs>, String> {
     let mut config = None;
     let mut datastar = None;
     let mut format = Format::Text;
+    let mut fix = false;
     let mut flags = Vec::new();
     let mut deny_warnings = false;
     let mut paths = Vec::new();
@@ -112,6 +121,7 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<CheckArgs>, String> {
         match name.as_str() {
             "-h" | "--help" => return Ok(None),
             "--config" => config = Some(PathBuf::from(args.value(&name)?)),
+            "--fix" => fix = true,
             "--datastar" => datastar = Some(true),
             "--no-datastar" => datastar = Some(false),
             "--format" => {
@@ -137,6 +147,10 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<CheckArgs>, String> {
         }
     }
     let config = Config::load(config)?;
+    let mut fmt = Options::default();
+    if let Some(max_width) = config.max_width {
+        fmt.max_width = max_width;
+    }
     let mut set = config.lints;
     set.extend(flags);
     Ok(Some(CheckArgs {
@@ -145,6 +159,8 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<CheckArgs>, String> {
         },
         levels: Levels { set, deny_warnings },
         format,
+        fix,
+        fmt,
         paths: or_current_directory(paths),
     }))
 }
@@ -169,9 +185,10 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
 /// Checks every file; the error is one of writing the output.
 fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     let (files, mut failed) = rust_files(&args.paths);
-    let mut reporter = Reporter::new(args.format);
+    let mut reporter = Reporter::new(args.format, args.fix);
+    let mut unquoted = false;
     for path in files {
-        let source = match fs::read_to_string(&path) {
+        let mut source = match fs::read_to_string(&path) {
             Ok(source) => source,
             Err(error) => {
                 eprintln!("{}: {error}", path.display());
@@ -179,7 +196,7 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
                 continue;
             }
         };
-        let found = match analyze(&source, args.options) {
+        let mut found = match analyze(&source, args.options) {
             Ok(found) => found,
             Err(error) => {
                 failed = true;
@@ -194,6 +211,23 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
                 continue;
             }
         };
+        if args.fix {
+            match fix_file(&path, &source, &found, args) {
+                Ok(None) => {}
+                Ok(Some(fixed)) => {
+                    let count = fixed.applied.len();
+                    let word = if count == 1 { "fix" } else { "fixes" };
+                    eprintln!("{}: {count} {word} applied", path.display());
+                    unquoted |= fixed.applied.contains(&Some("quoted_checkable_name"));
+                    source = fixed.source;
+                    found = fixed.found;
+                }
+                Err(message) => {
+                    eprintln!("{}: {message}", path.display());
+                    failed = true;
+                }
+            }
+        }
         let findings: Vec<_> = found
             .into_iter()
             .map(|found| {
@@ -204,6 +238,12 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
             .collect();
         reporter.file(&path, &source, &findings)?;
     }
+    if unquoted {
+        eprintln!(
+            "a name without quotes needs its constant (`class::PANEL`, `id::BOOKS`): compile \
+             to see which are missing"
+        );
+    }
     reporter.finish()?;
     Ok(if failed {
         ExitCode::from(2)
@@ -212,4 +252,34 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Applies the fixes of what is reported in a file and writes it; `None` if there are none.
+fn fix_file(
+    path: &Path,
+    source: &str,
+    found: &[Found],
+    args: &CheckArgs,
+) -> Result<Option<Fixed>, String> {
+    let reported = |found: &Found| args.levels.of(found.lint) != Level::Allow;
+    if !found
+        .iter()
+        .any(|found| found.fix.is_some() && reported(found))
+    {
+        return Ok(None);
+    }
+    // The formatter refuses these, and a fixed template has to be formatted.
+    if source.starts_with('\u{feff}') {
+        return Err(format!("{}; it is not fixed", FileError::ByteOrderMark));
+    }
+    if source.contains('\r') {
+        return Err(format!("{}; it is not fixed", FileError::CarriageReturn));
+    }
+    let fixed = fix(source, found.to_vec(), reported, args.options, &args.fmt)
+        .map_err(|error| error.to_string())?;
+    if fixed.applied.is_empty() {
+        return Ok(None);
+    }
+    write_atomically(path, &fixed.source).map_err(|error| error.to_string())?;
+    Ok(Some(fixed))
 }

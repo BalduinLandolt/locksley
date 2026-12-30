@@ -6,6 +6,7 @@ mod args;
 mod check;
 mod config;
 mod files;
+mod fix;
 mod fmt;
 mod items;
 mod report;
@@ -42,7 +43,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// Writes a help text to stdout.
 fn print_help(text: &str) -> ExitCode {
     match writeln!(io::stdout(), "{text}") {
         Ok(()) => ExitCode::SUCCESS,
@@ -50,7 +50,6 @@ fn print_help(text: &str) -> ExitCode {
     }
 }
 
-/// Reports wrong arguments or a broken configuration of the command `name`.
 fn argument_error(message: &str, name: &str) -> ExitCode {
     eprintln!("locksley: {message}");
     eprintln!("`locksley {name} --help` describes the options");
