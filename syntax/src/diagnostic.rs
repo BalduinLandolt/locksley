@@ -1,6 +1,48 @@
-//! Diagnostics produced by the parser.
+//! Diagnostics of the parser and the check, and fixes.
+
+use std::ops::Range;
 
 use proc_macro2::Span;
+
+use crate::trivia::comments;
+
+/// A change to the source that repairs a finding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fix {
+    /// The bytes to replace.
+    pub range: Range<usize>,
+    /// The new text.
+    pub replacement: String,
+}
+
+impl Fix {
+    /// The replacement of `range` in `source`, so that the text still lexes next to what
+    /// follows it: `panel` directly before `#` would be a reserved prefix, and the `1.` of
+    /// `mt-1."x"` a float. `None` when a comment would be lost.
+    pub(crate) fn new(source: &str, range: Range<usize>, replacement: String) -> Option<Self> {
+        if comments(&source[range.clone()])? != comments(&replacement)? {
+            return None;
+        }
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let after = &source[range.end..];
+        let last_word = replacement.rsplit(|c| !word(c)).next().unwrap_or_default();
+        let float = last_word.starts_with(|c: char| c.is_ascii_digit())
+            && after
+                .strip_prefix('.')
+                .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphabetic() || c == '_'));
+        let glued = float
+            || (!last_word.is_empty()
+                && after.starts_with(|c| word(c) || matches!(c, '#' | '"' | '\'')));
+        Some(Self {
+            range,
+            replacement: if glued {
+                replacement + " "
+            } else {
+                replacement
+            },
+        })
+    }
+}
 
 /// An error found while parsing or checking a template.
 #[derive(Debug, Clone)]

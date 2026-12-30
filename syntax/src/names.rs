@@ -382,6 +382,27 @@ pub fn is_checkable(name: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
+/// Whether rustc lexes `fragment`, a piece of a bare name without `-` and `.`, as one word or
+/// integer. `2e` and `0x` are malformed numbers, which `proc-macro2`'s own lexer accepts.
+pub(crate) fn lexes_in_a_name(fragment: &str) -> bool {
+    if !fragment.starts_with(|c: char| c.is_ascii_digit()) {
+        return true;
+    }
+    let (digits, radix) = match fragment.get(..2) {
+        Some("0x") => (&fragment[2..], 16),
+        Some("0o") => (&fragment[2..], 8),
+        Some("0b") => (&fragment[2..], 2),
+        _ => (fragment, 10),
+    };
+    let is_digit = |c: char| c.is_digit(radix.max(10)) || c == '_';
+    let suffix = digits.trim_start_matches(is_digit);
+    let digits = &digits[..digits.len() - suffix.len()];
+    digits.contains(|c| c != '_')
+        && digits.chars().all(|c| c == '_' || c.is_digit(radix))
+        && (suffix.is_empty()
+            || suffix.starts_with(|c: char| c.is_ascii_alphabetic() && c != 'e' && c != 'E'))
+}
+
 /// The constant name for a checked name (`list-pane` -> `LIST_PANE`), or `None` when the
 /// name does not meet the rule.
 pub fn const_name(name: &str) -> Option<String> {
@@ -790,6 +811,20 @@ mod tests {
             "", "a b", "a=b", "a\"b", "a'b", "a/b", "a>b", "a\tb", "a\nb", "a\u{1}b",
         ] {
             assert!(invalid_attribute_name(invalid).is_some(), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn fragments_that_rustc_lexes() {
+        for fragment in [
+            "", "list", "2", "2x", "300ms", "007", "1_0", "0a", "0x1f", "0b1", "0o17u8",
+        ] {
+            assert!(lexes_in_a_name(fragment), "{fragment}");
+        }
+        for fragment in [
+            "2e", "2e3", "1E", "0x", "0b2", "0o8", "0b1e3", "2__event", "2_é",
+        ] {
+            assert!(!lexes_in_a_name(fragment), "{fragment}");
         }
     }
 

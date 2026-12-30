@@ -24,8 +24,10 @@ pub fn literal_text(value: &Markup<NoElement>) -> Option<String> {
     }
 }
 
+const SCHEMES: &[&str] = &["http", "https", "mailto", "tel"];
+
 /// The schemes [`is_allowed_url`] accepts, in words, for diagnostics. Keep in sync with
-/// its scheme list.
+/// `SCHEMES`.
 pub const ALLOWED_SCHEMES: &str = "`http`, `https`, `mailto` or `tel`";
 
 /// Whether `text` is a URL a URL attribute accepts: relative, or with the scheme `http`,
@@ -61,9 +63,17 @@ pub fn is_allowed_url(text: &str) -> bool {
             .iter()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'));
     !is_scheme
-        || [&b"http"[..], b"https", b"mailto", b"tel"]
+        || SCHEMES
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed.as_bytes()))
+}
+
+pub(crate) fn has_allowed_scheme(text: &str) -> bool {
+    text.split_once(':').is_some_and(|(scheme, _)| {
+        SCHEMES
             .iter()
             .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    })
 }
 
 #[cfg(test)]

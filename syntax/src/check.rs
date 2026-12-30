@@ -35,6 +35,8 @@ use crate::{
     walk::{Walk, span_range},
 };
 
+pub(crate) use table::lexes_bare;
+
 /// Which optional rule sets the check applies. The default has all of them off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CheckOptions {
@@ -91,7 +93,7 @@ struct Checker {
 /// only `script` forbids it, and an escape of it in JavaScript (for the end tags also CSS).
 // KEEP IN SYNC with `write_code` in `locksley/src/raw_text.rs`, which rewrites these in
 // `Trusted`, except `<!--`: without a `<script` it hides nothing.
-const RAW_TEXT_TAGS: &[(&str, bool, &str)] = &[
+pub(crate) const RAW_TEXT_TAGS: &[(&str, bool, &str)] = &[
     ("</script", false, r"<\/script"),
     ("</style", false, r"<\/style"),
     ("</noscript", false, r"<\/noscript"),
@@ -424,7 +426,7 @@ fn literal_value(attr_type: &AttributeType) -> Option<String> {
 }
 
 /// What to write instead of a computed value of the event handler attribute `text`.
-fn event_handler_help(text: &str) -> String {
+pub(crate) fn event_handler_help(text: &str) -> String {
     let event = names::handler_event(text).unwrap_or_default();
     format!(
         "write `data-on:{event}=js!{{ .. }}`; code that does not fit `js!` goes in a JS action \
@@ -499,7 +501,7 @@ const SPLICE_ITEM_HELP: &str =
 
 /// If `expr` is a plain path ending in `module::NAME` (`class::X`, `crate::id::X`) whose
 /// `NAME` is the constant of a checked name, returns the path as written and the name.
-fn constant_path(expr: &Expr, module: &str) -> Option<(String, String)> {
+pub(crate) fn constant_path(expr: &Expr, module: &str) -> Option<(String, String)> {
     let Expr::Path(ExprPath {
         qself: None, path, ..
     }) = expr
