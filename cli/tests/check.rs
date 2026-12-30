@@ -1050,10 +1050,10 @@ fn fix_where_the_formatter_does_not_work() {
 
 #[test]
 fn fix_prints_what_remains() {
-    let source = function("p.\"a\" for=\"x\" {}");
+    let source = function("p.\"a\" for=\"x y\" {}");
     let (code, fixed, stdout, _) = fix(&source, &["--format", "json"]);
     assert_eq!(code, 1);
-    assert_eq!(fixed, function("p.a for=\"x\" {}"));
+    assert_eq!(fixed, function("p.a for=\"x y\" {}"));
     // Positions are those of the fixed file.
     let record: Value = serde_json::from_str(&stdout).expect("one record");
     assert_eq!(record["lint"], Value::Null);
@@ -1094,6 +1094,10 @@ fn fix_moves_ids_before_it_shortens_values() {
 fn fix_keeps_a_class_after_a_data_name() {
     for (body, expected) in [
         (
+            "p.\"a\"-b data-bind:form .\"c\"-d {}",
+            "p.a-b.c-d data-bind:form {}",
+        ),
+        (
             "p.\"a\" data-bind:form .\"c\" {}",
             "p.a.c data-bind:form {}",
         ),
@@ -1101,6 +1105,10 @@ fn fix_keeps_a_class_after_a_data_name() {
         (
             "p aria-labelledby=#a #b data-bind:form .\"c\" {}",
             "p aria-labelledby=#a #b data-bind:form .\"c\" {}",
+        ),
+        (
+            "p aria-labelledby=#a #b data-bind:form .\"c\"-d {}",
+            "p aria-labelledby=#a #b data-bind:form .\"c\"-d {}",
         ),
         (
             "p aria-labelledby=#a #b data-bind:form .(class::C) {}",
@@ -1112,6 +1120,41 @@ fn fix_keeps_a_class_after_a_data_name() {
             function(expected),
             "{body}"
         );
+    }
+}
+
+#[test]
+fn fix_writes_literal_attributes_as_names() {
+    let source = function(
+        "p aria-labelledby=\"a b\" id=\"x\" title=\"t\" class=\"mt-4 lead\" { label for=\"y\" {} }",
+    );
+    let (code, fixed, stdout, _) = fix(&source, &[]);
+    assert_eq!((code, stdout.as_str()), (0, ""));
+    let expected = "p #x.mt-4.lead aria-labelledby=(#a #b) title=\"t\" { label for=#y {} }";
+    assert_eq!(fixed, function(expected));
+}
+
+/// A name that nothing checks can be a typo, so the author writes it.
+#[test]
+fn fix_writes_no_unchecked_name() {
+    for body in [
+        "p.bookList {}",
+        "p #bookList {}",
+        "p.md:flex {}",
+        "p class=\"lead w-1/2\" {}",
+        "p id=\"bookList\" {}",
+        "p class={ \"a \" (b) } id={ \"a-\" (b) } {}",
+        "label for=\"bookList\" {}",
+        "label for=#bookList {}",
+        "p aria-owns=\"a bookList\" {}",
+        "html data-theme=(theme) {}",
+    ] {
+        let source = function(body);
+        let dir = project(&source);
+        for record in records(&dir, &["--datastar"]) {
+            assert!(record.get("fix").is_none(), "{record}");
+        }
+        assert_eq!(fix(&source, &["--datastar"]).1, source);
     }
 }
 

@@ -14,7 +14,7 @@
 //! and codegen writes the classes, the id, then the named attributes whatever the source
 //! order, so the expansion stays complete when this pass reports misplaced items.
 
-use std::cell::OnceCell;
+use std::{cell::OnceCell, collections::HashSet};
 
 use proc_macro2::Span;
 use quote::ToTokens;
@@ -31,9 +31,10 @@ use crate::{
         Template,
     },
     datastar::{self, DATASTAR, ValueKind},
-    diagnostic::Diagnostic,
+    diagnostic::{Diagnostic, Fix},
     js::{self, JsMode},
     names::{self, FamilyProblem, NameKind, RawTextElement, TextContext, ValueRule},
+    print::print,
     url,
     walk::{Walk, span_range},
 };
@@ -81,6 +82,19 @@ impl Kind {
         match self {
             Self::Class => ".",
             Self::Id => "#",
+        }
+    }
+
+    /// The form of a name, with its sigil, that compiles, and whether it is checked. A class
+    /// that does not lex bare is the splice of its constant; an id like that cannot be declared,
+    /// so it is quoted.
+    fn written(self, name: &str) -> (String, bool) {
+        if names::is_bare(name) {
+            return (format!("{}{name}", self.sigil()), true);
+        }
+        match names::const_name(name) {
+            Some(constant) if self == Self::Class => (format!(".(class::{constant})"), true),
+            _ => (names::quoted(self.sigil(), name), false),
         }
     }
 }
@@ -742,6 +756,12 @@ impl CheckElement for NoElement {
 }
 
 impl Checker<'_> {
+    /// The text of the template, if it was parsed from one.
+    fn source(&self) -> Option<&str> {
+        let template = self.template?;
+        Some(self.source.get_or_init(|| print(template)))
+    }
+
     fn push(&mut self, diagnostic: Option<Diagnostic>) {
         self.diagnostics.extend(diagnostic);
     }
@@ -864,8 +884,19 @@ impl Checker<'_> {
             self.push(name_suffix(name, word(None)));
         }
         self.animated = self.restricted_animation(element);
+        let mut after_named = false;
         for (index, attr) in element.attrs.iter().enumerate() {
-            self.attr(attr, word(Some(index)));
+            let named = matches!(attr, Attribute::Named { .. });
+            after_named |= named;
+            let before = self.diagnostics.len();
+            self.attr(element, index, word(Some(index)));
+            // The fix for the order goes first: directly after a `data-` name a bare class
+            // would continue that name (`data-bind:form.c`).
+            if after_named && !named {
+                for diagnostic in &mut self.diagnostics[before..] {
+                    diagnostic.fix = None;
+                }
+            }
         }
         let target = self.animated.take();
         self.order(element);
@@ -985,13 +1016,13 @@ impl Checker<'_> {
     }
 
     /// `word`: what the suffix of a string that ends a class or an id is.
-    fn attr(&mut self, attr: &Attribute, word: SuffixWord) {
-        match attr {
+    fn attr(&mut self, element: &Element, index: usize, word: SuffixWord) {
+        match &element.attrs[index] {
             Attribute::Class { name, .. } => self.class_name(name, word),
             Attribute::Id { id, .. } => self.element_id(id, word),
             Attribute::Named {
                 name, attr_type, ..
-            } => self.named(attr, name, attr_type),
+            } => self.named(element, index, name, attr_type),
         }
     }
 
@@ -1023,13 +1054,11 @@ impl Checker<'_> {
     /// against the rules of a shape. `prefix` is what precedes it (`#`, `for=#`),
     /// `word` what a suffix of it is.
     fn id_name(&mut self, name: &IdName, prefix: &str, word: SuffixWord) {
+        // The first item of a list starts with `attr=(#`; a help shows the item.
+        let prefix = if prefix.ends_with("(#") { "#" } else { prefix };
         match name.plain() {
             Some(plain) => self.literal_name(&plain, Kind::Id, prefix, word),
-            // The first item of a list starts with `attr=(#`; a fix shows the item.
-            None => self.push(family_diagnostic(
-                name,
-                Form::Prefix(if prefix.ends_with("(#") { "#" } else { prefix }),
-            )),
+            None => self.push(family_diagnostic(name, Form::Prefix(prefix))),
         }
     }
 }
@@ -1125,10 +1154,12 @@ impl Checker<'_> {
                             }
                             _ => String::new(),
                         };
-                        diagnostic.help(format!(
-                            "write {checked}`{}` (unchecked)",
-                            names::quoted(prefix, &text)
-                        ))
+                        diagnostic
+                            .help(format!(
+                                "write {checked}`{}` (unchecked)",
+                                names::quoted(prefix, &text)
+                            ))
+                            .fix(self.rename(name, kind, &text))
                     });
                 self.push(diagnostic);
             }
@@ -1137,10 +1168,13 @@ impl Checker<'_> {
             NameKind::Uncheckable(text) => {
                 let diagnostic =
                     on(name, format!("{word} name `{text}` cannot be checked")).map(|diagnostic| {
-                        diagnostic.help(names::RULE_HELP).help(format!(
-                            "for a name outside that rule write `{}` (unchecked)",
-                            names::quoted(prefix, &text)
-                        ))
+                        diagnostic
+                            .help(names::RULE_HELP)
+                            .help(format!(
+                                "for a name outside that rule write `{}` (unchecked)",
+                                names::quoted(prefix, &text)
+                            ))
+                            .fix(self.rename(name, kind, &text))
                     });
                 self.push(diagnostic);
             }
@@ -1150,16 +1184,44 @@ impl Checker<'_> {
                     format!("{word} name `{text}` mixes bare and quoted parts or contains `:`"),
                 )
                 .map(|diagnostic| {
-                    diagnostic
-                        .help(format!(
+                    let (form, checked) = kind.written(&text);
+                    let diagnostic = if checked {
+                        // `prefix` ends with the sigil, which a splice replaces for a class.
+                        let attribute = prefix.strip_suffix(kind.sigil()).unwrap_or_default();
+                        diagnostic.help(format!("write `{attribute}{form}`"))
+                    } else {
+                        diagnostic.help(format!(
                             "quote the whole name: `{}` (unchecked)",
                             names::quoted(prefix, &text)
                         ))
+                    };
+                    diagnostic
                         .help(names::RULE_HELP)
+                        .fix(self.rename(name, kind, &text))
                 });
                 self.push(diagnostic);
             }
         }
+    }
+
+    /// The fix that writes a class or id name (`text`) after its sigil in the form that
+    /// compiles.
+    fn rename(&self, name: &HtmlName, kind: Kind, text: &str) -> Option<Fix> {
+        let source = self.source()?;
+        let (start, end) = range(name)?;
+        // Not to another line: a comment there can end with the sigil.
+        let before = source[..start.byte_range().start].trim_end_matches([' ', '\t']);
+        let start = before.strip_suffix(kind.sigil())?.len();
+        // A space before a class: `.mt-4."x"` does not lex.
+        let glued = matches!(kind, Kind::Class) && !source[..start].ends_with(char::is_whitespace);
+        let space = if glued { " " } else { "" };
+        let (written, checked) = kind.written(text);
+        let fix = Fix::new(
+            source,
+            start..end.byte_range().end,
+            format!("{space}{written}"),
+        )?;
+        Some(fix.mark_unchecked(!checked))
     }
 
     /// `attr=js!{ .. }` and `attr=$name`: only on Datastar attributes whose kind takes
@@ -1277,7 +1339,14 @@ impl Checker<'_> {
         }
     }
 
-    fn named(&mut self, attr: &Attribute, name: &HtmlName, attr_type: &AttributeType) {
+    fn named(
+        &mut self,
+        element: &Element,
+        index: usize,
+        name: &HtmlName,
+        attr_type: &AttributeType,
+    ) {
+        let attr = &element.attrs[index];
         // Such a key has to go, so only the animation rule reports it: a help about its
         // value would suggest one that the rule rejects.
         if self.animated.is_some() && self.client_set_value(name).is_some() {
@@ -1336,7 +1405,12 @@ impl Checker<'_> {
         let text = name.to_string();
         let rule = names::value_rule(&text);
         if matches!(rule, ValueRule::IdRef | ValueRule::IdList) {
-            self.id_ref_attribute(attr, &text, attr_type);
+            // With two ids in the head, `aria-labelledby=#a #b #c` would read as a list.
+            let ids = element
+                .attrs
+                .iter()
+                .filter(|attr| matches!(attr, Attribute::Id { .. }));
+            self.id_ref_attribute(attr, &text, attr_type, ids.count() < 2);
             return;
         }
         if rule == ValueRule::EventHandler && self.event_handler_value(attr, &text, attr_type) {
@@ -1362,7 +1436,7 @@ impl Checker<'_> {
                 self.id_ref_on_other_attribute(attr, &text, false);
             }
         } else if let Some(kind) = kind {
-            self.id_or_class_attribute(attr, &text, kind, attr_type);
+            self.id_or_class_attribute(element, index, &text, kind, attr_type);
         }
     }
 
@@ -1562,7 +1636,13 @@ impl Checker<'_> {
         true
     }
 
-    fn id_ref_attribute(&mut self, attr: &Attribute, text: &str, attr_type: &AttributeType) {
+    fn id_ref_attribute(
+        &mut self,
+        attr: &Attribute,
+        text: &str,
+        attr_type: &AttributeType,
+        fixable: bool,
+    ) {
         let list = names::is_id_list_attribute(text);
         let takes = if list { "one or more ids" } else { "an id" };
         let message = match attr_type {
@@ -1655,9 +1735,41 @@ impl Checker<'_> {
                  one), or `{text}=[option]` to omit it"
             )
         };
-        let diagnostic =
-            on(attr, message).map(|diagnostic| diagnostic.help(first_help).help(second_help));
+        let fix = fixable
+            .then(|| self.id_ref_literal(list, attr_type))
+            .flatten();
+        let diagnostic = on(attr, message)
+            .map(|diagnostic| diagnostic.help(first_help).help(second_help).fix(fix));
         self.push(diagnostic);
+    }
+
+    /// The fix that writes the string of an id-reference attribute as `#name`, or as a list
+    /// where it has several names (`list`). `None` where the string is no value of the
+    /// attribute, or repeats a name.
+    fn id_ref_literal(&self, list: bool, attr_type: &AttributeType) -> Option<Fix> {
+        let AttributeType::Normal {
+            value: Markup::Lit(HtmlLit { lit }),
+            ..
+        } = attr_type
+        else {
+            return None;
+        };
+        let Lit::Str(lit) = &lit.node else {
+            return None;
+        };
+        let source = self.source()?;
+        let value = lit.value();
+        let words: Vec<&str> = value.split_ascii_whitespace().collect();
+        let distinct = words.iter().collect::<HashSet<_>>().len() == words.len();
+        let (ids, checked): (Vec<String>, Vec<bool>) =
+            words.iter().map(|word| Kind::Id.written(word)).unzip();
+        let written = match ids.as_slice() {
+            [id] if list || words == [value.as_str()] => id.clone(),
+            [_, _, ..] if list && distinct => format!("({})", ids.join(" ")),
+            _ => return None,
+        };
+        let fix = Fix::new(source, lit.span().byte_range(), written)?;
+        Some(fix.mark_unchecked(checked.contains(&false)))
     }
 
     /// A single id-reference item (`attr=#a`, `attr=# "a"`, `attr=#(x)`) on the
@@ -1759,11 +1871,14 @@ impl Checker<'_> {
     /// the checks.
     fn id_or_class_attribute(
         &mut self,
-        attr: &Attribute,
+        element: &Element,
+        index: usize,
         text: &str,
         kind: Kind,
         attr_type: &AttributeType,
     ) {
+        let mut suffix = false;
+        let mut block = None;
         let value = match attr_type {
             AttributeType::Optional { .. }
             | AttributeType::IdRef { .. }
@@ -1771,10 +1886,17 @@ impl Checker<'_> {
             AttributeType::Normal { value, .. } => match value {
                 Markup::Splice { .. } | Markup::Error(_) => return,
                 Markup::Lit(HtmlLit { lit }) => match &lit.node {
-                    Lit::Str(lit) => Some(lit.value()),
+                    Lit::Str(lit) => {
+                        suffix = !lit.suffix().is_empty();
+                        Some(lit.value())
+                    }
                     // Reported by the parser.
                     _ => return,
                 },
+                Markup::Block(value) => {
+                    block = Some(value);
+                    None
+                }
                 _ => None,
             },
             AttributeType::Empty(_) | AttributeType::Js { .. } | AttributeType::Signal { .. } => {
@@ -1793,11 +1915,7 @@ impl Checker<'_> {
             .filter(|word| !word.is_empty() && !word.contains(|c: char| c.is_ascii_whitespace()))
             .collect();
         let sigil = kind.sigil();
-        let checked = !words.is_empty()
-            && words.iter().all(|word| {
-                // An id that does not lex cannot be declared.
-                names::is_bare(word) || (kind == Kind::Class && names::is_checkable(word))
-            });
+        let written: Vec<(String, bool)> = words.iter().map(|word| kind.written(word)).collect();
         let quoted: String = words
             .iter()
             .map(|word| names::quoted(sigil, word))
@@ -1807,7 +1925,7 @@ impl Checker<'_> {
         } else {
             format!("write {plural} with `{sigil}name`; `{text}` takes only `(expr)` or `[option]`")
         };
-        let mut diagnostic = match on(attr, message) {
+        let mut diagnostic = match on(&element.attrs[index], message) {
             Some(diagnostic) => diagnostic,
             None => return,
         };
@@ -1817,19 +1935,14 @@ impl Checker<'_> {
                 kind.word()
             ));
         }
-        if checked {
+        if !words.is_empty() && written.iter().all(|(_, checked)| *checked) {
             let mut literal = String::new();
-            for word in &words {
-                match names::const_name(word).filter(|_| !names::is_bare(word)) {
-                    Some(constant) => {
-                        // `2.` would lex as a float.
-                        if literal.ends_with(|c: char| c.is_ascii_digit()) {
-                            literal.push(' ');
-                        }
-                        literal.push_str(&format!(".(class::{constant})"));
-                    }
-                    None => literal.push_str(&format!("{sigil}{word}")),
+            for (form, _) in &written {
+                // `2.` would lex as a float.
+                if form.starts_with(".(") && literal.ends_with(|c: char| c.is_ascii_digit()) {
+                    literal.push(' ');
                 }
+                literal.push_str(form);
             }
             let constants: Vec<String> = words
                 .iter()
@@ -1844,10 +1957,25 @@ impl Checker<'_> {
         if !words.is_empty() {
             diagnostic = diagnostic.help(format!("or `{quoted}` (unchecked)"));
         }
+        if block.is_some() && matches!(kind, Kind::Class) {
+            diagnostic = diagnostic.help("or keep the block: `.{ .. }` (unchecked)");
+        }
         diagnostic = diagnostic.help(format!(
             "for a computed value write `{text}=(expr)` or `{text}=[option]`; a quoted \
              attribute name `\"{text}\"=\"...\"` is not checked"
         ));
+        if let Some(block) = block {
+            let braces = block.brace.token.span;
+            let text = self.source().and_then(|source| {
+                source.get(braces.open().byte_range().start..braces.close().byte_range().end)
+            });
+            let fix = text.and_then(|text| {
+                self.literal_attribute(element, index, kind, &[(format!("{sigil}{text}"), false)])
+            });
+            diagnostic = diagnostic.fix(fix);
+        } else if !suffix {
+            diagnostic = diagnostic.fix(self.literal_attribute(element, index, kind, &written));
+        }
         self.diagnostics.push(diagnostic);
     }
 }

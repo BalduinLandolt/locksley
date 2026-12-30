@@ -1,19 +1,19 @@
-//! The fix for ids and classes after named attributes: the source text in the decided order.
+//! The fixes that write the head of an element in the decided order: for ids and classes
+//! after named attributes, and for literal `id` and `class` attributes.
 
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
-use super::{Checker, range};
+use super::{Checker, Kind, forgotten_list, range};
 use crate::{
     ast::{Attribute, Element},
     diagnostic::Fix,
-    print::print,
-    trivia::{comment_length, comments_in},
+    trivia::{comment_length, comments, comments_in},
 };
 
 /// An attribute with the comments that move with it.
 struct Item<'s> {
     named: bool,
-    text: &'s str,
+    text: Cow<'s, str>,
     before: Vec<&'s str>,
     /// The comments after it, up to the end of its last line.
     after: Vec<&'s str>,
@@ -24,8 +24,63 @@ impl Checker<'_> {
     /// in the decided order: ids and classes, then named attributes, each group in source
     /// order. `None` without source text.
     pub(super) fn reorder(&self, element: &Element, first: usize) -> Option<Fix> {
-        let template = self.template?;
-        let source = self.source.get_or_init(|| print(template));
+        self.rewrite(element, first, None)
+    }
+
+    /// The fix that writes the attribute `class=".."` or `id=".."` (`kind`) at `index` as
+    /// `.name`s or `#name` before the named attributes. `names` are its names as
+    /// [`Kind::written`] gives them, or the block of `class={ .. }` after the sigil.
+    ///
+    /// `None` without names, where a comment would be lost, where the head has another
+    /// class (for `class`) or id (for `id`), since the browser takes the first of two
+    /// attributes, or where it is unclear which id is the element's.
+    pub(super) fn literal_attribute(
+        &self,
+        element: &Element,
+        index: usize,
+        kind: Kind,
+        names: &[(String, bool)],
+    ) -> Option<Fix> {
+        // The macros have no text, and no use for the work below.
+        self.template?;
+        let attrs = &element.attrs;
+        let same = |attr: &Attribute| match attr {
+            Attribute::Class { .. } => matches!(kind, Kind::Class),
+            Attribute::Id { .. } => matches!(kind, Kind::Id),
+            Attribute::Named { name, .. } => name.to_string().eq_ignore_ascii_case(kind.word()),
+        };
+        if names.is_empty() || attrs.iter().filter(|attr| same(attr)).count() > 1 {
+            return None;
+        }
+        let first = attrs
+            .iter()
+            .position(|attr| matches!(attr, Attribute::Named { .. }))?;
+        let ids = attrs
+            .iter()
+            .filter(|attr| matches!(attr, Attribute::Id { .. }));
+        let misplaced = attrs[first..]
+            .iter()
+            .find(|attr| !matches!(attr, Attribute::Named { .. }));
+        if ids.count() > 1 || misplaced.is_some_and(|attr| forgotten_list(attrs, attr).is_some()) {
+            return None;
+        }
+        // Spaces between the names: `.mt-4."x"` does not lex. The formatter removes the others.
+        let (forms, checked): (Vec<&str>, Vec<bool>) = names
+            .iter()
+            .map(|(form, checked)| (form.as_str(), checked))
+            .unzip();
+        let fix = self.rewrite(element, first, Some((index, forms.join(" "))))?;
+        Some(fix.mark_unchecked(checked.contains(&false)))
+    }
+
+    /// [`Checker::reorder`], with the attribute at an index replaced by classes or an id.
+    fn rewrite(
+        &self,
+        element: &Element,
+        first: usize,
+        mut replaced: Option<(usize, String)>,
+    ) -> Option<Fix> {
+        let source = self.source()?;
         let bytes = |attr: &Attribute| {
             range(attr).map(|(start, end)| start.byte_range().start..end.byte_range().end)
         };
@@ -56,9 +111,16 @@ impl Checker<'_> {
             };
             let (after, next_before) = split(source, at.end, next);
             end = after.last().map_or(at.end, |comment| comment.end);
+            let text = &source[at];
+            let new = replaced.take_if(|(replaced, _)| *replaced == index);
+            if let Some((_, new)) = &new
+                && comments(text)? != comments(new)?
+            {
+                return None;
+            }
             items.push(Item {
-                named: matches!(attr, Attribute::Named { .. }),
-                text: &source[at],
+                named: new.is_none() && matches!(attr, Attribute::Named { .. }),
+                text: new.map_or(Cow::Borrowed(text), |(_, new)| Cow::Owned(new)),
                 before: texts(std::mem::replace(&mut before, next_before)),
                 after: texts(after),
             });
@@ -67,7 +129,9 @@ impl Checker<'_> {
 
         let mut replacement = String::new();
         for item in &items {
-            let pieces = item.before.iter().chain([&item.text]).chain(&item.after);
+            let before = item.before.iter().copied();
+            let after = item.after.iter().copied();
+            let pieces = before.chain([item.text.as_ref()]).chain(after);
             for (index, piece) in pieces.enumerate() {
                 // A line comment before an item had a line of its own, which a suppression
                 // comment needs.
@@ -87,6 +151,7 @@ impl Checker<'_> {
         Some(Fix {
             range: start..end,
             replacement,
+            unchecked: false,
         })
     }
 }

@@ -17,8 +17,8 @@ use super::{
 use crate::{
     ast::{
         Attribute, AttributeType, Block, ControlFlowKind, Element, ElementBody, ElementId,
-        HtmlName, HtmlNameFragment, HtmlNameOrMarkup, HtmlNamePunct, IdName, IdRefItem, IdRefValue,
-        IfExpr, IfOrBlock, Markup, Markups, NoElement, Template, Tok,
+        HtmlName, HtmlNameOrMarkup, HtmlNamePunct, IdName, IdRefItem, IdRefValue, IfExpr,
+        IfOrBlock, Markup, Markups, NoElement, Template, Tok,
     },
     check::{CheckOptions, RAW_TEXT_TAGS, check, event_handler_help, lexes_bare},
     datastar::{self, DATASTAR},
@@ -203,8 +203,8 @@ impl<'s> Linter<'s> {
                 linter.anchored(range_of(attr).start, |linter| {
                     let before = linter.findings.len();
                     linter.attr(element, attr);
-                    // The fix for the order goes first: directly after a `data-` name a bare
-                    // class would continue that name (`data-bind:form.c`).
+                    // KEEP IN SYNC with `Checker::element`, which says why the fix for the order
+                    // goes first.
                     if after_named && !named {
                         for finding in &mut linter.findings[before..] {
                             finding.fix = None;
@@ -401,7 +401,7 @@ impl<'s> Linter<'s> {
             );
             return;
         }
-        let Some(constant) = names::const_name(&text).filter(|_| is_bare(kind, &text)) else {
+        let Some(constant) = names::const_name(&text).filter(|_| names::is_bare(&text)) else {
             return;
         };
         let fix = self.fix(range, text.clone());
@@ -477,7 +477,7 @@ impl<'s> Linter<'s> {
                     format!("!({condition})")
                 };
                 let class = |(path, name): &(String, String)| {
-                    if is_bare(kind, name) {
+                    if names::is_bare(name) {
                         literal(kind, name)
                     } else {
                         format!(".({path})")
@@ -520,7 +520,7 @@ impl<'s> Linter<'s> {
         let Some(id) = constant_id(expr) else {
             return;
         };
-        let help = if is_bare(Kind::Id, &id) {
+        let help = if names::is_bare(&id) {
             format!("declare `{id}` in `locksley::ids!` and write `#{id}`")
         } else {
             format!("write `{}` (unchecked)", names::quoted("#", &id))
@@ -872,46 +872,9 @@ fn head_errors(head: &str) -> Option<(Vec<String>, Vec<String>)> {
     Some((errors, names))
 }
 
-/// Whether `text` can stand unquoted as a class or id: it meets the naming rule and Rust
-/// lexes it as this name.
-pub(super) fn is_bare(kind: Kind, text: &str) -> bool {
-    if !names::is_bare(text) {
-        return false;
-    }
-    let Ok(parsed) = parse_str(&format!("p {}{text} {{}}", kind.sigil())) else {
-        return false;
-    };
-    let [Markup::Element(element)] = parsed.template.markups.markups.as_slice() else {
-        return false;
-    };
-    let name = match element.attrs.as_slice() {
-        [
-            Attribute::Class {
-                name: HtmlNameOrMarkup::HtmlName(name),
-                ..
-            },
-        ] => Some(name.clone()),
-        [
-            Attribute::Id {
-                id: ElementId::Value(IdRefValue::Name(name)),
-                ..
-            },
-        ] => name.plain(),
-        _ => None,
-    };
-    parsed.diagnostics.is_empty()
-        && name.is_some_and(|name| {
-            names::classify(&name) == NameKind::Checked(text.to_owned())
-                && name
-                    .name
-                    .iter()
-                    .all(|fragment| !matches!(fragment, HtmlNameFragment::LitStr(_)))
-        })
-}
-
 /// A class or id as it is written in a template, quoted where it has to be.
 fn literal(kind: Kind, name: &str) -> String {
-    if is_bare(kind, name) {
+    if names::is_bare(name) {
         format!("{}{name}", kind.sigil())
     } else {
         names::quoted(kind.sigil(), name)

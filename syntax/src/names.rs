@@ -1032,6 +1032,39 @@ mod tests {
         assert_eq!(family_shape(&segments, &[]), "user-(..)-access");
     }
 
+    /// Every short name: [`is_bare`] is whether the parser reads it back as a checked name.
+    #[test]
+    fn bare_names_are_those_that_parse() {
+        let mut names = vec![String::new()];
+        let mut start = 0;
+        for _ in 0..5 {
+            let end = names.len();
+            for index in start..end {
+                for next in ["a", "e", "x", "0", "2", "-", "_"] {
+                    names.push(format!("{}{next}", names[index]));
+                }
+            }
+            start = end;
+        }
+        names.extend(["fn", "self", "async", "r", "br", "type-of"].map(str::to_owned));
+        for name in names.iter().filter(|name| is_checkable(name)) {
+            // `proc-macro2` lexes some malformed numbers that rustc does not.
+            let lexes = name.split('-').all(lexes_in_a_name);
+            for source in [
+                format!("p.{name} {{}}"),
+                format!("p #{name} {{}}"),
+                format!("p for=#{name} {{}}"),
+            ] {
+                let parsed = crate::parse_str(&source);
+                let parses = parsed.is_ok_and(|parsed| {
+                    parsed.diagnostics.is_empty()
+                        && crate::check::check(&parsed.template, &Default::default()).is_empty()
+                });
+                assert_eq!(is_bare(name), lexes && parses, "{source}");
+            }
+        }
+    }
+
     #[test]
     fn id_ref_attributes() {
         assert!(is_id_ref_attribute("for"));
