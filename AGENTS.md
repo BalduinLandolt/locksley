@@ -40,7 +40,7 @@ just test-generated  # the property tests with more cases and a new seed (a minu
 just test-newest-deps  # the parser, formatter and CLI tests with updated dependencies (network)
 just lint            # clippy -D warnings: no features, all features, each feature
 just book            # build the book with llms.txt (needs mdbook, mdbook-llms)
-just bless           # rewrite snapshots (LOCKSLEY_BLESS=1) and trybuild .stderr files
+just bless           # rewrite snapshots, the book's lints (LOCKSLEY_BLESS=1) and .stderr files
 just check-comments  # TODO/FIXME, commented-out code, change-history words
 just datastar-extract 1.0.5  # regenerate syntax/tests/data/datastar.facts (network)
 just datastar-source # fetch the pinned Datastar release into .datastar/ (network)
@@ -82,7 +82,9 @@ just datastar-source # fetch the pinned Datastar release into .datastar/ (networ
 - [ARCHITECTURE.md](ARCHITECTURE.md): crates, code map ("where to change X"), invariants,
   testing.
 - `book/`: the user documentation (mdBook, published to GitHub Pages with `llms.txt`).
-  Its Rust blocks are doctests in `book-tests/`.
+  Its Rust blocks are doctests in `book-tests/`. The list in
+  [Lints](book/src/reference/lints.md) is generated from the lint registry;
+  [Checking](book/src/reference/checking.md) describes `locksley check`.
 - `docs/decisions/`: decision records. Read the relevant one before changing a rule.
 - `docs/changes/`: plans for work in progress, one file per change.
 - [ROADMAP.md](ROADMAP.md): direction. Concrete work is in GitHub issues.

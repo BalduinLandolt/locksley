@@ -42,9 +42,22 @@ stable Rust.
   `html_lazy!` that a `use` binds to Maud's is not Locksley's. Apps convert step by step.
   Where a `#[cfg(..)]` decides, the template is checked: a finding too many is seen, a missing one is not.
 - `locksley fmt` reads `max_width` from the same file, so a broken file stops both commands.
+- **The book's chapter "Lints" is generated from the registry** (#6): per lint the default level,
+  whether `--fix` can fix it, a wrong and a right form. A test fails when the two differ, and
+  `LOCKSLEY_BLESS=1` rewrites the list, so a new lint needs nothing by hand. `fixable` in the
+  registry repeats what a lint's code does, because the list needs it without running the lint;
+  `Finding::fix` asserts it in debug builds.
+- **"Coming from Maud" marks a rule as enforced, lint or convention.** The test runs the lint on
+  the row's own forms: it reports the wrong one, and no lint reports the right one. No lint
+  reports the wrong form of a convention. Rejected: a second list of cases for the book.
+- **Considered and not lints**: the number of signals on a page, long `js!` expressions, a class
+  glued to a Datastar name with the feature `datastar`, unknown DOM events in `data-on`. The
+  chapter gives the reasons.
 
 ## Consequences
 
+- The book's tests see only their own branch: of two branches that touch lints and the book, the
+  second has to be rebased and tested before it merges.
 - Only a project that runs `locksley check` in CI gets the canonical spellings enforced.
 - Nothing notices when `datastar` in `locksley.toml` and the cargo feature differ, except the
   findings.
