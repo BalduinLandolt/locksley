@@ -909,17 +909,17 @@ pub fn id<T: JsId + ?Sized>(value: &T) -> Js<Str> {
 }
 
 /// A typed route for Datastar's backend actions (`@get(route)`, `@post(route)`, ...):
-/// `Display` gives the path. With the feature `typed-routing`, every
+/// `Display` gives the path. With the feature `axum`, every
 /// `axum_extra::routing::TypedPath` is a `Route`.
 #[diagnostic::on_unimplemented(
     message = "js!: `@get`, `@post`, `@put`, `@patch` and `@delete` take a `Route`, not `{Self}`",
     label = "not a `Route`",
-    note = "implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `typed-routing` for axum-extra's `TypedPath`",
+    note = "implement `locksley::js::Route` for the route type (`Display` gives the path), or enable the feature `axum` for axum-extra's `TypedPath`",
     note = "`&R` and `&&R` of a route `R` are taken too; dereference any other pointer to one: `@post(*r)`"
 )]
 pub trait Route: fmt::Display {}
 
-#[cfg(feature = "typed-routing")]
+#[cfg(feature = "axum")]
 #[diagnostic::do_not_recommend]
 impl<T: axum_extra::routing::TypedPath> Route for T {}
 

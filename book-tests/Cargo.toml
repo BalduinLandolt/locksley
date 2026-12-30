@@ -13,7 +13,7 @@ rust-version.workspace = true
 strict-values = ["locksley/strict-values"]
 
 [dependencies]
-locksley = { path = "../locksley", features = ["axum", "datastar", "typed-routing"] }
+locksley = { path = "../locksley", features = ["axum", "datastar"] }
 
 [dev-dependencies]
 # The axum how-to's handlers and typed routes (the `TypedPath` derive names `axum`).
