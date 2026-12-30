@@ -54,6 +54,8 @@ A misspelled `.greting` or `#name-inptu` is a compile error at the name, and so 
   reference, explanation), with
   [`llms.txt`](https://balduinlandolt.github.io/locksley/llms.txt) for agents.
 - API docs: <https://docs.rs/locksley>.
+- An example app with axum and Datastar:
+  [`examples/axum`](https://github.com/BalduinLandolt/locksley/tree/main/examples/axum).
 - [Coming from Maud](https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html):
   every difference, one rule each.
 

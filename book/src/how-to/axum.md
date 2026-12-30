@@ -1,5 +1,8 @@
 # Use templates in axum handlers
 
+A complete small app, with a cart that Datastar updates, is in the repository:
+[`examples/axum`](https://github.com/BalduinLandolt/locksley/tree/main/examples/axum).
+
 ## Return `Html` from a handler
 
 With the feature `axum`, `Html` implements `IntoResponse` (`text/html; charset=utf-8`),
@@ -80,9 +83,18 @@ Datastar's default. `@post(route, form)` sends a form's fields, for a handler th
 axum's `Form`; see [Backend actions](../reference/js.md#backend-actions) for the options
 and for a form with several submit buttons.
 
-## Answer with Datastar events
+## Answer a Datastar request
 
-A Datastar request expects `text/event-stream`. Use the
+A handler that a Datastar action calls can return `Html` like any other. Datastar puts each
+top-level element of the answer in the place of the element with the same id. It reads the
+answer only if the status is 200, so a form with an error in it is sent with 200 too.
+
+A request that fails changes nothing on the page, so tell the visitor. Datastar sends the event
+`datastar-fetch` at each step of a request; the example app handles it with a small JS function
+(`requestProblem` in `app.js`), and shows how the same forms work without JavaScript.
+
+To change signals as well, or to send several updates over time, answer with an event stream
+(`text/event-stream`). Use the
 [Datastar Rust SDK](https://crates.io/crates/datastar) for the framing, and give it the
 rendered template (`Html::into_string`) for a `datastar-patch-elements` event. A struct
 that derives `Signals` with `#[signals(patch)]` renders the JSON for a
