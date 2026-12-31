@@ -81,15 +81,15 @@ struct CheckArgs {
     paths: Vec<PathBuf>,
 }
 
-struct Levels {
+pub(crate) struct Levels {
     /// What the configuration and the flags set; the last one counts.
-    set: Vec<(&'static str, Level)>,
-    deny_warnings: bool,
+    pub(crate) set: Vec<(&'static str, Level)>,
+    pub(crate) deny_warnings: bool,
 }
 
 impl Levels {
     /// The level of a lint; a compile error (`None`) is always denied.
-    fn of(&self, lint: Option<&str>) -> Level {
+    pub(crate) fn of(&self, lint: Option<&str>) -> Level {
         let Some(name) = lint else {
             return Level::Deny;
         };
@@ -183,7 +183,7 @@ pub(crate) fn run(args: Vec<OsString>) -> ExitCode {
 /// Checks every file; the error is one of writing the output.
 fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     let (files, mut failed) = rust_files(&args.paths);
-    let mut reporter = Reporter::new(args.format, args.fix);
+    let mut reporter = Reporter::new(args.format, args.fix, Box::new(io::stdout()));
     let mut unquoted = false;
     for path in files {
         let mut source = match fs::read_to_string(&path) {

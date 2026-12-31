@@ -1,0 +1,76 @@
+not converted: `.card` after `data-x:y` is a class in Maud and a part of the attribute's name in Locksley, and an error in the element keeps it from being moved: write it before the attributes
+  --> left.rs:18
+
+not converted: the template does not parse: duplicate id (`#`) attribute specified
+  --> left.rs:22
+
+not converted: write it with braces: `html! { .. }`
+  --> left.rs:26
+
+not converted: `markup!` is a macro of Maud's under another name: call it as `html!`
+  --> left.rs:30
+
+not converted: write it with braces: `html! { .. }`
+  --> left.rs:34
+
+not converted: it is not visible here whose `html!` this is: name its line to convert it
+  --> left.rs:38
+
+not converted: it is in the body of a `macro_rules!`, and only where that is used is it known what the template is: convert it by hand
+  --> left.rs:59
+
+error: write classes with `.name`; `class` takes only `(expr)` or `[option]`
+  --> left.rs:6
+   = help: write `.name` (checked against `class::NAME`)
+   = help: or keep the block: `.{ .. }` (unchecked)
+   = help: for a computed value write `class=(expr)` or `class=[option]`; a quoted attribute name `"class"="..."` is not checked
+
+error: a string literal takes no suffix: Rust reads `"a "b` as one string literal
+  --> left.rs:6
+   = help: remove `b`
+
+error: write ids with `#name`, not `id="..."`
+  --> left.rs:6
+   = help: for a computed value write `id=(expr)` or `id=[option]`; a quoted attribute name `"id"="..."` is not checked
+
+error: write classes with `.name`, not `class="..."`
+  --> left.rs:6
+   = help: write `.b` (checked against `class::B`)
+   = help: or `."b"` (unchecked)
+   = help: for a computed value write `class=(expr)` or `class=[option]`; a quoted attribute name `"class"="..."` is not checked
+
+error: event handler attributes take only a literal: `onclick=(..)` would run text as script
+  --> left.rs:6
+   = help: write `data-on:click=js!{ .. }`; code that does not fit `js!` goes in a JS action file
+   = help: a value you trust: quote the name, `"onclick"=(..)` (unchecked)
+
+error: a string literal takes no suffix: Rust reads `"x"required` as one string literal
+  --> left.rs:6
+   = help: remove `required`
+   = help: if `required` is an attribute of its own, write a space before it: `"x" required`
+
+warning: renders differently: Maud drops `b`, which is glued to a string
+  --> left.rs:6
+   = help: check that `b` belongs there
+   = help: see https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html#same-code-other-html
+
+warning: renders differently: Maud drops `required`, which is glued to a string
+  --> left.rs:6
+   = help: check that `required` belongs there
+
+note: not formatted: tab indentation is not supported; the template is left unchanged
+  --> left.rs:46
+
+note: renders differently for some values, see https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html#same-code-other-html
+    a type with `ToHtml` and `Display` gives its `Display` text in an attribute:
+      left.rs:6
+note: quoted names, which nothing checks:
+    `."Wide"` left.rs:42
+note: the call is an argument of `layout!`, which may tell `html!` and `locksley::html!` apart:
+      left.rs:42
+note: the call is an argument of `vec!`, which may tell `html!` and `locksley::html!` apart:
+      left.rs:42
+
+4 templates converted, 7 not; 6 errors, 2 warnings
+note: this needs Maud 0.28 and locksley's feature `maud`: without them a type that has
+      Maud's `ToHtml` and `Display` renders its `Display` text, without an error

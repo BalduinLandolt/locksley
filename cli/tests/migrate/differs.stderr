@@ -1,0 +1,88 @@
+warning: renders differently: Maud escapes text in `script` (`&lt;`), Locksley does not
+  --> differs.rs:33
+   = help: check that the script is what you want
+   = help: see https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html#same-code-other-html
+
+warning: renders differently: Maud escapes text in `style` (`&lt;`), Locksley does not
+  --> differs.rs:37
+   = help: check that the style is what you want
+
+warning: renders differently: Maud escapes text in `style` (`&lt;`), Locksley does not
+  --> differs.rs:41
+   = help: check that the style is what you want
+
+warning: renders differently: Maud escapes text in `script` (`&lt;`), Locksley does not
+  --> differs.rs:45
+   = help: check that the script is what you want
+
+warning: renders differently: the browser drops a newline at the start of `textarea`; Locksley keeps it
+  --> differs.rs:49
+   = help: remove the newline if it is there to make up for that
+
+warning: renders differently: the browser drops a newline at the start of `textarea`; Locksley keeps it
+  --> differs.rs:53
+   = help: remove the newline if it is there to make up for that
+
+warning: renders differently: the browser drops a newline at the start of `pre`; Locksley keeps it
+  --> differs.rs:57
+   = help: remove the newline if it is there to make up for that
+
+warning: renders differently: the browser drops a newline at the start of `pre`; Locksley keeps it
+  --> differs.rs:61
+   = help: remove the newline if it is there to make up for that
+
+warning: renders differently: the browser drops a newline at the start of `pre`; Locksley keeps it
+  --> differs.rs:65
+   = help: remove the newline if it is there to make up for that
+
+warning: renders differently: Maud escapes the value of `srcdoc` once, so the browser shows it as HTML; Locksley escapes it for the document too, so it is shown as text
+  --> differs.rs:73
+   = help: for HTML, write a template, `srcdoc=(html! { .. })`, or for a string with HTML `srcdoc=(Html::from_already_escaped(string))`
+
+warning: renders differently: Maud escapes the value of `srcdoc` once, so the browser shows it as HTML; Locksley escapes it for the document too, so it is shown as text
+  --> differs.rs:77
+   = help: for HTML, write a template, `srcdoc=(html! { .. })`, or for a string with HTML `srcdoc=(Html::from_already_escaped(string))`
+
+warning: renders differently: Maud escapes the value of `srcdoc` once, so the browser shows it as HTML; Locksley escapes it for the document too, so it is shown as text
+  --> differs.rs:85
+   = help: for HTML, write a template, `srcdoc=(html! { .. })`, or for a string with HTML `srcdoc=(Html::from_already_escaped(string))`
+
+warning: renders differently: the first class has a condition and a later one has none: Maud writes them without a space between them (`class=" itemactive"`), Locksley with one
+  --> differs.rs:89
+   = help: check the element's style: its classes work here
+
+warning[url_from_string]: `href` is built from a string: nothing checks that the URL exists
+  --> differs.rs:93
+   = help: pass a typed route: `href=(BookPage { id })`
+   = note: `url_from_string` is warn by default; set it in locksley.toml, [lints]
+
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> differs.rs:131
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+   = note: `id_from_string` is warn by default; set it in locksley.toml, [lints]
+
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> differs.rs:140
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+
+note: renders differently for some values, see https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html#same-code-other-html
+    a computed URL with another scheme or with whitespace first gives `about:invalid#locksley`:
+      differs.rs:93, 97, 101
+    a type with `ToHtml` and `Display` gives its `Display` text in an attribute:
+      differs.rs:93, 101, 105, 109, 113, 122, 131, 140, 144, 148
+    a value that starts with a newline keeps it at the start of a `pre` or `textarea`:
+      differs.rs:57, 61, 69
+    text with `<` or `&` in a template in `srcdoc` is text, which Maud makes HTML:
+      differs.rs:81
+note: the code in a moved block runs earlier, which renders differently if it and the
+      attributes it passes use the same changing state, such as a counter, see https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html#same-code-other-html
+    `#{ .. }` before `title`:
+      differs.rs:131
+    `.{ .. }` before `id`:
+      differs.rs:140
+    `.{ .. }` before `title`:
+      differs.rs:122
+
+26 templates converted, 0 not; 0 errors, 16 warnings
+note: this needs Maud 0.28 and locksley's feature `maud`: without them a type that has
+      Maud's `ToHtml` and `Display` renders its `Display` text, without an error

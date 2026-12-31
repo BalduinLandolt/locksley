@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashSet,
-    fs,
+    fmt, fs,
     io::{self, Write},
     path::{Path, PathBuf},
 };
@@ -38,7 +38,7 @@ fn collect(path: &Path, explicit: bool, files: &mut Vec<PathBuf>, errors: &mut b
     }
     if !metadata.is_dir() {
         if explicit {
-            eprintln!("{}: not a file or directory", path.display());
+            complain(format_args!("{}: not a file or directory", path.display()));
             *errors = true;
         }
         return;
@@ -81,8 +81,13 @@ fn collect(path: &Path, explicit: bool, files: &mut Vec<PathBuf>, errors: &mut b
 }
 
 fn report_io(path: &Path, error: &io::Error, errors: &mut bool) {
-    eprintln!("{}: {error}", path.display());
+    complain(format_args!("{}: {error}", path.display()));
     *errors = true;
+}
+
+/// Writes a line to stderr. Unlike with `eprintln!`, the work goes on when nobody reads it.
+pub(crate) fn complain(message: fmt::Arguments<'_>) {
+    let _ = writeln!(io::stderr(), "{message}");
 }
 
 pub(crate) fn print_file_error(path: &Path, error: &FileError) {
@@ -91,8 +96,8 @@ pub(crate) fn print_file_error(path: &Path, error: &FileError) {
             line: Some(line),
             column: Some(column),
             ..
-        } => eprintln!("{}:{line}:{column}: {error}", path.display()),
-        _ => eprintln!("{}: {error}", path.display()),
+        } => complain(format_args!("{}:{line}:{column}: {error}", path.display())),
+        _ => complain(format_args!("{}: {error}", path.display())),
     }
 }
 

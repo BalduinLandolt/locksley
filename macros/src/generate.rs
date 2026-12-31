@@ -690,6 +690,7 @@ impl Generator {
         ));
     }
 
+    /// Classes, the id, then the named attributes (keep in sync with `cli/src/migrate/order.rs`).
     fn attrs(&self, attrs: Vec<Attribute>, build: &mut Builder) {
         let (classes, id, named_attrs) = split_attrs(attrs);
 

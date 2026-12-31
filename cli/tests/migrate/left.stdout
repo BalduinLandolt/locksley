@@ -1,0 +1,16 @@
+// left.rs:6
+locksley::html! {
+        p.b class={ "a " (name) } {}
+        p.{ "a "b (name) } {}
+        p id="a b" {}
+        p.a class="b" {}
+        button onclick=(name) data-show="$open" data-Theme="x" {}
+        input value="x"required;
+        p.fixed title="kept" {}
+    }
+// left.rs:42
+locksley::html! { p #a { (vec![locksley::html! { b ."Wide" {} }]) } }
+// left.rs:46
+locksley::html! { p #a {} }
+// left.rs:53
+locksley::html! { b #a {} }

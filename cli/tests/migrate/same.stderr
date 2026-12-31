@@ -1,0 +1,60 @@
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> same.rs:106
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+   = note: `id_from_string` is warn by default; set it in locksley.toml, [lints]
+
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> same.rs:106
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> same.rs:106
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> same.rs:150
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+
+warning[id_from_string]: a string as an id: nothing checks that a reference to it matches
+  --> same.rs:150
+   = help: declare a family in `locksley::ids!` (`book-(i64)`) and write `#book-(id)`, or pass an `Id` value
+
+note: `.300ms` after `data-x:y` is a class in Maud, and is written as one:
+      same.rs:122
+note: `.a.b` after `data-x:y__z` is a class in Maud, and is written as one:
+      same.rs:122
+note: `.card` after `data-a__b` is a class in Maud, and is written as one:
+      same.rs:122
+note: `.card` after `data-indicator:busy` is a class in Maud, and is written as one:
+      same.rs:122
+note: `.card` after `data-x:y` is a class in Maud, and is written as one:
+      same.rs:106, 122, 172
+note: `.card.Wide` after `data-a__b` is a class in Maud, and is written as one:
+      same.rs:122
+note: renders differently for some values, see https://balduinlandolt.github.io/locksley/reference/coming-from-maud.html#same-code-other-html
+    a type with `ToHtml` and `Display` gives its `Display` text in an attribute:
+      same.rs:92, 106, 138, 150
+    text with `<` or `&` in a template in `srcdoc` is text, which Maud makes HTML:
+      same.rs:150
+note: quoted names, which nothing checks:
+    `"data-1"` same.rs:138
+    `"data-a__b"` same.rs:122
+    `"data-role"` same.rs:138
+    `"data-testid"` same.rs:138
+    `"data-theme"` same.rs:138
+    `"data-x:y"` same.rs:106
+    `"data-x:y__z"` same.rs:122
+    `# "B_1"` same.rs:66
+    `# "Big"` same.rs:66
+    `# "Card"` same.rs:55
+    `# "row-"` same.rs:55
+    `."300ms"` same.rs:122
+    `."Wide"` same.rs:43
+    `."md:flex"` same.rs:43
+    `."w-1/2"` same.rs:43
+note: the call is an argument of `vec!`, which may tell `html!` and `locksley::html!` apart:
+      same.rs:172
+
+14 templates converted, 0 not; 0 errors, 5 warnings
+note: this needs Maud 0.28 and locksley's feature `maud`: without them a type that has
+      Maud's `ToHtml` and `Display` renders its `Display` text, without an error

@@ -1,4 +1,5 @@
-//! `locksley check --fix`: applying the fixes of findings to the text of a file.
+//! Applying the fixes of findings to the text of a file, for `locksley check --fix` and
+//! `locksley migrate`.
 
 use locksley_fmt::{FileError, Options, format_changed};
 use locksley_syntax::{Fix, check::CheckOptions};
@@ -7,7 +8,7 @@ use crate::analyze::{Found, analyze};
 
 /// The most steps over a file, far more than nested templates can need; without a limit, two
 /// fixes that undo each other would not end.
-const MAX_STEPS: usize = 1000;
+pub(crate) const MAX_STEPS: usize = 1000;
 
 pub(crate) struct Fixed {
     pub(crate) source: String,
@@ -58,23 +59,50 @@ impl Fixed {
         reported: impl Fn(&Found) -> bool,
         options: CheckOptions,
     ) -> Result<bool, FileError> {
-        let fixes = separate(self.found.iter().filter(|found| reported(found)));
-        if fixes.is_empty() {
+        let analyze = |source: &str| analyze(source, options);
+        let Some(step) = apply(&self.source, &self.found, reported, analyze)? else {
             return Ok(false);
-        }
-        let mut source = self.source.clone();
-        for (_, fix) in fixes.iter().rev() {
-            source.replace_range(fix.range.clone(), &fix.replacement);
-        }
-        let found = analyze(&source, options)?;
-        if errors(&found) > errors(&self.found) {
-            return Ok(false);
-        }
-        self.applied.extend(fixes.iter().map(|(lint, _)| *lint));
-        self.source = source;
-        self.found = found;
+        };
+        self.source = step.source;
+        self.found = step.found;
+        self.applied.extend(step.applied);
         Ok(true)
     }
+}
+
+/// The text of a file after one round of fixes.
+pub(crate) struct Step {
+    pub(crate) source: String,
+    pub(crate) found: Vec<Found>,
+    /// The lint (`None` for a compile error) of each fix.
+    pub(crate) applied: Vec<Option<&'static str>>,
+}
+
+/// Applies the fixes of the `found` in `source` that `reported` accepts and that do not
+/// overlap; `None` if there are none, or if they would add a compile error.
+pub(crate) fn apply(
+    source: &str,
+    found: &[Found],
+    reported: impl Fn(&Found) -> bool,
+    analyze: impl Fn(&str) -> Result<Vec<Found>, FileError>,
+) -> Result<Option<Step>, FileError> {
+    let fixes = separate(found.iter().filter(|found| reported(found)));
+    if fixes.is_empty() {
+        return Ok(None);
+    }
+    let mut fixed = source.to_owned();
+    for (_, fix) in fixes.iter().rev() {
+        fixed.replace_range(fix.range.clone(), &fix.replacement);
+    }
+    let after = analyze(&fixed)?;
+    if errors(&after) > errors(found) {
+        return Ok(None);
+    }
+    Ok(Some(Step {
+        source: fixed,
+        found: after,
+        applied: fixes.iter().map(|(lint, _)| *lint).collect(),
+    }))
 }
 
 type LintFix<'f> = (Option<&'static str>, &'f Fix);

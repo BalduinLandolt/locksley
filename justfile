@@ -126,6 +126,7 @@ deny:
 # Rewrite snapshots, the book's list of lints and trybuild .stderr files; review the diff.
 bless:
     LOCKSLEY_BLESS=1 cargo nextest run -p locksley-fmt
+    LOCKSLEY_BLESS=1 cargo nextest run -p locksley-cli --test migrate
     LOCKSLEY_BLESS=1 cargo nextest run -p locksley-book-tests lint_reference
     TRYBUILD=overwrite cargo nextest run --workspace
     TRYBUILD=overwrite cargo nextest run --workspace --all-features
