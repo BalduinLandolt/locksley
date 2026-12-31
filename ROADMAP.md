@@ -30,7 +30,8 @@ Locksley 0.1 is the first release meant for use:
    Decision: [docs/decisions/0015-raw-text.md](docs/decisions/0015-raw-text.md).
 4. **Framework features** (done): `axum` with typed routes. Others follow after 0.1.
    Decision: [docs/decisions/0020-framework-features.md](docs/decisions/0020-framework-features.md).
-5. **`locksley migrate`**: Maud to Locksley, best effort.
+5. **`locksley migrate`** (done): Maud to Locksley, template by template.
+   Decision: [docs/decisions/0028-migrate.md](docs/decisions/0028-migrate.md).
 6. **Security review** of escaping, `js!` codegen, the render-time checks and the
    `js_stubs!` scan, before the release.
 7. **Release 0.1**: metadata, MSRV policy, Datastar version policy, docs.rs, example

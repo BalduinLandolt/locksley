@@ -60,6 +60,10 @@ pub mod how_to_axum {}
 pub mod how_to_routes {}
 
 #[cfg(not(feature = "strict-values"))]
+#[doc = include_str!("../../book/src/how-to/move-from-maud.md")]
+pub mod how_to_move_from_maud {}
+
+#[cfg(not(feature = "strict-values"))]
 #[doc = include_str!("../../book/src/reference/syntax.md")]
 pub mod reference_syntax {}
 

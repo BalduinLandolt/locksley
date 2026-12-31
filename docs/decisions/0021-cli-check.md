@@ -30,7 +30,8 @@ stable Rust.
   attribute, statement, field or `ids!` entry that it is about. Without a reason it has no
   effect. It does not cover the children of an element, so that it cannot hide a new
   finding. Compile errors cannot be suppressed.
-- **`--fix` changes only what is certain**: misplaced ids and classes, quoted names, and the
+- **`--fix` changes only what is certain**: misplaced ids and classes, quoted names, literal
+  ids, classes and id references whose names are checked ([0028](0028-migrate.md)), and the
   canonical spellings where the literal surely names the same constant. It never loses a
   comment, a token or a word glued to a string, never adds an error that `check` sees, formats the templates
   it changed, and goes on until no fix is left. The formatter itself still never reorders
@@ -66,6 +67,6 @@ stable Rust.
 - `crate::id::X` is not reported, although it can be the module in scope: the syntax does not
   show it.
 - Maud's macro is recognised only by a `use` that names `maud`, in the same module or block or
-  one around it (a module around it counts through `use super::..`), and not inside a template
-  of Locksley's. Otherwise (a re-export, `#[macro_use]`) its templates are reported, and
+  one around it (a module around it counts through `use super::..`), also for a bare call inside a
+  template ([0028](0028-migrate.md)). Otherwise (a re-export, `#[macro_use]`) its templates are reported, and
   `--fix` and `fmt` edit them.
