@@ -101,9 +101,11 @@ impl<'s> Linter<'s> {
         }
     }
 
+    /// A comment covers the finding before what it is about and before what is around that.
     pub(super) fn report(&mut self, finding: Finding) {
-        let finding = finding.anchors(self.anchors.clone());
-        self.findings.push(finding);
+        let mut anchors = self.anchors.clone();
+        anchors.push(finding.range.start);
+        self.findings.push(finding.anchors(anchors));
     }
 
     pub(super) fn slice(&self, range: Range<usize>) -> &'s str {
@@ -417,10 +419,10 @@ impl<'s> Linter<'s> {
     }
 
     fn id_ref_item(&mut self, item: &IdRefItem) {
-        match &item.value {
-            IdRefValue::Name(name) => self.quoted_id(name, range_of(&item.pound).end),
-            IdRefValue::Splice { expr, .. } => self.constant_id_new(range_of(item), &expr.node),
-        }
+        self.anchored(range_of(item).start, |linter| match &item.value {
+            IdRefValue::Name(name) => linter.quoted_id(name, range_of(&item.pound).end),
+            IdRefValue::Splice { expr, .. } => linter.constant_id_new(range_of(item), &expr.node),
+        });
     }
 
     /// A class or an element id that is a splice.
@@ -817,21 +819,18 @@ impl<'s> Linter<'s> {
         if let Some(attr) = find("on-signal-patch-filter")
             && find("on-signal-patch").is_none()
         {
-            let range = range_of(attr);
-            self.anchored(range.start, |linter| {
-                linter.report(
-                    Finding::new(
-                        "signal_patch_filter_alone",
-                        range,
-                        "this filter does nothing: the element has no `data-on-signal-patch`",
-                    )
-                    .help("write it on the element with the `data-on-signal-patch` that it filters")
-                    .help(
-                        "if that is added in another way, say how: \
-                         `// locksley: allow(signal_patch_filter_alone) reason`",
-                    ),
-                );
-            });
+            self.report(
+                Finding::new(
+                    "signal_patch_filter_alone",
+                    range_of(attr),
+                    "this filter does nothing: the element has no `data-on-signal-patch`",
+                )
+                .help("write it on the element with the `data-on-signal-patch` that it filters")
+                .help(
+                    "if that is added in another way, say how: \
+                     `// locksley: allow(signal_patch_filter_alone) reason`",
+                ),
+            );
         }
     }
 }
@@ -1000,17 +999,14 @@ impl Linter<'_> {
                 }
                 _ => continue,
             };
-            let range = range_of(part);
-            self.anchored(range.start, |linter| {
-                linter.report(
-                    Finding::new(
-                        "empty_signal_filter",
-                        range,
-                        "this filter lets no signal through",
-                    )
-                    .help(help),
-                );
-            });
+            self.report(
+                Finding::new(
+                    "empty_signal_filter",
+                    range_of(part),
+                    "this filter lets no signal through",
+                )
+                .help(help),
+            );
         }
     }
 
@@ -1127,9 +1123,7 @@ fn reads(block: &JsBlock) -> bool {
 // not catch".
 impl Linter<'_> {
     fn raw_text_finding(&mut self, range: Range<usize>, message: impl Into<String>, help: &str) {
-        self.anchored(range.start, |linter| {
-            linter.report(Finding::new("script_style_splice", range.clone(), message).help(help));
-        });
+        self.report(Finding::new("script_style_splice", range, message).help(help));
     }
 
     /// A `script` in a `script`, or a `style` in a `style`.
