@@ -376,8 +376,8 @@ impl JsGenerator {
         Some(quote_spanned!(span=> ::locksley::js::#function(&(#expr))))
     }
 
-    /// The text of a literal id, with the `const` check of one that is declared. `None` for
-    /// a name the check reports.
+    /// The text of a literal id, with the `const` check of one that is declared (and the
+    /// `let _` that `Generator::check_name` explains). `None` for a name the check reports.
     fn literal_id(&self, name: &HtmlName) -> Option<String> {
         match names::classify(name) {
             NameKind::Checked(text) => {
@@ -387,6 +387,7 @@ impl JsGenerator {
                     let module = Ident::new("id", span);
                     self.checks.borrow_mut().extend(quote_spanned! {span=>
                         const _: () = ::locksley::macro_private::check_id(#module::#constant, #text);
+                        let _ = #module::#constant;
                     });
                 }
                 Some(text)

@@ -191,7 +191,8 @@ Where to change X:
   that satisfies every rule, so the check's message stays the only one.
 - Literal classes and ids generate one `const _: () = check_class(class::X, "x");` item
   each, first in the expansion; the rendered text stays the literal, so static templates
-  stay constants.
+  stay constants. A `let _ = class::X;` follows each: rustc 1.88 (the MSRV) reports a
+  constant that only a `const _` uses as `dead_code`.
 - The two escape functions (`locksley/src/escape.rs`, `macros/src/escape.rs`) are kept
   in sync.
 - The URL scheme rule has two copies, kept in sync: `locksley_syntax::url::is_allowed_url`

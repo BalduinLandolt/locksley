@@ -382,7 +382,7 @@ mod test {
         );
         assert!(
             expanded.contains(
-                r#"const _ : () = :: locksley :: macro_private :: check_class (class :: LIST_PANE , "list-pane")"#
+                r#"const _ : () = :: locksley :: macro_private :: check_class (class :: LIST_PANE , "list-pane") ; let _ = class :: LIST_PANE ;"#
             ),
             "{expanded}"
         );
@@ -908,7 +908,7 @@ mod test {
             // Ids: a checked name and a splice.
             (
                 "#notif-bell",
-                r#"const _ : () = :: locksley :: macro_private :: check_id (id :: NOTIF_BELL , "notif-bell") ; :: locksley :: js :: lit_str ("notif-bell")"#.to_owned(),
+                r#"const _ : () = :: locksley :: macro_private :: check_id (id :: NOTIF_BELL , "notif-bell") ; let _ = id :: NOTIF_BELL ; :: locksley :: js :: lit_str ("notif-bell")"#.to_owned(),
             ),
             ("#(x)", ":: locksley :: js :: id (& (x))".to_owned()),
             // Backend actions.
@@ -984,7 +984,7 @@ mod test {
             ":: locksley :: macro_private :: datastar_text_value (& mut __locksley_output , & (:: locksley :: js :: signal (& signal :: t)))",
             ":: locksley :: macro_private :: datastar_attr_value (& mut __locksley_output , & (:: locksley :: js :: signal (& signal :: t)))",
             ":: locksley :: macro_private :: datastar_aria (& mut __locksley_output , & (:: locksley :: js :: signal (& signal :: a)))",
-            r#"const _ : () = :: locksley :: macro_private :: check_signal (& signal :: title , "title") ;"#,
+            r#"const _ : () = :: locksley :: macro_private :: check_signal (& signal :: title , "title") ; let _ = signal :: title ;"#,
             r#"<input data-bind=\"title\">"#,
         ] {
             assert!(on.contains(expected), "{expected}\n{on}");
