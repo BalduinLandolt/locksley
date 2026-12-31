@@ -12,8 +12,8 @@ Set `Status: cleanup`.
    it. Then `just check-comments`.
 2. **Decisions.** Write or extend records in `docs/decisions/` (MADR minimal: status
    with date, context, decision, consequences) from the plan's questions and decision
-   log. A revised decision gets its record updated, with the new date in the status
-   line.
+   log. A new record takes the number the orchestrator assigned. A revised decision gets
+   its record updated, with the new date in the status line.
 3. **Status-quo docs.** Update the book chapters (reference, how-to, "Coming from
    Maud"), ARCHITECTURE.md (code map, invariants), AGENTS.md if a command changed,
    ROADMAP.md if a piece is done.
@@ -26,4 +26,4 @@ Set `Status: cleanup`.
 6. **Changelog.** release-plz writes `CHANGELOG.md` from the commits; check that the
    subjects read well as changelog lines (`feat`, `fix` become entries).
 7. Push with `--force-with-lease` and return to the orchestrator: the commit list, the
-   decision records written, anything doubtful.
+   decision records written, what no reviewer saw, anything doubtful.
