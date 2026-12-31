@@ -735,6 +735,7 @@ fn strict_html_accepts_known_names() {
         "a.x #y href=\"/\" download title=[t] hidden[h] {}",
         "INPUT TYPE=\"text\" Required;",
         "center { font color=\"red\" {} }",
+        "menu onshow=\"x()\" {}",
         "meta property=\"og:title\" content=\"x\";",
         "book-card author=\"x\" { p {} }",
         "nav role=\"navigation\" aria-label=\"x\" {}",
