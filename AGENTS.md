@@ -40,6 +40,7 @@ just check-all       # fmt-check, lint, test, doc, deny, check-comments: CI's ch
 just test            # nextest without and with --all-features, then the doctests
 just test-generated  # the property tests with more cases and a new seed (a minute)
 just test-newest-deps  # the parser, formatter and CLI tests with updated dependencies (network)
+just check-html-names  # the names of --strict-html against the current standards (network)
 just lint            # clippy -D warnings: no features, all features, each feature
 cargo run -p locksley-example-axum  # the example app on http://127.0.0.1:3000
 just book            # build the book with llms.txt (needs mdbook, mdbook-llms)

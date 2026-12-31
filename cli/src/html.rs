@@ -15,6 +15,9 @@ use locksley_syntax::{
 
 use crate::elements::{attribute_start, walk};
 
+#[cfg(test)]
+mod standards;
+
 pub(crate) const LINT: &str = "unknown_element_or_attribute";
 
 static HTML: LazyLock<Table> = LazyLock::new(|| Table::new(include_str!("html/html.txt")));

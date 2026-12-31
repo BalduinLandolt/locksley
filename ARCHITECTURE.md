@@ -284,6 +284,9 @@ Where to change X:
   [0018](docs/decisions/0018-reserved-prefixes-in-the-tools.md)): the tests of the parser,
   formatter and CLI with updated dependencies, because `cargo install` ignores `Cargo.lock`
   and `proc-macro2`'s lexer changes in patch releases.
+- **HTML names** (`just check-html-names`, monthly in CI, `cli/src/html/standards.rs`): the
+  tables of `--strict-html` and the event handlers in `names` have every name that the indexes
+  of the HTML Standard and SVG 2, and WAI-ARIA, list.
 - **JS stubs** (`locksley/tests/js_stubs.rs`): the scan's rules and blind spots, and
   stubs of the JS files in `locksley/tests/js_actions/` called through `js!`.
 - **Book** (`book-tests/`): the README and each chapter are doctests (the

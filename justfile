@@ -64,6 +64,23 @@ test-newest-deps:
     cargo nextest run --no-fail-fast -p locksley-syntax -p locksley-fmt -p locksley-cli \
         -p locksley-generated-tests
 
+# The undated W3C addresses serve the current SVG 2 and the newest Recommendation of WAI-ARIA.
+# A page that is missing or cannot be read fails too: it must not look like a page without news.
+
+# Compare the names of `--strict-html` (cli/src/html/) with the current standards (network).
+check-html-names:
+    #!/usr/bin/env sh
+    set -eu
+    dir=$(mktemp -d)
+    trap 'rm -r "$dir"' EXIT
+    curl -fsSL --retry 3 -o "$dir/html.html" https://html.spec.whatwg.org/multipage/indices.html
+    curl -fsSL --retry 3 -o "$dir/svg-elements.html" https://www.w3.org/TR/SVG/eltindex.html
+    curl -fsSL --retry 3 -o "$dir/svg-attributes.html" https://www.w3.org/TR/SVG/attindex.html
+    curl -fsSL --retry 3 -o "$dir/svg-styling.html" https://www.w3.org/TR/SVG/styling.html
+    curl -fsSL --retry 3 -o "$dir/aria.html" https://www.w3.org/TR/wai-aria/
+    HTML_STANDARDS="$dir" cargo nextest run --no-fail-fast -p locksley-cli --run-ignored only \
+        -E 'test(/^html::standards::/)'
+
 # `locksley` is built with exactly the features of `[package.metadata.docs.rs]` in
 # locksley/Cargo.toml (a list on one line; without one the recipe fails), the other
 # published crates with their defaults. Plain feature names with `-p locksley`: because of

@@ -42,6 +42,21 @@ a new seed; so does the monthly workflow. When one fails:
 `just test-newest-deps`: the parser, formatter and CLI tests after a `cargo update`. When it
 fails, bump the dependency in `Cargo.lock` and adapt.
 
+## HTML, SVG and ARIA names
+
+`--strict-html` knows the names in `cli/src/html/*.txt`. The monthly workflow runs
+`just check-html-names`, which downloads the indexes of the HTML Standard, SVG 2 and WAI-ARIA and
+lists the names that the tables lack. When it fails:
+
+- For a missing name, add it where the message says. In a table it goes at the end, below a
+  comment with the address of its source.
+- A reported word that is no name (prose in a cell, an `aria-` word that is no state or property)
+  goes in the exceptions in `cli/src/html/standards.rs`, never in a table.
+- When a page cannot be read or has fewer names or another number of tables than expected, look at
+  the page for names in a new place or form, then adapt `standards.rs`.
+
+A name that a standard drops stays in its table: an obsolete name is no misspelling.
+
 ## Bumping Datastar
 
 The `datastar` feature checks against one Datastar release. The repository holds no
