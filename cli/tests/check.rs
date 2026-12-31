@@ -357,6 +357,141 @@ fn suppressions() {
     assert_eq!(lints(&source), ["quoted_checkable_name"]);
 }
 
+/// Every lint, with a `^` at each place where the book lets a comment allow it
+/// (book/src/reference/checking.md, "Allowing a finding").
+#[test]
+fn every_lint_is_allowed_at_each_place() {
+    let template = |lint, body| (lint, function(body));
+    let file = |lint, source: &str| (lint, source.to_owned());
+    let cases = [
+        template("class_alias", "@let kind = class::OPEN; ^p ^.(kind) {}"),
+        template(
+            "client_routing",
+            "^a title=\"x\" ^href=\"#\" data-on:click=js!{ $open = true } {}",
+        ),
+        template("constant_id_new", "^p ^#(Id::new(\"intro\")) {}"),
+        template("constant_id_new", "^label ^for=(Id::new(\"intro\")) {}"),
+        template(
+            "constant_in_class_splice",
+            "^p ^.(if open { class::OPEN } else { class::CLOSED }) {}",
+        ),
+        template("constant_splice", "^p .a ^.(class::OPEN) {}"),
+        template("constant_splice", "^p title=\"x\" ^class=(class::OPEN) {}"),
+        template(
+            "data_show_without_hidden",
+            "^p title=\"x\" ^data-show=js!{ $open } {}",
+        ),
+        template(
+            "empty_signal_filter",
+            "^pre ^data-json-signals=js!{ ^include = [] } {}",
+        ),
+        template(
+            "empty_signal_filter",
+            "^pre ^data-json-signals=js!{ include = [$q], ^exclude = \"\" } {}",
+        ),
+        template("family_splice", "^p ^#(id::book__(id)) {}"),
+        file(
+            "id_family_overlap",
+            "mod id { ids! { row-(&'static str), ^row-(i64)-(i64) } }",
+        ),
+        template(
+            "id_from_loop_index",
+            "@for (i, book) in books.iter().enumerate() { ^li ^#book-(i) {} }",
+        ),
+        template("id_from_string", "^li ^#(format!(\"book-{}\", book.id)) {}"),
+        template("id_list_of_one", "^p ^aria-labelledby=(#title) {}"),
+        template("inline_handler", "^button ^onclick=\"history.back()\" {}"),
+        file(
+            "local_signal_deserialized",
+            "^#[derive(Signals, Deserialize)] struct Search { query: String, ^_open: bool }",
+        ),
+        template(
+            "polling",
+            "^div ^data-on-interval__duration.60s=js!{ @get(Stock, signals = none) } {}",
+        ),
+        template("quoted_checkable_name", "^div ^.\"panel\" {}"),
+        template(
+            "quoted_checkable_name",
+            "^p ^data-on:click=js!{ $a = 1; ^@focus(^# \"x\") } {}",
+        ),
+        template(
+            "quoted_checkable_name",
+            "^p ^aria-labelledby=(#y ^# \"x\") {}",
+        ),
+        file(
+            "quoted_checkable_name",
+            "fn f() { ^let a = ^js!{ ^@focus(# \"x\") }; }",
+        ),
+        template(
+            "quoted_datastar_name",
+            "^button ^\"data-on:click\"=js!{ $open = true } {}",
+        ),
+        template(
+            "quoted_id_with_space",
+            "^p ^aria-labelledby=# \"title hint\" {}",
+        ),
+        template(
+            "script_style_splice",
+            "script { \"let x = \\\"\" ^(json(name)) \"\\\";\" }",
+        ),
+        template(
+            "signal_patch_filter_alone",
+            "^div title=\"x\" ^data-on-signal-patch-filter=js!{ include = [$query] } {}",
+        ),
+        template("spaced_dot_in_name", "^div ^data-ignore__self .card {}"),
+        template("spliced_id_reference", "^label ^for=#(id) {}"),
+        template(
+            "unknown_element_or_attribute",
+            "p { ^input ^placehodler=\"Title\"; }",
+        ),
+        template("unknown_element_or_attribute", "^inptu title=\"x\" {}"),
+        template(
+            "url_from_string",
+            "^a ^href=(format!(\"/books/{}\", book.id)) {}",
+        ),
+    ];
+
+    for lint in locksley_syntax::lint::REGISTRY {
+        // These two are about the comments themselves.
+        if !["suppression_without_reason", "unknown_lint"].contains(&lint.name) {
+            assert!(
+                cases.iter().any(|(name, _)| *name == lint.name),
+                "no case for {}",
+                lint.name
+            );
+        }
+    }
+
+    let mut wrong = Vec::new();
+    for (lint, marked) in &cases {
+        let datastar = match *lint {
+            "spaced_dot_in_name" => "--no-datastar",
+            _ => "--datastar",
+        };
+        let reported = |source: &str| {
+            records(&project(source), &[datastar, "-W", lint])
+                .iter()
+                .any(|record| record["lint"] == *lint)
+        };
+        assert!(
+            reported(&marked.replace('^', "")),
+            "{lint} is silent: {marked}"
+        );
+        for (at, _) in marked.match_indices('^') {
+            let (before, after) = (&marked[..at], &marked[at + 1..]);
+            let source = format!(
+                "{}\n// locksley: allow({lint}) a reason\n{}",
+                before.replace('^', ""),
+                after.replace('^', "")
+            );
+            if reported(&source) {
+                wrong.push(source);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not allowed:\n{}", wrong.join("\n"));
+}
+
 #[test]
 fn suppressions_stand_between_attributes() {
     let allow = "// locksley: allow(local_signal_deserialized) filled in by hand\n";
@@ -1008,31 +1143,6 @@ fn fix_keeps_a_word_glued_to_a_string() {
         let (code, fixed, _, _) = fix(&source, &["--datastar"]);
         assert_eq!((code, fixed), (1, source));
     }
-}
-
-#[test]
-fn signal_patch_filter_alone_is_allowed_at_the_attribute() {
-    let name = "signal_patch_filter_alone";
-    let source = |comment: &str| {
-        function(&format!(
-            "div\n{comment}\ndata-on-signal-patch-filter=js!{{ include = [$q] }} {{}}"
-        ))
-    };
-    assert_eq!(lints(&source("")), [name]);
-    let allow = format!("// locksley: allow({name}) a script adds the handler");
-    assert_eq!(lints(&source(&allow)), [""; 0]);
-}
-
-#[test]
-fn empty_signal_filter_is_allowed_at_the_part() {
-    let source = |comment: &str| {
-        function(&format!(
-            "pre data-json-signals=js!{{ include = [$q],\n{comment}\nexclude = \"\" }} {{}}"
-        ))
-    };
-    assert_eq!(lints(&source("")), ["empty_signal_filter"]);
-    let allow = "// locksley: allow(empty_signal_filter) shows an empty page";
-    assert_eq!(lints(&source(allow)), [""; 0]);
 }
 
 /// The fix of each fixable lint's example leaves a file that is formatted, clean of the lint
