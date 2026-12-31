@@ -166,7 +166,7 @@ input: capture
 # https://www.w3.org/TR/html-rdfa/ (Open Graph):
 *: about content datatype inlist prefix property rel resource rev typeof vocab
 # https://html.spec.whatwg.org/multipage/obsolete.html, 21 December 2026:
-*: contextmenu dropzone
+*: contextmenu dropzone onshow
 a: datafld datasrc methods urn
 body: bottommargin leftmargin marginheight marginwidth rightmargin topmargin
 button: datafld dataformatas datasrc
