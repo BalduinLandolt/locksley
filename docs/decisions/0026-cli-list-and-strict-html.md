@@ -37,7 +37,13 @@ needs a build.
 
 ## Consequences
 
-- Nothing notices when the tables age: a new attribute is reported until someone adds its line.
+- A new attribute is reported until someone adds its line. `just check-html-names`, monthly in
+  CI, compares the tables with the current standards and opens an issue when a name is missing.
+  It reads the standards, not the packages, which follow them late. It does not see the names
+  that come from other documents (RDFa, media capture, CSS shadow parts), nor obsolete ones.
+  Rejected as sources: `@mdn/browser-compat-data`, which lacks names of the standards (`type` of
+  `input`) and counts proposals as standard, and the definitions in `w3c/webref`, which lack the
+  presentation attributes of SVG and give some attributes to the wrong elements.
 - Names compare without regard to case, also in SVG, so `viewbox` is accepted.
 - A template whose root is a part of a `math` is reported and needs a suppression.
 - The kinds of the signal types are a copy of the runtime's; a test compares them.
