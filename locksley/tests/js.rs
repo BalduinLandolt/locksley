@@ -59,7 +59,11 @@ mod signal {
 /// Stubs of app JS functions, in the shape `js_stubs!` expands to.
 #[expect(non_snake_case, reason = "the stubs keep the JS functions' names")]
 mod action {
-    use locksley::js::{Any, Arg, Call, Num, Stmts, Str};
+    use locksley::js::{Any, Arg, Bool, Call, Num, Stmts, Str};
+
+    pub fn panelIsOpen() -> Call<Bool> {
+        Call::new("panelIsOpen", [])
+    }
 
     pub fn focusId(id: impl Arg<Str>) -> Call<Stmts> {
         Call::new("focusId", [id.into_arg()])
@@ -732,6 +736,24 @@ fn backend_action_headers() {
     assert_eq!(
         text(js! { @post(r, headers = { "X-A": $open ? "a" : "b" }, form) }),
         r#"@post("/r", {contentType: "form", headers: {"X-A": $open ? "a" : "b"}})"#
+    );
+}
+
+#[test]
+fn backend_action_header_from_an_app_function() {
+    let route = Plain("/tasks/3");
+    let link = html! {
+        a href=(route) data-on:click__prevent=js!{
+            @get(route, signals = none, headers = { "side-panel-open": @panelIsOpen() })
+        } { "Manage" }
+    };
+    assert_eq!(
+        link.into_string(),
+        concat!(
+            r#"<a href="/tasks/3" data-on:click__prevent="@get(&quot;/tasks/3&quot;, "#,
+            r#"{filterSignals: {include: /^$/}, "#,
+            r#"headers: {&quot;side-panel-open&quot;: @panelIsOpen()}})">Manage</a>"#,
+        )
     );
 }
 
