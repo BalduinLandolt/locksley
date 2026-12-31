@@ -20,7 +20,7 @@ locksley/  locksley          runtime: Html, ToHtml, Id, IdRef, IdRefList, Truste
                              json, escaping, axum, Datastar value traits, js (Js<K>, kinds, Signal,
                              the JS export scan of js_stubs!)
 fmt/       locksley-fmt      formatter library
-cli/       locksley-cli      the `locksley` binary (fmt, check and list; migrate later)
+cli/       locksley-cli      the `locksley` binary (fmt, check, list and migrate)
 book-tests/                  locksley-book-tests (unpublished): the book's doctests
 generated-tests/             locksley-generated-tests (unpublished): property tests
 examples/                    example apps, one per framework feature (unpublished):

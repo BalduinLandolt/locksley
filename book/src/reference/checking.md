@@ -93,8 +93,10 @@ html! {
 
 `--fix` applies the fixes of what is reported, formats the templates that it changed and
 reports the rest. It moves ids and classes before the attributes, removes unnecessary quotes
-from names and writes literals instead of splices of constants.
+from names and writes literals instead of splices of constants and of strings (`id="cart"`,
+`class="card lead"`, `for="search"`).
 
+- It never writes a name that nothing checks (`."md:flex"`): that name can be a typo.
 - A name without quotes needs its constant (`class::PANEL`): compile to see a missing one.
 - Attributes can render in another order (`class` before `id`).
 - Files with CRLF line endings or a byte order mark are not fixed (exit status 2).
@@ -106,7 +108,30 @@ that a `use` binds to Maud's (`use maud::html`) is left alone, so an app can con
 step by step. The `use` has to name `maud`, stand in the same module or block or one
 around it (a module around it counts through `use super::*`), have no `#[cfg(..)]`, and
 be the only import of that name there. Where Maud's macro comes in another way (a
-re-export, `#[macro_use]`), or inside a template of Locksley's, write `maud::html!`.
+re-export, `#[macro_use]`), write `maud::html!`. The same holds for a bare `html!` inside a
+template: a `use` around it decides, and without one it is Locksley's.
+
+## Converting Maud's templates
+
+```text
+locksley migrate [--write] [--config FILE] [--datastar | --no-datastar] PATH[:LINE]...
+```
+
+Converts templates of Maud 0.28, each written `locksley::html!` with the templates nested in it,
+and changes nothing else in the file. [Move an app from Maud](../how-to/move-from-maud.md) shows
+the way through an app.
+
+- `PATH:LINE` takes the templates that start in this line. `PATH` takes every one that is visibly
+  Maud's in a file or directory, and lists those that it cannot tell.
+- The templates go to stdout and the report to stderr. With `--write` they replace the old ones.
+- It applies the fixes of `check --fix`, and those that `check` leaves out because they write names
+  that nothing checks: quoted names, and `class={ .. }` as `.{ .. }`.
+- It reports the errors and lints that are left, and what [renders
+  differently](coming-from-maud.md#same-code-other-html). A template with errors is written too.
+- Not converted, with the reason: a template in a `macro_rules!`, one without braces
+  (`html!(..)`), one under another name (`use maud::html as markup`), and one that does not parse.
+- Exit status: 0 without errors, 1 if an error is left or a template was not converted, 2 if it
+  could not be done.
 
 ## Listing names
 

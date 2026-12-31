@@ -8,7 +8,7 @@
 | `locksley-macros` | `html!`, `html_lazy!`, `ids!`, `id!`, `js!`, `js_stubs!`, `derive(Signals)`: proc macros and code generation |
 | `locksley-syntax` | the parser with recovery, AST, diagnostics, lossless printer, `check`, the Datastar table, the `js!` grammar |
 | `locksley-fmt` | the formatter library |
-| `locksley-cli` | the `locksley` binary: [`fmt`](formatting.md), [`check`](checking.md) and [`list`](checking.md#listing-names) (`migrate` is not implemented yet) |
+| `locksley-cli` | the `locksley` binary: [`fmt`](formatting.md), [`check`](checking.md), [`list`](checking.md#listing-names) and [`migrate`](checking.md#converting-mauds-templates) |
 
 An app depends on `locksley` only. Dependencies point one way: `locksley-cli` uses
 `locksley-fmt`, `locksley-fmt` and `locksley-macros` use `locksley-syntax`, and
@@ -48,7 +48,7 @@ With the feature `maud`, `locksley::ToHtml` is implemented for `maud::Html`,
 `maud::ToHtml` for `locksley::Html` and `HtmlLazy`, and `From` converts between the two
 `Html` types. An app moving from Maud view by view splices either side with `(x)`. Ids and
 classes are checked only on the Locksley side, so convert whole views rather than single
-elements.
+elements ([Move an app from Maud](../how-to/move-from-maud.md)).
 
 In a Locksley template, a value in an element body or in `srcdoc` renders through the first of
 these that its type has: Locksley's `ToHtml`, Maud's `ToHtml`, `Display`. So a type with an

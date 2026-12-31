@@ -2,7 +2,8 @@
 
 Locksley's template syntax is Maud 0.28's, and the runtime keeps Maud's names (`html!`,
 `Html`, `ToHtml`). Moving from Maud is a path change (`maud::` to `locksley::`) plus the
-rules on this page. In short:
+rules on this page. [Move an app from Maud](../how-to/move-from-maud.md) has the steps, and
+`locksley migrate` does most of them. In short:
 
 - Literal classes and ids are checked constants: `.book-list` is `class::BOOK_LIST`,
   `#page-title` is `id::PAGE_TITLE`, from the `class` and `id` modules in scope. The app
@@ -39,6 +40,31 @@ rules on this page. In short:
 - The feature `strict-values` (applications only) makes `#(expr)`, `#{ .. }` and `js!`'s
   `#(expr)` take an `Id` only, and URL attributes take only literals and typed routes.
   Without it they accept strings, as Maud does.
+
+## Same code, other HTML
+
+These templates render differently in Locksley, without an error (the last one after its conversion). `locksley migrate` reports
+each one in what it converts, since only then is it known that the template was Maud's.
+
+| Template | Maud | Locksley | Repair |
+|---|---|---|---|
+| `div data-indicator:busy .card {}` | the class `card` | the attribute `data-indicator:busy.card` | write the class first: `div.card data-indicator:busy` (`migrate` does it) |
+| `script { "a < b" }`, also in `style` | `a &lt; b`, which is no longer the code | `a < b` | check that the code is what you want |
+| `textarea { "\nx" }`, also `pre` and `listing` | the browser drops the line break | it is kept | remove a line break that made up for the lost one |
+| `iframe srcdoc="<p>Hi</p>" {}`, also a computed string | a paragraph | the text `<p>Hi</p>` | `srcdoc=(html! { p { "Hi" } })`, or `srcdoc=(Html::from_already_escaped(string))` for a `String` that you vouch for |
+| `iframe srcdoc=(html! { .. }) {}` with `<` or `&` in its text | the browser reads that text as HTML | text | none needed |
+| `li.active[on].item {}`: the first class has a condition and a later one has none | `class=" itemactive"` | `class="item active"` | none needed; check the style |
+| `a href=(url) {}`, also `src`, `action`, `formaction`, `xlink:href` | any URL | `about:invalid#locksley` for a scheme outside the [rule](syntax.md#attribute-values) or whitespace at the start | trim the value; for another scheme see the rule |
+| `p title=(x) {}`, `p.(x) {}`, `p #(x) {}`, where `x` has Maud's `ToHtml` and `Display` | the text of `ToHtml` | the text of `Display` | splice the text that you want |
+| `p title=(next()) class={ "a-" (next()) } {}`, converted to `p.{ "a-" (next()) } title=(next()) {}` | runs `title` first | runs `class` first | only if both use the same changing state, such as a counter: compute the values with `@let` before the element |
+
+`class` and `id` also come before the other attributes. A browser sees no difference, but a test
+that compares strings can fail.
+
+Without the feature `maud`, a value in an element body that has Maud's `ToHtml` and `Display`
+renders its `Display` text as well ([The `maud` bridge](crates-and-features.md#the-maud-bridge)).
+
+## The rules
 
 Each row below has one of three marks. The Datastar rows assume the feature `datastar`.
 

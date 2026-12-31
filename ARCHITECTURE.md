@@ -59,14 +59,14 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   lexed by `proc-macro2` with span locations, trivia attached).
 - `syntax/src/check.rs`, `check/table.rs`: every compile error that is not rustc's
   (naming, ordering, id references, Datastar names, keys and modifiers).
-- `syntax/src/check/reorder.rs`: the fix of a misplaced id or class. `diagnostic.rs`:
+- `syntax/src/check/reorder.rs`: the fix of a misplaced or literal id or class. `diagnostic.rs`:
   `Diagnostic` and `Fix`, whose constructor refuses a fix that would lose a comment.
 - `syntax/src/lint.rs`, `lint/`: the lints. `registry.rs`: names, default levels, examples,
   which ones have a fix; `template.rs`, `canonical.rs`, `ids.rs`: the rules; `scope.rs` and
   `expr.rs`: what a name or an expression is, as far as the syntax shows; `suppress.rs`:
   suppression comments.
-- `syntax/src/find.rs`: the macro calls in a Rust file, for the formatter and the CLI, and
-  the size limits.
+- `syntax/src/find.rs`: the macro calls in a Rust file, for the formatter and the CLI, whose
+  they are (Maud's or Locksley's; `find_with_maud` returns both), and the size limits.
 - `syntax/src/names.rs`: the naming rule (`book-list` -> `BOOK_LIST`, `card__title` ->
   `CARD··TITLE`), the id-family
   function names, the id-reference, event handler and URL attribute tables, the SVG
@@ -93,7 +93,11 @@ locksley-cli -> locksley-fmt -> locksley-syntax <- locksley-macros <- locksley
   `locksley.toml`; `check.rs`: levels and exit status; `report.rs`: text and JSON; `fix.rs`:
   `--fix`; `html.rs`, `html/*.txt`: the lint `unknown_element_or_attribute` and its tables of
   HTML, SVG and ARIA names; `list.rs`: `locksley list`; `elements.rs`: the walk over the
-  elements of a template that both use.
+  elements of a template that the commands use; `calls.rs`: the templates of a file with those
+  nested in them.
+- `cli/src/migrate.rs`: `locksley migrate`, selection and report; `migrate/convert.rs`: one
+  template through the fixes; `differences.rs`: what renders differently in both libraries;
+  `order.rs`: whose code runs earlier than before.
 - `fmt/src/layout.rs`: the printer's layout rules; `verify.rs`: the self-check;
   `joins.rs`: the glued tokens that only rustc's lexer rejects; `comments.rs`: what
   whitespace and a comment are.
@@ -138,6 +142,10 @@ Where to change X:
   **lint**.
 - **An HTML, SVG or ARIA name:** a line in `cli/src/html/*.txt`, with its source if the
   packages that the header names do not have it.
+- **What `migrate` converts:** a fix on the error or lint, in `syntax/src/check.rs` (one that writes
+  a name nothing checks is `unchecked`), and a form in `cli/tests/migrate/same.rs`. A form that
+  renders differently: `cli/src/migrate/differences.rs`, a function in
+  `cli/tests/migrate/differs.rs`, and the table "Same code, other HTML" in "Coming from Maud".
 - **An id-reference, event handler or URL attribute:** the tables in `syntax/src/names.rs`.
 
 ## Invariants
@@ -165,7 +173,8 @@ Where to change X:
   too low ([0026](docs/decisions/0026-cli-list-and-strict-html.md)). The kinds of the signal
   types in `cli/src/items.rs` are a copy of the impls of `SignalType`; `cli/tests/list.rs`
   compares them.
-- `check --fix` never loses a comment or a token, never adds an error that `check`
+- `check --fix` never writes a name that nothing checks (`Fix::unchecked`; only `migrate` applies
+  those), never loses a comment or a token, never adds an error that `check`
   sees, and is done when
   a second run changes nothing (`cli/tests/check.rs`).
 - One place per rule: the naming rule, the family function-name scheme, the
@@ -280,7 +289,8 @@ Where to change X:
   position gives the document of a harmless one, as html5ever parses it (`output`,
   `raw_text`); strings survive the JSON of `js!`, signals and `json(..)` (`json`,
   `raw_text`); generated templates print back, format cleanly and recover from errors
-  (`round_trip`).
+  (`round_trip`). `migrate` compiles the CLI's corpus `cli/tests/migrate/` as it is for Maud and as
+  converted, and compares the documents.
 - **Newest dependencies** (`just test-newest-deps`, monthly in CI,
   [0018](docs/decisions/0018-reserved-prefixes-in-the-tools.md)): the tests of the parser,
   formatter and CLI with updated dependencies, because `cargo install` ignores `Cargo.lock`
