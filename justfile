@@ -140,8 +140,10 @@ datastar-source:
         echo "just datastar-source: no version found in syntax/src/datastar.rs" >&2
         exit 1
     fi
+    # The tag too: after a bump of `version` alone, HEAD is still `datastar_commit`.
     if [ "$(git -C .datastar rev-parse HEAD 2>/dev/null)" = "{{ datastar_commit }}" ] \
-        && [ "$(git -C .datastar rev-parse --show-toplevel)" = "$PWD/.datastar" ]; then
+        && [ "$(git -C .datastar rev-parse --show-toplevel)" = "$PWD/.datastar" ] \
+        && [ "$(git -C .datastar rev-parse -q --verify "refs/tags/v$version^{commit}")" = "{{ datastar_commit }}" ]; then
         echo ".datastar/ holds Datastar $version ({{ datastar_commit }})"
         exit 0
     fi
@@ -151,7 +153,7 @@ datastar-source:
         -c advice.detachedHead=false https://github.com/starfederation/datastar "$dir/datastar"
     commit=$(git -C "$dir/datastar" rev-parse HEAD)
     if [ "$commit" != "{{ datastar_commit }}" ]; then
-        echo "just datastar-source: tag v$version is $commit, expected {{ datastar_commit }}" >&2
+        echo "just datastar-source: tag v$version is $commit, expected {{ datastar_commit }} (datastar_commit); .datastar/ is unchanged" >&2
         exit 1
     fi
     git -C "$dir/datastar" sparse-checkout set library bundles
