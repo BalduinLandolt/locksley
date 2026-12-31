@@ -1,5 +1,8 @@
 //! The document an HTML parser (html5ever) builds from rendered output.
 
+#[cfg(not(feature = "strict-values"))]
+use std::collections::BTreeSet;
+
 use html5ever::{ParseOpts, parse_document, tendril::TendrilSink, tree_builder::TreeBuilderOpts};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use proptest::{prop_assert_eq, test_runner::TestCaseResult};
@@ -157,6 +160,39 @@ fn map(
         })
         .filter(|node| *node != Node::Text(String::new()))
         .collect()
+}
+
+/// The documents of `html` with scripting on and off, without the order of attributes and of
+/// classes, and with a class that is written twice once.
+#[cfg(not(feature = "strict-values"))]
+pub fn unordered(html: &str) -> [Vec<Node>; 2] {
+    fn sort(nodes: Vec<Node>) -> Vec<Node> {
+        nodes
+            .into_iter()
+            .map(|node| match node {
+                Node::Element {
+                    name,
+                    mut attributes,
+                    children,
+                } => {
+                    for (name, value) in &mut attributes {
+                        if let ("class", Value::Text(text)) = (name.as_str(), value) {
+                            let classes: BTreeSet<&str> = text.split_ascii_whitespace().collect();
+                            *text = classes.into_iter().collect::<Vec<_>>().join(" ");
+                        }
+                    }
+                    attributes.sort_by(|(a, _), (b, _)| a.cmp(b));
+                    Node::Element {
+                        name,
+                        attributes,
+                        children: sort(children),
+                    }
+                }
+                node => node,
+            })
+            .collect()
+    }
+    [Scripting::On, Scripting::Off].map(|scripting| sort(parse(html, scripting)))
 }
 
 /// Checks that `render(value)` parses to the document of a harmless value, with `value` in

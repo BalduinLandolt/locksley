@@ -483,6 +483,7 @@ dependencies = [
  "locksley-fmt",
  "locksley-syntax",
  "markup5ever_rcdom",
+ "maud",
  "proc-macro2",
  "proptest",
  "serde_json",

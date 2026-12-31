@@ -13,11 +13,12 @@ rust-version.workspace = true
 strict-values = ["locksley/strict-values"]
 
 [dev-dependencies]
-locksley = { path = "../locksley", features = ["datastar"] }
+locksley = { path = "../locksley", features = ["datastar", "maud"] }
 locksley-fmt = { path = "../fmt" }
 locksley-syntax = { path = "../syntax" }
 html5ever = "0.40.1"
 markup5ever_rcdom = "0.40.1"
+maud = { version = "0.28.0", default-features = false }
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }

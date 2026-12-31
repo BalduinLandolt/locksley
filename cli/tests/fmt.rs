@@ -126,9 +126,6 @@ fn usage_errors_exit_2() {
     let missing = locksley(dir.path(), &["fmt", "missing.rs"]);
     assert_eq!(code(&missing), 2);
     assert!(text(&missing.stderr).starts_with("missing.rs: "));
-    let later = locksley(dir.path(), &["migrate"]);
-    assert_eq!(code(&later), 2);
-    assert!(text(&later.stderr).contains("not implemented yet"));
 }
 
 #[test]

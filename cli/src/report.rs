@@ -1,4 +1,4 @@
-//! The output of `locksley check`.
+//! The output of `locksley check`, and the findings of `locksley migrate`.
 
 use std::{
     collections::HashSet,
@@ -30,8 +30,9 @@ impl Format {
     }
 }
 
-/// Writes findings to stdout and counts them.
+/// Writes findings and counts them.
 pub(crate) struct Reporter {
+    output: Box<dyn Write>,
     format: Format,
     /// Whether fixes were applied: one that is left could not be.
     fixed: bool,
@@ -66,8 +67,9 @@ struct RecordFix<'a> {
 }
 
 impl Reporter {
-    pub(crate) fn new(format: Format, fixed: bool) -> Self {
+    pub(crate) fn new(format: Format, fixed: bool, output: Box<dyn Write>) -> Self {
         Self {
+            output,
             format,
             fixed,
             explained: HashSet::new(),
@@ -84,25 +86,14 @@ impl Reporter {
     ) -> io::Result<()> {
         let lines = Lines::new(source);
         let path = path.display().to_string();
-        let mut stdout = io::stdout().lock();
         for (found, level) in findings {
-            let word = match level {
-                Level::Deny => {
-                    self.errors += 1;
-                    "error"
-                }
-                _ => {
-                    self.warnings += 1;
-                    "warning"
-                }
-            };
             let start = lines.position(found.range.start);
             match self.format {
                 Format::Text => {
-                    let text = self.text(&path, start, word, found);
-                    stdout.write_all(text.as_bytes())?;
+                    self.finding(&format!("{path}:{}:{}", start.0, start.1), found, *level)?;
                 }
                 Format::Json => {
+                    let word = self.count(*level);
                     let end = lines.position(found.range.end);
                     let record = Record {
                         file: &path,
@@ -120,27 +111,44 @@ impl Reporter {
                             replacement: &fix.replacement,
                         }),
                     };
-                    serde_json::to_writer(&mut stdout, &record)?;
-                    stdout.write_all(b"\n")?;
+                    serde_json::to_writer(&mut self.output, &record)?;
+                    self.output.write_all(b"\n")?;
                 }
             }
         }
         Ok(())
     }
 
-    fn text(
+    /// Counts a finding and returns the word for its level.
+    fn count(&mut self, level: Level) -> &'static str {
+        if level == Level::Deny {
+            self.errors += 1;
+            "error"
+        } else {
+            self.warnings += 1;
+            "warning"
+        }
+    }
+
+    /// Counts a finding and writes it as text.
+    pub(crate) fn finding(
         &mut self,
-        path: &str,
-        (line, column): (usize, usize),
-        level: &str,
+        location: &str,
         found: &Found,
-    ) -> String {
+        level: Level,
+    ) -> io::Result<()> {
+        let word = self.count(level);
+        let text = self.text(location, word, found);
+        self.output.write_all(text.as_bytes())
+    }
+
+    fn text(&mut self, location: &str, level: &str, found: &Found) -> String {
         let mut text = level.to_owned();
         if let Some(lint) = found.lint {
             let _ = write!(text, "[{lint}]");
         }
         let _ = writeln!(text, ": {}", found.message);
-        let _ = writeln!(text, "  --> {path}:{line}:{column}");
+        let _ = writeln!(text, "  --> {location}");
         for help in &found.help {
             // A help can quote source of several lines.
             let help: Vec<&str> = help.lines().collect();
@@ -168,14 +176,14 @@ impl Reporter {
     }
 
     /// Writes the summary line of the text output, if there is something to sum up.
-    pub(crate) fn finish(&self) -> io::Result<()> {
+    pub(crate) fn finish(&mut self) -> io::Result<()> {
         let counts: Vec<String> = [(self.errors, "error"), (self.warnings, "warning")]
             .into_iter()
             .filter(|(count, _)| *count > 0)
             .map(|(count, word)| format!("{count} {word}{}", if count == 1 { "" } else { "s" }))
             .collect();
         if self.format == Format::Text && !counts.is_empty() {
-            writeln!(io::stdout().lock(), "{}", counts.join(", "))?;
+            writeln!(self.output, "{}", counts.join(", "))?;
         }
         Ok(())
     }

@@ -1,7 +1,7 @@
 //! What the Rust code around the macros says: names in scope, where statements start, the
 //! declared signals, and the lint `local_signal_deserialized`.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 
 use locksley_syntax::lint::{Finding, Scope};
 use proc_macro2::{Span, TokenTree};
@@ -24,6 +24,8 @@ pub(crate) struct Items {
     calls: HashMap<usize, Call>,
     pub(crate) signals: Vec<SignalField>,
     pub(crate) findings: Vec<Finding>,
+    /// The range inside the braces of each function, a nested one after the one around it.
+    pub(crate) functions: Vec<Range<usize>>,
 }
 
 /// A field of a struct that derives `Signals`, not of a patch.
@@ -149,6 +151,9 @@ impl<'ast> Reader<'ast> {
     }
 
     fn function(&mut self, signature: &'ast Signature, body: &'ast Block) {
+        let braces = body.brace_token.span;
+        let inside = braces.open().byte_range().end..braces.close().byte_range().start;
+        self.items.functions.push(inside);
         let outer = std::mem::replace(&mut self.scope, Scope::of_function(signature));
         self.visit_block(body);
         self.scope = outer;

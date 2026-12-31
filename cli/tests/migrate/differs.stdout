@@ -1,0 +1,89 @@
+// differs.rs:33
+locksley::html! { script { "if (a < b) {}" } }
+// differs.rs:37
+locksley::html! {
+        style {
+            @if true { "a > b {}" }
+        }
+    }
+// differs.rs:41
+locksley::html! { style { "p::before { content: \"x\" }" } }
+// differs.rs:45
+locksley::html! { script { "a && b" } }
+// differs.rs:49
+locksley::html! {
+        textarea {
+            @if true { "" "\nx" }
+        }
+    }
+// differs.rs:53
+locksley::html! {
+        textarea {
+            @match n {
+                0 => "x",
+                _ => { "\nx" }
+            }
+        }
+    }
+// differs.rs:57
+locksley::html! {
+        pre {
+            @for item in items { (item) }
+            "\nx"
+        }
+    }
+// differs.rs:61
+locksley::html! {
+        pre {
+            (value)
+            @if value.is_empty() { "\nx" }
+        }
+    }
+// differs.rs:65
+locksley::html! { pre { "\r\nx" } }
+// differs.rs:69
+locksley::html! {
+        pre {
+            @for _ in 0..1 { (value) }
+            "x"
+        }
+    }
+// differs.rs:73
+locksley::html! { iframe srcdoc="<p>Hi</p>" {} }
+// differs.rs:77
+locksley::html! { iframe srcdoc="a &lt; b" {} }
+// differs.rs:81
+locksley::html! { iframe srcdoc=(locksley::html! { p { "a <b>" } }) {} }
+// differs.rs:85
+locksley::html! { iframe srcdoc=(value) {} }
+// differs.rs:89
+locksley::html! { p.active[on].item {} }
+// differs.rs:93
+locksley::html! { a href=(url) {} }
+// differs.rs:97
+locksley::html! {
+        a
+            href={
+                @if on { "tauri://localhost" }
+            } {}
+    }
+// differs.rs:101
+locksley::html! { a href=[Some(url)] {} }
+// differs.rs:105
+locksley::html! { p title=(Book) {} }
+// differs.rs:109
+locksley::html! { p.(Book) {} }
+// differs.rs:113
+locksley::html! { p.{ "a " (Book) } {} }
+// differs.rs:122
+locksley::html! { p.{ "a-" (next()) } title=(next()) {} }
+// differs.rs:131
+locksley::html! { p #{ "a-" (next()) } title=(next()) {} }
+// differs.rs:140
+locksley::html! { p #{ "a-" (next()) }.{ "a-" (next()) } {} }
+// differs.rs:144
+locksley::html! { p #(Book) {} }
+// differs.rs:148
+locksley::html! {
+        p { (locksley::html! { b title={ "a " (Book) } {} }) }
+    }

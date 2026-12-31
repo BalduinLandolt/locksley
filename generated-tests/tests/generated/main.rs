@@ -5,6 +5,7 @@
 //! - `raw_text`: the same for values directly inside `script` and `style`.
 //! - `round_trip`: parsing and printing, and formatting, keep a template.
 //! - `json`: strings in `js!` values and signals survive the JSON encoding.
+//! - `migrate` (not generated): `locksley migrate` keeps what a template renders.
 //!
 //! The seed is fixed, so a run gives the same result until the code or a generator
 //! changes. `just test-generated` runs more cases with a new seed. Copy the minimal input
@@ -13,6 +14,8 @@
 
 mod document;
 mod json;
+#[cfg(not(feature = "strict-values"))]
+mod migrate;
 mod output;
 mod raw_text;
 mod round_trip;

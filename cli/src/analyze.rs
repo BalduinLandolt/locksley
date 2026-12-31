@@ -6,15 +6,15 @@ use locksley_fmt::FileError;
 use locksley_syntax::{
     Diagnostic, Fix,
     check::{CheckOptions, check},
-    find::{self, Invocation, Kind, MAX_DEPTH, STACK_SIZE},
+    find::{self, Invocation, Kind, Library, MAX_DEPTH, STACK_SIZE},
     ids::parse_ids,
     js::{self, JsMode},
     lint::{self, Finding, Scope, Suppressions},
-    parse_str,
+    parse_maud, parse_str,
 };
 use proc_macro2::{Span, TokenStream};
 
-use crate::{html, items::Items};
+use crate::{calls::subtree, html, items::Items};
 
 /// A compile error or the finding of a lint. Offsets are bytes of the file.
 #[derive(Debug, Clone)]
@@ -82,6 +82,46 @@ pub(crate) fn analyze(source: &str, options: CheckOptions) -> Result<Vec<Found>,
     on_large_stack(|| analyze_here(source, options))
 }
 
+/// How the templates that `locksley migrate` converts are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reading {
+    Maud,
+    Locksley,
+}
+
+/// Analyses the template that starts at `start` and those nested in it, without those of
+/// Locksley's. The fixes that write unchecked names are kept.
+pub(crate) fn analyze_call(
+    source: &str,
+    options: CheckOptions,
+    start: usize,
+    reading: Reading,
+) -> Result<Vec<Found>, FileError> {
+    on_large_stack(|| {
+        let Lexed { tokens, items, .. } = Lexed::new(source)?;
+        let items = items.unwrap_or_default();
+        let mut analysis = Analysis {
+            options,
+            migrating: Some(reading),
+            comments: lint::suppressions(source, tokens),
+            found: Vec::new(),
+        };
+        if let Some(call) = subtree(source, start)?.first() {
+            analysis.invocation(
+                &source[call.base..],
+                call.base,
+                &call.invocation,
+                &items.scope(call.open()),
+                items.anchors(call.open()),
+            );
+        }
+        analysis
+            .found
+            .sort_by_key(|found| (found.range.start, found.range.end));
+        Ok(analysis.found)
+    })
+}
+
 fn analyze_here(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileError> {
     let Lexed {
         text,
@@ -94,6 +134,7 @@ fn analyze_here(source: &str, options: CheckOptions) -> Result<Vec<Found>, FileE
 
     let mut analysis = Analysis {
         options,
+        migrating: None,
         comments: lint::suppressions(text, tokens),
         found: Vec::new(),
     };
@@ -131,6 +172,7 @@ fn shift(range: &mut Range<usize>, by: usize) {
 
 struct Analysis {
     options: CheckOptions,
+    migrating: Option<Reading>,
     comments: Suppressions,
     found: Vec<Found>,
 }
@@ -146,6 +188,9 @@ impl Analysis {
         scope: &Scope,
         anchors: &[usize],
     ) {
+        if self.migrating.is_some() && invocation.kind != Kind::Template {
+            return;
+        }
         if invocation.kind == Kind::Js && !self.options.datastar {
             // The macro does not exist without the feature: this is another crate's.
             return;
@@ -168,17 +213,24 @@ impl Analysis {
     }
 
     fn template(&mut self, invocation: &Invocation, body: &str, base: usize, scope: &Scope) {
-        let parsed = match parse_str(body) {
+        let stays = self.migrating.is_some() && invocation.library != Library::Maud;
+        let parsed = match self.migrating {
+            Some(Reading::Maud) if !stays => parse_maud(body),
+            _ => parse_str(body),
+        };
+        let parsed = match parsed {
             Ok(parsed) => parsed,
             Err(error) => {
                 let at = base + error.span().byte_range().start;
                 return self.error(at..at, format!("the template does not lex: {error}"));
             }
         };
-        self.diagnostics(base, &parsed.diagnostics);
-        self.diagnostics(base, &check(&parsed.template, &self.options));
+        if !stays {
+            self.diagnostics(base, &parsed.diagnostics);
+            self.diagnostics(base, &check(&parsed.template, &self.options));
+        }
         // What the parser recovered from an error says nothing about the author's code.
-        if parsed.diagnostics.is_empty() {
+        if !stays && parsed.diagnostics.is_empty() {
             let findings = lint::lint(body, &parsed.template, &self.options, scope);
             for finding in findings.into_iter().chain(html::lint(&parsed.template)) {
                 self.finding(base, finding, &[]);
@@ -232,7 +284,8 @@ impl Analysis {
             let start = diagnostic.span.byte_range().start;
             let mut range = start..diagnostic.end_span.byte_range().end.max(start);
             shift(&mut range, base);
-            let fix = diagnostic.fix.clone().filter(|fix| !fix.unchecked);
+            let fix = diagnostic.fix.clone();
+            let fix = fix.filter(|fix| !fix.unchecked || self.migrating.is_some());
             let fix = fix.map(|mut fix| {
                 shift(&mut fix.range, base);
                 fix

@@ -325,6 +325,7 @@ fn format_pass(text: &str, selected: &[bool], options: &Options) -> Result<Pass,
         let context = format!("{output}{}", &text[invocation.open..]);
         let mut shifted = invocation.clone();
         shifted.start = output.len() - (invocation.open - invocation.start);
+        shifted.name = output.len() - (invocation.open - invocation.name);
         shifted.open = output.len();
         shifted.close = output.len() + (invocation.close - invocation.open);
         match format_invocation(&context, &shifted, options) {

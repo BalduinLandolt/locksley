@@ -1,8 +1,9 @@
 //! The `locksley` command line tool. `fmt` formats templates, `check` reports errors and
-//! lints, `list` lists names; `migrate` is not implemented yet.
+//! lints, `list` lists names and `migrate` converts templates of Maud's.
 
 mod analyze;
 mod args;
+mod calls;
 mod check;
 mod config;
 mod elements;
@@ -12,6 +13,7 @@ mod fmt;
 mod html;
 mod items;
 mod list;
+mod migrate;
 mod report;
 
 use std::{
@@ -25,10 +27,9 @@ usage: locksley <command> [OPTIONS] [PATH...]
   fmt      format the templates in Rust files
   check    report errors and lints in the templates of Rust files
   list     list the classes, ids, signals and Datastar attributes of the templates
+  migrate  convert templates written for Maud
 
-`locksley <command> --help` describes a command.
-
-Not implemented yet: locksley migrate.";
+`locksley <command> --help` describes a command.";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -37,10 +38,7 @@ fn main() -> ExitCode {
         Some("check") => check::run(args.collect()),
         Some("-h" | "--help" | "help") => print_help(USAGE),
         Some("list") => list::run(args.collect()),
-        Some("migrate") => {
-            eprintln!("locksley migrate: not implemented yet");
-            ExitCode::from(2)
-        }
+        Some("migrate") => migrate::run(args.collect()),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
