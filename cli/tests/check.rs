@@ -749,6 +749,7 @@ fn strict_html_accepts_known_names() {
             foreignObject { div { p contenteditable=\"true\" {} } }
         }",
         "svg viewbox=\"0 0 1 1\" { lineargradient {} }",
+        "svg { rect onshow=\"x()\" ondragexit=\"x()\" {} }",
         "html xmlns=\"http://www.w3.org/1999/xhtml\" prefix=\"og: https://ogp.me/ns#\" {}",
         "div typeof=\"Person\" { span property=\"name\" {} }",
         "table height=\"1\" { tr { td background=\"x\" {} } }",

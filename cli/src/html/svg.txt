@@ -99,7 +99,7 @@ vkern: g1 g2 k u1 u2
 
 # Additions by hand; a repeated name adds to its attributes.
 # https://www.w3.org/TR/SVG2/attindex.html:
-*: autofocus
+*: autofocus ondragexit onshow
 # https://www.w3.org/TR/SVG2/styling.html#PresentationAttributes:
 *: mask-type transform-origin
 # https://html.spec.whatwg.org/multipage/dom.html#global-attributes and #htmlorsvgelement:
