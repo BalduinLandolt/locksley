@@ -183,7 +183,7 @@ The others say how it is sent:
 - `@get` states what it sends, because it ends up in the query string and so in access
   logs. `@delete` uses the query string too. The other actions, `@query` too, send a body.
 - `@query` sends the HTTP method QUERY: a read, like `@get`, with its data in the body.
-  axum 0.8 has no route function for it; `axum::routing::any` takes it.
+  axum 0.8 has no route function for it: [register it with `any`](#query-with-axum).
 - `always` is for a long-lived event stream, which it opens again when it ends. Datastar
   reads a 200 of any other or no content type as an event stream, so it also repeats an
   action whose handler answers with an empty 200 (`()` or `StatusCode::OK` in axum). Answer
@@ -197,6 +197,33 @@ The others say how it is sent:
   a write that has already run on the server.
 - `requestCancellation` compares the action and the URL of the route: two requests that
   differ only in what they send count as the same one.
+
+### `@query` with axum
+
+axum 0.8 has no `routing::query`, and its `MethodFilter` has no `QUERY`. `axum::routing::any`
+takes the request, but it matches every HTTP method: the handler also answers GET, POST,
+DELETE and the others on that path, except those that have a handler of their own there
+(`any(search).get(page)`). If that matters, check the method in the handler:
+
+```rust
+use axum::http::{Method, StatusCode, header};
+use axum::response::IntoResponse;
+use axum::{Router, routing::any};
+use locksley::html;
+
+async fn search(method: Method) -> impl IntoResponse {
+    if method != Method::QUERY {
+        return (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "QUERY")]).into_response();
+    }
+    html! { p { "Results" } }.into_response()
+}
+
+pub fn app() -> Router {
+    Router::new().route("/search", any(search))
+}
+```
+
+`Allow` names what the path answers, so add the methods that have a handler of their own.
 
 ### A list of signals
 
