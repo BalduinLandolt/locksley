@@ -71,7 +71,7 @@ enum Checked {
 
 struct Generator {
     output_ident: Ident,
-    /// `const _` items checking literal classes and ids against their constants.
+    /// The checks of literal classes and ids against their constants.
     checks: RefCell<TokenStream>,
     /// Datastar values render through the value trait helpers.
     datastar: bool,
@@ -154,7 +154,8 @@ impl Generator {
         build.push_str("\"");
     }
 
-    /// `attr=$name`: the name as static text, and a check that `signal::name` exists.
+    /// `attr=$name`: the name as static text, and a check that `signal::name` exists (with a
+    /// `let _`, see [`Self::check_name`]).
     fn signal_attr(&self, name: &HtmlName, signal: &Ident, build: &mut Builder) {
         let text = signal.to_string();
         if self.datastar {
@@ -162,6 +163,7 @@ impl Generator {
             let module = Ident::new("signal", span);
             self.checks.borrow_mut().extend(quote_spanned! {span=>
                 const _: () = ::locksley::macro_private::check_signal(&#module::#signal, #text);
+                let _ = #module::#signal;
             });
         }
         build.push_str(" ");
@@ -202,7 +204,8 @@ impl Generator {
     /// `const _: () = ::locksley::macro_private::check_class(class::NAME, "name");`
     /// (or `check_id(id::NAME, ..)`), spanned at the name's first token: the path
     /// resolves where the template is written, a misspelling is rustc's error at the
-    /// name, and the reference counts as a use of the constant.
+    /// name, and the reference counts as a use of the constant. Rustc 1.88, the MSRV, does
+    /// not count one in a `const _` item: for it, `let _ = class::NAME;` follows each check.
     fn check_name(&self, name: &HtmlName, checked: Checked) {
         let NameKind::Checked(text) = names::classify(name) else {
             return;
@@ -218,6 +221,7 @@ impl Generator {
         };
         self.checks.borrow_mut().extend(quote_spanned! {span=>
             const _: () = ::locksley::macro_private::#function(#module::#constant, #text);
+            let _ = #module::#constant;
         });
     }
 
