@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+## [0.0.5](https://github.com/BalduinLandolt/locksley/compare/locksley-v0.0.4...locksley-v0.0.5) - 2027-01-01
+
+### Added
+
+- *(syntax)* [**breaking**] fixes for literal ids, classes and id references
+- [**breaking**] check class and id names with `_`
+- *(js)* [**breaking**] filters for data-json-signals and signal patches
+- *(cli)* locksley migrate
+- *(syntax)* [**breaking**] find Maud's templates and read their names
+- *(syntax)* a lint for a filter that lets nothing through
+- *(syntax)* a lint for a signal patch filter on its own
+- *(syntax)* [**breaking**] the registry marks the lints that only the CLI runs
+- *(cli)* locksley check --strict-html
+- *(cli)* locksley list
+- *(syntax)* [**breaking**] the lint registry says which lints have a fix
+
+### Fixed
+
+- *(maud)* [**breaking**] render Maud's ToHtml before Display
+- *(syntax)* keep a class behind a data- name apart from it
+- *(syntax)* an `allow` directly before the attribute covers every lint
+- *(macros)* no false `dead_code` warnings on Rust 1.88
+- *(cli)* know the obsolete `onshow` in HTML
+- *(cli)* know `onshow` and `ondragexit` in SVG
+
+### Other
+
+- *(js)* cover a request header with an app function's value
+- *(book)* answer a Datastar request with Html
+- *(syntax)* record the hash of the Datastar bundle
+- decisions and docs for migrate
+- compare the tables of HTML names with the standards monthly
+- *(examples)* a bookshop on axum
+- decisions and docs for cli-list
+
 ## [0.0.4](https://github.com/BalduinLandolt/locksley/compare/locksley-v0.0.3...locksley-v0.0.4) - 2026-12-30
 
 ### Added
