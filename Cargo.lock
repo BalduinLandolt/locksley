@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "locksley"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "axum",
  "axum-core",
@@ -439,7 +439,7 @@ dependencies = [
 
 [[package]]
 name = "locksley-cli"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "locksley-fmt",
  "locksley-syntax",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "locksley-fmt"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "locksley-syntax",
  "proc-macro2",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "locksley-macros"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "locksley-syntax",
  "proc-macro2",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "locksley-syntax"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "base64",
  "proc-macro2",
